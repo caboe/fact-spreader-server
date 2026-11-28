@@ -1401,6 +1401,7 @@ async def test_a_file_upload_keeps_the_original_bytes(app: Any, client: httpx.As
         ).scalar_one()
         assert version.raw_bytes == raw
         assert version.raw_media_type == "text/markdown"
+        assert version.extraction == {"engine": "text"}
 
 
 @pytest.mark.asyncio
@@ -1497,6 +1498,129 @@ async def test_a_url_pdf_gets_tables_when_the_flag_is_enabled(
     assert "PDF body." in content.text
     assert "| Year | Rate |" in content.text
     assert "| 2024 | 5,200 |" in content.text
+
+
+@pytest.mark.asyncio
+async def test_a_document_can_be_reparsed_from_its_stored_original(
+    app: Any,
+    client: httpx.AsyncClient,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    monkeypatch.setattr(settings, "html_main_content_enabled", True)
+    html = b"""<!doctype html>
+    <html><head><title>Reparse page</title>
+    <meta name="author" content="Fixture Desk">
+    <script>window.tracker = 'not content';</script>
+    </head><body>
+    <header><nav>Home | Politics</nav></header>
+    <main><article><h1>Rent report</h1>
+    <p>Rents rose by four percent in 2025.</p>
+    <h2>Regional detail</h2>
+    <p>Berlin and Munich are compared in the report, with a longer regional discussion.</p>
+    <p>The second regional paragraph keeps the article above the extraction minimum.</p>
+    </article></main><footer>Subscribe to our newsletter.</footer>
+    </body></html>"""
+    payload = {
+        "input": {"type": "file"},
+        "metadata": {
+            "title": "Reparse page",
+            "publisher": "Umweltbundesamt",
+            "license": "CC BY-NC-ND 4.0",
+            "redistribution": "metadata_only",
+            "language": "en",
+        },
+    }
+    submitted = await client.post(
+        "/v1/documents",
+        data={"payload": json.dumps(payload)},
+        files={"file": ("page.html", html, "text/html")},
+    )
+    assert submitted.status_code == 202, submitted.text
+    document_id = submitted.json()["document"]["id"]
+    assert submitted.json()["document"]["extraction"]["engine"] == "trafilatura"
+
+    reparsed = await client.post(f"/v1/documents/{document_id}/reparse")
+    assert reparsed.status_code == 200, reparsed.text
+    body = reparsed.json()
+    assert body["version"] == 2
+    assert body["state"] == "ready"
+    assert body["extraction"]["engine"] == "trafilatura"
+    assert "Home | Politics" not in (await client.get(f"/v1/documents/{document_id}/content")).text
+
+    async with app.state.db.session_factory() as session:
+        versions = (
+            (
+                await session.execute(
+                    select(DocumentVersion)
+                    .where(DocumentVersion.document_id == document_id)
+                    .order_by(DocumentVersion.version)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert [item.version for item in versions] == [1, 2]
+        assert versions[1].raw_bytes == html
+        assert versions[1].extraction["engine"] == "trafilatura"
+
+
+@pytest.mark.asyncio
+async def test_reparse_rejects_an_approved_document_until_it_is_withdrawn(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    import json
+
+    html = b"<html><body><p>A sufficiently long approved article paragraph.</p></body></html>"
+    payload = {
+        "input": {"type": "file"},
+        "metadata": {
+            "title": "Approved reparse",
+            "publisher": "Umweltbundesamt",
+            "license": "CC BY-NC-ND 4.0",
+            "redistribution": "metadata_only",
+            "language": "en",
+        },
+    }
+    submitted = await client.post(
+        "/v1/documents",
+        data={"payload": json.dumps(payload)},
+        files={"file": ("approved.html", html, "text/html")},
+    )
+    assert submitted.status_code == 202, submitted.text
+    document_id = submitted.json()["document"]["id"]
+    approved = await client.post(
+        f"/v1/documents/{document_id}/approve",
+        json={
+            "license_confirmed": True,
+            "redistribution": "metadata_only",
+            "source_quality": "A",
+        },
+    )
+    assert approved.status_code == 200, approved.text
+    response = await client.post(f"/v1/documents/{document_id}/reparse")
+    assert response.status_code == 409
+    assert response.json()["code"] == "invalid_state"
+
+
+@pytest.mark.asyncio
+async def test_reparse_rejects_documents_without_a_stored_original(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    submitted = await client.post(
+        "/v1/documents",
+        json={
+            "input": {"type": "text", "text": "A text-only document without an original."},
+            "metadata": {"title": "No original", "license": "CC0-1.0", "language": "en"},
+        },
+    )
+    assert submitted.status_code == 202, submitted.text
+    document_id = submitted.json()["document"]["id"]
+    response = await client.post(f"/v1/documents/{document_id}/reparse")
+    assert response.status_code == 409
+    assert response.json()["code"] == "reparse_unavailable"
 
 
 @pytest.mark.asyncio

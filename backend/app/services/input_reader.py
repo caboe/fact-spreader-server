@@ -12,15 +12,27 @@ import ipaddress
 import re
 import socket
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from html.parser import HTMLParser
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 from io import BytesIO
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
 
 from app.core.config import Settings
 from app.core.http import OutboundHTTP
+
+
+@lru_cache(maxsize=16)
+def _package_version(name: str) -> str | None:
+    try:
+        return package_version(name)
+    except PackageNotFoundError:  # pragma: no cover - declared dependency
+        return None
 
 
 class UrlSafetyError(ValueError):
@@ -39,6 +51,16 @@ class FetchedDocument:
     content_type: str
     size_bytes: int
     raw_bytes: bytes | None = None
+    extraction: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ExtractedContent:
+    """Parsed text plus bounded provenance about the parser that produced it."""
+
+    text: str
+    title: str | None
+    extraction: dict[str, Any]
 
 
 def validate_public_url(url: str) -> None:
@@ -102,16 +124,17 @@ async def fetch_readable(url: str, settings: Settings) -> FetchedDocument:
             raise UrlFetchError("The URL response is too large.")
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         effective_type = sniff_media_type(response.content, content_type)
-        text, title = _extract(response.content, effective_type, settings)
-        if not text.strip():
+        parsed = _extract_full(response.content, effective_type, settings)
+        if not parsed.text.strip():
             raise UrlFetchError("The URL produced no readable text.")
         return FetchedDocument(
             url=current,
-            text=text.strip(),
-            title=title,
+            text=parsed.text.strip(),
+            title=parsed.title,
             content_type=effective_type,
             size_bytes=len(response.content),
             raw_bytes=response.content,
+            extraction=parsed.extraction,
         )
     raise UrlFetchError("The URL redirected too many times.")
 
@@ -171,6 +194,16 @@ def read_file_bytes(
     *, filename: str, content_type: str, data: bytes, settings: Settings
 ) -> tuple[str, str | None]:
     """Parse an uploaded check file. The file is subject matter, never a corpus document."""
+    parsed = read_file_bytes_with_meta(
+        filename=filename, content_type=content_type, data=data, settings=settings
+    )
+    return parsed.text, parsed.title
+
+
+def read_file_bytes_with_meta(
+    *, filename: str, content_type: str, data: bytes, settings: Settings
+) -> ExtractedContent:
+    """Parse an uploaded file and return the parser provenance for document storage."""
     if len(data) > settings.upload_max_bytes:
         raise UrlFetchError("The uploaded file is too large.")
     media = _normalise_media_type(content_type)
@@ -182,24 +215,36 @@ def read_file_bytes(
     if suffix in {"png", "jpg", "jpeg", "webp", "gif"}:
         raise UrlFetchError("Image uploads need the vision path, which is not wired yet.")
     if effective == "application/pdf":
-        return _extract_pdf(data), None
+        return _extract_pdf_full(data)
     if effective == "text/html":
-        return _extract_html(data, settings)
+        return _extract_html_full(data, settings)
     if media in {"application/pdf", "application/x-pdf"} or suffix == "pdf":
-        return _extract_pdf(data), None
+        return _extract_pdf_full(data)
     if suffix in {"html", "htm"}:
-        return _extract_html(data, settings)
+        return _extract_html_full(data, settings)
     if (
         media in {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
         or suffix == "docx"
     ):
-        return _extract_docx(data), None
+        return ExtractedContent(
+            text=_extract_docx(data),
+            title=None,
+            extraction={"engine": "python-docx", "version": _package_version("python-docx")},
+        )
     for encoding in ("utf-8", "utf-16", "latin-1"):
         try:
-            return data.decode(encoding), None
+            return ExtractedContent(
+                text=data.decode(encoding),
+                title=None,
+                extraction={"engine": "text"},
+            )
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace"), None
+    return ExtractedContent(
+        text=data.decode("utf-8", errors="replace"),
+        title=None,
+        extraction={"engine": "text"},
+    )
 
 
 def _extract_docx(content: bytes) -> str:
@@ -221,22 +266,41 @@ def _extract_docx(content: bytes) -> str:
 def _extract(
     content: bytes, content_type: str, settings: Settings | None = None
 ) -> tuple[str, str | None]:
+    parsed = _extract_full(content, content_type, settings)
+    return parsed.text, parsed.title
+
+
+def _extract_full(
+    content: bytes, content_type: str, settings: Settings | None = None
+) -> ExtractedContent:
     effective = sniff_media_type(content, content_type)
     if effective == "application/pdf":
-        return _extract_pdf(content), None
+        return _extract_pdf_full(content)
     if effective == "text/html" or effective.endswith("+html"):
-        return _extract_html(content, settings)
+        return _extract_html_full(content, settings)
     if effective.startswith("image/"):
         raise UrlFetchError("The URL points to an image, which is not supported.")
     for encoding in ("utf-8", "utf-16", "latin-1"):
         try:
-            return content.decode(encoding), None
+            return ExtractedContent(
+                text=content.decode(encoding),
+                title=None,
+                extraction={"engine": "text"},
+            )
         except UnicodeDecodeError:
             continue
-    return content.decode("utf-8", errors="replace"), None
+    return ExtractedContent(
+        text=content.decode("utf-8", errors="replace"),
+        title=None,
+        extraction={"engine": "text"},
+    )
 
 
 def _extract_pdf(content: bytes) -> str:
+    return _extract_pdf_full(content).text
+
+
+def _extract_pdf_full(content: bytes) -> ExtractedContent:
     try:
         from pypdf import PdfReader
     except ImportError as exc:  # pragma: no cover - dependency is pinned
@@ -246,7 +310,11 @@ def _extract_pdf(content: bytes) -> str:
         pages = [page.extract_text() or "" for page in reader.pages]
     except Exception as exc:
         raise UrlFetchError("The PDF could not be parsed.") from exc
-    return "\n\n".join(page for page in pages if page.strip())
+    return ExtractedContent(
+        text="\n\n".join(page for page in pages if page.strip()),
+        title=None,
+        extraction={"engine": "pypdf", "version": _package_version("pypdf")},
+    )
 
 
 class _TextExtractor(HTMLParser):
@@ -423,14 +491,14 @@ def _block_is_present(block: str, candidate: str) -> bool:
     return sum(word in actual for word in words) / len(words) >= 0.8
 
 
-def _recover_article_blocks(candidate: str, content: bytes) -> str:
+def _recover_article_blocks(candidate: str, content: bytes) -> tuple[str, int]:
     missing: list[str] = []
     for block in _article_blocks(content):
         if not _block_is_present(block, candidate):
             missing.append(block)
     if not missing:
-        return candidate
-    return candidate + "\n\n" + "\n\n".join(missing)
+        return candidate, 0
+    return candidate + "\n\n" + "\n\n".join(missing), len(missing)
 
 
 def _main_content_markdown(content: bytes) -> str | None:
@@ -458,21 +526,55 @@ def _main_content_markdown(content: bytes) -> str | None:
 
 
 def _extract_html(content: bytes, settings: Settings | None = None) -> tuple[str, str | None]:
+    parsed = _extract_html_full(content, settings)
+    return parsed.text, parsed.title
+
+
+def _extract_html_full(content: bytes, settings: Settings | None = None) -> ExtractedContent:
     text, title, tables = _html_parts(content)
-    if settings is not None and settings.html_main_content_enabled:
+    enabled = settings is not None and settings.html_main_content_enabled
+    if enabled:
         candidate = _main_content_markdown(content)
+        reason = "unavailable"
         if candidate is not None:
             candidate = candidate.strip()
             # A candidate that drops most of the page is treated as a failed extraction;
             # boilerplate-only pages legitimately fall back to the legacy text.
             minimum = max(80, int(len(text) * 0.2))
             if len(candidate) >= minimum:
-                candidate = _recover_article_blocks(candidate, content)
+                candidate, recovered = _recover_article_blocks(candidate, content)
+                appended = 0
                 for table in tables:
                     header = table.splitlines()[0] if table.splitlines() else ""
                     if header and header not in candidate:
                         candidate += "\n\n" + table
-                return candidate, title
+                        appended += 1
+                return ExtractedContent(
+                    text=candidate,
+                    title=title,
+                    extraction={
+                        "engine": "trafilatura",
+                        "version": _package_version("trafilatura"),
+                        "fallback": False,
+                        "main_content_flag": True,
+                        "recovered_blocks": recovered,
+                        "tables": len(tables),
+                        "tables_appended": appended,
+                    },
+                )
+            reason = "candidate_too_short"
+    else:
+        reason = "flag_disabled"
     if tables:
         text += "\n\n" + "\n\n".join(tables)
-    return text, title
+    return ExtractedContent(
+        text=text,
+        title=title,
+        extraction={
+            "engine": "legacy_html",
+            "fallback": enabled,
+            "main_content_flag": enabled,
+            "reason": reason,
+            "tables": len(tables),
+        },
+    )

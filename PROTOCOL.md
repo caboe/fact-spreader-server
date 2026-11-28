@@ -627,6 +627,17 @@ results are durable; a reconnect can always rebuild the view from the result.
   "submitted_by": null,
   "approval": null,
   "figures": [],
+  "extraction": {
+    "engine": "trafilatura",
+    "version": "2.4.0",
+    "fallback": false,
+    "main_content_flag": true,
+    "recovered_blocks": 2,
+    "tables": 1,
+    "tables_appended": 1,
+    "figures": 0,
+    "reason": null
+  },
   "created_at": "…",
   "updated_at": "…",
   "deleted": false
@@ -637,6 +648,10 @@ results are durable; a reconnect can always rebuild the view from the result.
   present only for the submitter or a caller with `documents:review` or `quality:read`.
 - `approval` is `{"approved_at": …, "approved_by": "usr_…", "note": null}` when approved.
 - `figures` entries follow §3.11.
+- `extraction` records the parser that produced the current version and is visible to the
+  submitter and `documents:review`; it is not public. Bounded fields: `engine`, `version`,
+  `fallback`, `main_content_flag`, `recovered_blocks`, `tables`, `tables_appended`,
+  `figures` and a short `reason`. The object records provenance, not model prose.
 - `state` follows §2.6. `approved`, `indexing` and `indexed` are distinct: editorial
   approval does not mean the document is already retrievable.
 - A document that exists only as a submission is visible to its submitter and to
@@ -1424,6 +1439,7 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 | `POST /v1/documents/{id}/approve` | `documents:review` | `{"license_confirmed": true, "redistribution": "full_text|excerpts_only|metadata_only", "source_quality": "A|B|C|D", "note": null}` | state `approved`; sets the source grade; enqueues indexing; records approver |
 | `POST /v1/documents/{id}/reject` | `documents:review` | `{"reason": "…"}` | state `rejected`; never indexed |
 | `POST /v1/documents/{id}/withdraw` | `documents:review` | `{"reason": "…"}` | removes from LightRAG, marks withdrawn, triggers re-checks for affected claims |
+| `POST /v1/documents/{id}/reparse` | `documents:review` | – | reparses the stored original into a new version; state returns to `ready`/`warning`; approval is cleared |
 | `PUT /v1/documents/{id}/figures/{figure_id}` | `documents:review` | `{"description": "…"}` | editor correction; `editor_checked = true` |
 
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
@@ -1437,6 +1453,11 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 - The approver must have `documents:review`; an API key can carry it only if its owner does.
 - Indexing is asynchronous. Until `indexed`, the document is not citation-capable. The
   corpus version changes when indexing completes.
+- `POST /v1/documents/{id}/reparse` requires stored `raw_bytes`; otherwise it returns
+  `409 reparse_unavailable`. `approved`, `indexing` and `indexed` documents must be
+  withdrawn first; `withdrawn`, `ready`, `warning` and `parsed` documents can be reparsed.
+  The old version remains immutable, the new version is not approved automatically, and
+  approval metadata is cleared.
 - `POST /v1/documents/{id}/reindex` is not public; re-indexing is an operator action in
   `/api`.
 
@@ -1543,9 +1564,10 @@ intended for the editorial list's select-all/quality header.
   then a normalized title/date/publisher heuristic marked as *suspected*.
 - A suspected duplicate is a warning; a hash duplicate is a hard `duplicate` state for new
   submissions of the same content.
-- Document identity is stable across versions. A new version of an already approved
-  document requires withdrawing the old version first or using the operator re-index flow;
-  the v1 UI does not offer in-place content edits.
+- Document identity is stable across versions. A reparse always appends a new version and
+  clears approval; the old version remains immutable. A new version of an already approved
+  document requires withdrawing the old version first. The v1 UI does not offer in-place
+  content edits other than the explicit reparse action.
 - A withdrawn document is removed from LightRAG and can no longer be cited in new results;
   stored past results keep their evidence and provenance, marked `withdrawn` in the UI.
 

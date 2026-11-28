@@ -25,6 +25,7 @@ from app.contracts.api import (
     DocumentInfo,
     DocumentMetadata,
     DocumentWarning,
+    ExtractionInfo,
     IndexingStatusItem,
     IndexingStatusResponse,
 )
@@ -37,7 +38,11 @@ from app.llm.client import LLMClient
 from app.retrieval.lightrag import LightRAGClient
 from app.services.checks import create_check_job
 from app.services.image_input import extract_image_text, prepare_image
-from app.services.input_reader import FetchedDocument, UrlFetchError, read_file_bytes
+from app.services.input_reader import (
+    FetchedDocument,
+    UrlFetchError,
+    read_file_bytes_with_meta,
+)
 from app.services.methodology import Methodology
 from app.services.methodology_overrides import effective_methodology_for
 from app.services.publishers import PublisherRegistry
@@ -268,6 +273,11 @@ def document_to_api(
         submitted_by=document.submitted_by if show_identity else None,
         approval=approval,
         figures=figures,
+        extraction=(
+            ExtractionInfo.model_validate(version.extraction)
+            if show_identity and version is not None and version.extraction
+            else None
+        ),
         approval_preselected=document.state in {"ready", "parsed"} and not document.warnings,
         created_at=document.created_at,
         updated_at=document.updated_at,
@@ -307,13 +317,16 @@ def _raw_media_type(raw_bytes: bytes | None, media_type: str | None) -> str | No
     return (normalized or "application/octet-stream")[:100]
 
 
-async def url_document_content(page: FetchedDocument, *, settings: Settings) -> tuple[str, str]:
+async def url_document_content_with_meta(
+    page: FetchedDocument, *, settings: Settings
+) -> tuple[str, str, dict[str, Any]]:
     """Optionally add PDF table Markdown to a fetched URL document.
 
     The raw bytes are already bounded by the URL fetch limit. Table extraction stays in a
     thread so a 20-page PDF cannot block the request's event loop. No vision call happens
     here; figures remain a separate, explicitly budgeted step.
     """
+    extraction = dict(page.extraction or {})
     if (
         settings.url_pdf_tables_enabled
         and page.content_type == "application/pdf"
@@ -321,10 +334,22 @@ async def url_document_content(page: FetchedDocument, *, settings: Settings) -> 
     ):
         tables = await asyncio.to_thread(extract_pdf_tables, page.raw_bytes)
         if tables.strip():
-            return "\n\n".join(
-                part for part in [page.text, tables] if part.strip()
-            ), "text/markdown"
-    return page.text, page.content_type
+            extraction = {
+                **extraction,
+                "tables": max(int(extraction.get("tables", 0)), 1),
+                "tables_appended": 1,
+            }
+            return (
+                "\n\n".join(part for part in [page.text, tables] if part.strip()),
+                "text/markdown",
+                extraction,
+            )
+    return page.text, page.content_type, extraction
+
+
+async def url_document_content(page: FetchedDocument, *, settings: Settings) -> tuple[str, str]:
+    text, content_type, _extraction = await url_document_content_with_meta(page, settings=settings)
+    return text, content_type
 
 
 async def create_document(
@@ -347,6 +372,7 @@ async def create_document(
     source_name: str | None = None,
     raw_bytes: bytes | None = None,
     raw_media_type: str | None = None,
+    extraction: dict[str, Any] | None = None,
 ) -> tuple[Document, DocumentVersion, list[DocumentWarning], str | None, DocumentEstimate]:
     content = content.strip()
     if not content:
@@ -426,6 +452,7 @@ async def create_document(
         file_path=source_name,
         raw_bytes=raw_bytes,
         raw_media_type=_raw_media_type(raw_bytes, raw_media_type),
+        extraction=extraction,
         size_bytes=size_bytes,
         created_at=now,
     )
@@ -792,6 +819,62 @@ async def enqueue_rechecks_for_document(
     return {"enqueued": enqueued, "skipped_budget": skipped}
 
 
+async def reparse_document(
+    session: AsyncSession,
+    *,
+    document: Document,
+    version: DocumentVersion,
+    settings: Settings,
+) -> tuple[Document, DocumentVersion, list[DocumentWarning]]:
+    """Create a new version from the stored original bytes; never overwrite history."""
+    if not version.raw_bytes:
+        raise ValueError("No raw content was stored for this document version.")
+    parsed = read_file_bytes_with_meta(
+        filename=version.file_path or document.title,
+        content_type=version.raw_media_type or "application/octet-stream",
+        data=version.raw_bytes,
+        settings=settings,
+    )
+    text = parsed.text.strip()
+    if not text:
+        raise ValueError("The stored original produced no readable text.")
+    warnings = _warnings(
+        content=text,
+        language=document.language,
+        supported=settings.supported_languages,
+        license_=document.license,
+        quality=document.source_quality,
+        duplicate_of=None,
+    )
+    now = utcnow()
+    new_version = DocumentVersion(
+        id=new_id("ver"),
+        document_id=document.id,
+        version=document.version + 1,
+        content_hash=sha256_text(text),
+        content_md=text,
+        file_path=version.file_path,
+        raw_bytes=version.raw_bytes,
+        raw_media_type=version.raw_media_type,
+        extraction=parsed.extraction,
+        size_bytes=version.size_bytes,
+        created_at=now,
+    )
+    document.version = new_version.version
+    document.content_hash = new_version.content_hash
+    document.content_type = "text/markdown"
+    document.state = "warning" if warnings else "ready"
+    document.warnings = [item.model_dump(mode="json") for item in warnings]
+    document.approved_by = None
+    document.approved_at = None
+    document.updated_at = now
+    if parsed.title and document.title in {"", "Untitled document", version.file_path}:
+        document.title = parsed.title[:500]
+    session.add(new_version)
+    await session.flush()
+    return document, new_version, warnings
+
+
 async def retry_failed_document(
     session: AsyncSession,
     *,
@@ -803,12 +886,15 @@ async def retry_failed_document(
     if not version.raw_bytes:
         return DocumentWarning(code="retry_unavailable", message="No raw content was stored.")
     try:
-        text, title = read_file_bytes(
+        parsed = read_file_bytes_with_meta(
             filename=version.file_path or document.title,
             content_type=version.raw_media_type or "application/octet-stream",
             data=version.raw_bytes,
             settings=settings,
         )
+        text = parsed.text
+        title = parsed.title
+        version.extraction = parsed.extraction
     except (ValueError, OSError, UrlFetchError) as exc:
         return DocumentWarning(code="parse_warning", message=str(exc)[:500])
     if not text.strip():

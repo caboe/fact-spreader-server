@@ -458,6 +458,12 @@ export async function restartDocumentIndex(id: string): Promise<DocumentInfo> {
   });
 }
 
+export async function reparseDocument(id: string): Promise<DocumentInfo> {
+  return request<DocumentInfo>(`/v1/documents/${encodeURIComponent(id)}/reparse`, {
+    method: 'POST',
+  });
+}
+
 export async function getDocument(id: string): Promise<DocumentInfo> {
   return request(`/v1/documents/${encodeURIComponent(id)}`);
 }

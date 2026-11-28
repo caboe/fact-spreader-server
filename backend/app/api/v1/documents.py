@@ -63,9 +63,10 @@ from app.services.documents import (
     latest_version,
     parse_pdf_assets,
     queue_review_counts,
+    reparse_document,
     retry_failed_document,
     update_corpus_version,
-    url_document_content,
+    url_document_content_with_meta,
 )
 from app.services.documents import (
     latest_version as _latest_version,
@@ -75,7 +76,7 @@ from app.services.input_reader import (
     UrlFetchError,
     UrlSafetyError,
     fetch_readable,
-    read_file_bytes,
+    read_file_bytes_with_meta,
 )
 from app.services.limits import enforce_limits
 
@@ -117,6 +118,7 @@ async def submit_document(
     file_text: str | None = None
     raw_bytes: bytes | None = None
     raw_media_type: str | None = None
+    extraction: dict[str, Any] = {}
     try:
         if is_multipart:
             form = await request.form()
@@ -159,6 +161,7 @@ async def submit_document(
                 except LLMError as exc:
                     raise AppError(502, exc.code, exc.detail) from exc
                 file_text = f"# {filename}\n\n{vision.description}\n\n{vision.text}"
+                extraction = {"engine": "vision"}
                 figures.append(
                     {
                         "id": new_id("fig"),
@@ -173,11 +176,13 @@ async def submit_document(
                     }
                 )
             else:
-                file_text, title = read_file_bytes(
+                parsed = read_file_bytes_with_meta(
                     filename=filename, content_type=media, data=data, settings=settings
                 )
-                if body.metadata.title is None and title:
-                    body.metadata.title = title
+                file_text = parsed.text
+                extraction = parsed.extraction
+                if body.metadata.title is None and parsed.title:
+                    body.metadata.title = parsed.title
                 if media in {"application/pdf", "application/x-pdf"} or filename.lower().endswith(
                     ".pdf"
                 ):
@@ -189,6 +194,11 @@ async def submit_document(
                     figures.extend(pdf_figures)
                     parts = [file_text, tables, *sections]
                     file_text = "\n\n".join(part for part in parts if part.strip())
+                    extraction = {
+                        **extraction,
+                        "tables": 1 if tables.strip() else 0,
+                        "figures": len(pdf_figures),
+                    }
             upload_name = filename
             upload_size = len(data)
         else:
@@ -214,7 +224,9 @@ async def submit_document(
             raise AppError(422, "unsafe_url", str(exc)) from exc
         except UrlFetchError as exc:
             raise AppError(502, "url_fetch_failed", str(exc)) from exc
-        content, content_type = await url_document_content(page, settings=settings)
+        content, content_type, extraction = await url_document_content_with_meta(
+            page, settings=settings
+        )
         source_url = page.url
         page_title = page.title
         size = page.size_bytes
@@ -224,6 +236,8 @@ async def submit_document(
         content = normalize_text(body.input.text or "")
         size = upload_size
         content_type = "text/markdown" if is_multipart else "text/plain"
+        if not is_multipart:
+            extraction = {"engine": "text"}
     if not content.strip():
         raise AppError(422, "empty_input", "The document has no readable text.")
     await enforce_limits(
@@ -256,6 +270,7 @@ async def submit_document(
             source_name=upload_name or source_url,
             raw_bytes=raw_bytes,
             raw_media_type=raw_media_type,
+            extraction=extraction,
         )
     except ValueError as exc:
         raise AppError(422, "invalid_input", str(exc)) from exc
@@ -433,6 +448,61 @@ async def get_content(
             "Content-Security-Policy": "default-src 'none'; sandbox",
         },
     )
+
+
+@router.post("/documents/{document_id}/reparse", response_model=DocumentInfo)
+async def reparse_document_endpoint(
+    document_id: str,
+    request: Request,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DocumentInfo:
+    document = await _load(session, document_id)
+    if document.state in {"approved", "indexing", "indexed"}:
+        raise AppError(
+            409,
+            "invalid_state",
+            "Withdraw the document before reparsing it; approved content must not change in place.",
+        )
+    if document.state not in {"ready", "warning", "parsed", "withdrawn"}:
+        raise AppError(
+            409,
+            "invalid_state",
+            "Only a ready, warning, parsed or withdrawn document can be reparsed.",
+        )
+    version = await latest_version(session, document)
+    if version is None or not version.raw_bytes:
+        raise AppError(
+            409,
+            "reparse_unavailable",
+            "No stored original bytes are available for this document version.",
+        )
+    try:
+        document, new_version, _warnings = await reparse_document(
+            session,
+            document=document,
+            version=version,
+            settings=request.app.state.settings,
+        )
+    except ValueError as exc:
+        raise AppError(422, "reparse_failed", str(exc)) from exc
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=principal.user_id,
+            actor_type="user",
+            action="document_reparsed",
+            object_type="document",
+            object_id=document.id,
+            detail={
+                "version": new_version.version,
+                "engine": (new_version.extraction or {}).get("engine"),
+            },
+            created_at=utcnow(),
+        )
+    )
+    await session.commit()
+    return await _api(session, document, principal)
 
 
 @router.post("/documents/{document_id}/approve", response_model=DocumentInfo)
@@ -808,9 +878,11 @@ async def submit_batch(
             )
             continue
         try:
-            text, title = read_file_bytes(
+            parsed = read_file_bytes_with_meta(
                 filename=filename, content_type=media, data=data, settings=settings
             )
+            text = parsed.text
+            extraction = parsed.extraction
         except (UrlFetchError, ValueError) as exc:
             await record_failure(
                 session,
@@ -822,8 +894,8 @@ async def submit_batch(
                 raw_media_type=media,
             )
             continue
-        if metadata.title is None and title:
-            metadata.title = title
+        if metadata.title is None and parsed.title:
+            metadata.title = parsed.title
         elif metadata.title is None:
             metadata.title = filename
         figures: list[dict[str, Any]] = []
@@ -835,6 +907,11 @@ async def submit_batch(
                 request_id=batch.id,
             )
             text = "\n\n".join(part for part in [text, tables, *sections] if part.strip())
+            extraction = {
+                **extraction,
+                "tables": 1 if tables.strip() else 0,
+                "figures": len(figures),
+            }
         if not text.strip():
             await record_failure(
                 session,
@@ -867,6 +944,7 @@ async def submit_batch(
                 source_name=filename,
                 raw_bytes=data,
                 raw_media_type=media,
+                extraction=extraction,
             )
         except (ValueError, OSError) as exc:
             await record_failure(
@@ -893,7 +971,9 @@ async def submit_batch(
         metadata = body.metadata.model_copy(deep=True)
         if metadata.title is None:
             metadata.title = page.title or url
-        content, content_type = await url_document_content(page, settings=settings)
+        content, content_type, extraction = await url_document_content_with_meta(
+            page, settings=settings
+        )
         decision = request.app.state.language.resolve(content[:4000], None)
         try:
             await create_document(
@@ -913,6 +993,7 @@ async def submit_batch(
                 force=body.force,
                 raw_bytes=page.raw_bytes,
                 raw_media_type=page.content_type,
+                extraction=extraction,
             )
         except (ValueError, OSError) as exc:
             await record_failure(

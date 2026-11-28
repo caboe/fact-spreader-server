@@ -1408,3 +1408,39 @@ latency. The flag keeps URL submissions unchanged until the real evaluation.
 **Rejected:** enabling the full `parse_pdf_assets` pipeline for URLs (unbudgeted vision
 calls and request latency), parsing tables without a bounded thread (blocking the event
 loop), and pretending pypdf cell text preserves table structure when it does not.
+
+## D81 — Parser provenance is stored on every document version
+
+**What:** `document_versions.extraction` is a bounded JSONB object recording the parser
+engine and version, whether the HTML candidate fell back to the legacy parser, the
+main-content flag, recovered article blocks, extracted/appended tables, figure count and a
+short fallback reason. It is returned as `DocumentInfo.extraction` to the submitter and to
+`documents:review`, never in public corpus responses. Existing versions have `NULL`; no
+content is backfilled.
+
+**Why:** the live HTML flag makes the same source text depend on Trafilatura, the legacy
+extractor, the recovery pass and the current flag state. Without per-version provenance an
+editor cannot tell why two versions differ or whether a reparse actually changed the
+parser. The object contains counts and identifiers only, not document text or model prose.
+
+**Rejected:** a global parser setting (cannot explain historical versions), free-text parse
+logs (unbounded and hard to display), and exposing the object publicly (it is operational
+metadata, not part of the citation contract).
+
+## D82 — Reparse appends a version and never changes approved content in place
+
+**What:** `POST /v1/documents/{id}/reparse` reparses the stored original bytes into a new
+`DocumentVersion`, updates the document projection, clears approval, and returns the
+document to `ready`/`warning`. It requires `documents:review`; `approved`, `indexing` and
+`indexed` documents must be withdrawn first; `ready`, `warning`, `parsed` and `withdrawn`
+documents are allowed. No raw bytes means `409 reparse_unavailable`. The old version and its
+raw bytes remain immutable, and no indexing job is created.
+
+**Why:** now that accepted URL and file submissions keep originals, parser fixes should be
+repeatable without a new upload. A separate version preserves the audit trail and forces
+the editor to review the new text before approval; changing an approved version in place
+would invalidate citations and the LightRAG source.
+
+**Rejected:** overwriting the current version (destroys history), auto-approving the new
+version (silently changes the corpus), re-fetching the URL (the page may have changed), and
+allowing approved documents without withdrawal (citation and index inconsistency).

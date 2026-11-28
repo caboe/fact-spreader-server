@@ -15,6 +15,7 @@
     listReviewQueue,
     rejectDocument,
     recheckGap,
+    reparseDocument,
     restartDocumentIndex,
     updateContradiction,
     updateDocumentQuality,
@@ -371,6 +372,23 @@
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
       await loadQueue();
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function reparse(): Promise<void> {
+    if (!detail) return;
+    busy = 'reparse';
+    error = '';
+    notice = '';
+    try {
+      detail = await reparseDocument(detail.id);
+      content = await getDocumentContent(detail.id);
+      notice = tr('editorial.reparsed_ok');
+      await loadQueue();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
     } finally {
       busy = '';
     }
@@ -772,6 +790,18 @@
             <dt>{tr('editorial.source_quality')}</dt><dd>{detail.source_quality}</dd>
             <dt>{tr('editorial.submitted_by')}</dt><dd>{detail.submitted_by ?? '—'}</dd>
             <dt>{tr('editorial.state')}</dt><dd>{stateLabel(detail.state)}</dd>
+            {#if detail.extraction}
+              <dt>{tr('editorial.extraction')}</dt>
+              <dd>
+                {detail.extraction.engine}
+                {#if detail.extraction.version} {detail.extraction.version}{/if}
+                {#if detail.extraction.fallback} · {tr('editorial.extraction_fallback')}{/if}
+                {#if (detail.extraction.recovered_blocks ?? 0) > 0}
+                  · {detail.extraction.recovered_blocks}
+                  {tr('editorial.extraction_recovered')}
+                {/if}
+              </dd>
+            {/if}
           </dl>
 
           {#if (detail.warnings?.length ?? 0) > 0}
@@ -817,6 +847,19 @@
             <h3>{tr('editorial.content')}</h3>
             <pre>{content || '…'}</pre>
           </div>
+
+          {#if ['ready', 'warning', 'parsed', 'withdrawn'].includes(detail.state)}
+            <div class="actions">
+              <button
+                type="button"
+                class="ghost"
+                onclick={reparse}
+                disabled={busy === 'reparse'}
+              >
+                {tr('editorial.reparse')}
+              </button>
+            </div>
+          {/if}
 
           {#if ['ready', 'warning', 'parsed'].includes(detail.state)}
             <div class="actions">

@@ -85,10 +85,17 @@ def test_fetch_readable_parses_a_pdf_mislabeled_as_text(
             )
 
     monkeypatch.setattr(input_reader, "OutboundHTTP", PdfHTTP)
-    monkeypatch.setattr(input_reader, "_extract_pdf", lambda _data: "PDF body")
+    monkeypatch.setattr(
+        input_reader,
+        "_extract_pdf_full",
+        lambda _data: input_reader.ExtractedContent(
+            text="PDF body", title=None, extraction={"engine": "pypdf"}
+        ),
+    )
     page = asyncio.run(input_reader.fetch_readable("http://93.184.216.34/", Settings()))
     assert page.text == "PDF body"
     assert page.content_type == "application/pdf"
+    assert page.extraction["engine"] == "pypdf"
 
 
 def test_fetch_readable_parses_html_mislabeled_as_binary(
@@ -145,6 +152,35 @@ def test_fetch_readable_rejects_an_image_even_when_declared_as_binary(
     monkeypatch.setattr(input_reader, "OutboundHTTP", ImageHTTP)
     with pytest.raises(UrlFetchError, match="image"):
         asyncio.run(input_reader.fetch_readable("http://93.184.216.34/", Settings()))
+
+
+def test_html_extraction_records_trafilatura_provenance() -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = b"""<!doctype html><html><head><title>Provenance</title></head><body>
+    <main><article><h1>Article</h1><p>This article body is long enough to be kept.</p>
+    <p>A second paragraph keeps the candidate above the minimum length.</p></article></main>
+    </body></html>"""
+    parsed = input_reader._extract_html_full(html, Settings(html_main_content_enabled=True))
+    assert parsed.extraction["engine"] == "trafilatura"
+    assert parsed.extraction["fallback"] is False
+    assert parsed.extraction["main_content_flag"] is True
+    assert parsed.extraction["version"]
+
+
+def test_html_fallback_records_the_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = (
+        b"<html><body><p>A sufficiently long article paragraph for the fallback.</p></body></html>"
+    )
+    monkeypatch.setattr(input_reader, "_main_content_markdown", lambda _content: "short")
+    parsed = input_reader._extract_html_full(html, Settings(html_main_content_enabled=True))
+    assert parsed.extraction["engine"] == "legacy_html"
+    assert parsed.extraction["fallback"] is True
+    assert parsed.extraction["reason"] == "candidate_too_short"
 
 
 def test_html_main_content_flag_removes_boilerplate_and_keeps_tables() -> None:

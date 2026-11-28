@@ -969,6 +969,18 @@ class DocumentApproval(ApiModel):
     note: str | None = None
 
 
+class ExtractionInfo(ApiModel):
+    engine: str = "unknown"
+    version: str | None = None
+    fallback: bool = False
+    main_content_flag: bool | None = None
+    recovered_blocks: int = 0
+    tables: int = 0
+    tables_appended: int = 0
+    figures: int = 0
+    reason: str | None = None
+
+
 class DocumentInfo(ApiModel):
     id: str
     version: int = 1
@@ -998,6 +1010,7 @@ class DocumentInfo(ApiModel):
     submitted_by: str | None = None
     approval: DocumentApproval | None = None
     figures: list[DocumentFigure] = Field(default_factory=list)
+    extraction: ExtractionInfo | None = None
     approval_preselected: bool = False
     created_at: datetime
     updated_at: datetime
