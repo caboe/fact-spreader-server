@@ -1,6 +1,6 @@
 # Extraction benchmark
 
-Date: 2026-11-24. Environment: macOS arm64, Python 3.12.2, reportlab 5.1.0,
+Date: synthetic 2026-11-24; real corpus 2026-11-28. Environment: macOS arm64, Python 3.12.2, reportlab 5.1.0,
 trafilatura 2.4.0, RapidOCR 1.4.4, pypdfium2 5.15.2. The harness is
 `tests/eval/extraction/benchmark.py`; fixtures are synthetic and no model or network call
 was made. Runtimes are medians after a warm-up and exclude OCR model initialisation.
@@ -67,5 +67,70 @@ non-English text need a representative sample before sizing the fallback.
   of inference per page. It should be a fallback for low-text pages, not an unconditional
   first pass, because real scans and model memory change the cost profile.
 
-These numbers are a controlled comparison, not a corpus-wide quality estimate. The next
-step is a licensed sample of real pages and PDFs with labelled expected text and structure.
+These synthetic numbers are a controlled comparison, not a corpus-wide quality estimate.
+Section 4 repeats the comparison on cached real climate documents; the table and OCR
+results there are noticeably more cautious than the clean synthetic fixtures.
+
+## 4. Real climate corpus (2026-11-28)
+
+Twenty cached documents, all climate-change sources, no network at measurement time:
+10 English/German HTML pages (NASA, NOAA, Copernicus, UBA, European Commission, DWD),
+5 digital PDFs (IPCC AR6 WGI SPM, IPCC AR6 SYR SPM, IPCC AR6 WGI Chapter 1, UBA Climate
+Change 33/2026, BfN Skript 241), and 5 scan-only PDFs rasterized from real body-text pages
+(four clean, one slightly rotated). The manifest is `tests/eval/extraction/climate.yaml`;
+the source files live under `.local/extraction-corpus/` and are not committed.
+
+### HTML main content
+
+| Metric | Legacy | Trafilatura |
+| --- | ---: | ---: |
+| Documents | 10 | 10 |
+| Mean article-token coverage | 96.7% | **100%** |
+| Boilerplate markers found | 40 | **5** |
+| Headings | 0 | **42** |
+| Fallbacks to legacy | – | **1** (UBA Klimafolgen) |
+| Mean runtime | 11.3 ms | 22.1 ms |
+
+The one fallback is the intended behaviour: the candidate was not accepted and the legacy
+text was kept. Every other page retained all expected article tokens while dropping most
+navigation, cookie and footer markers. The sample is small and its expected tokens are
+hand-picked, so this supports enabling the flag after a manual spot-check; it does not prove
+that no article sentence was lost.
+
+### URL PDF tables
+
+| Metric | Legacy | Table candidate |
+| --- | ---: | ---: |
+| Documents | 5 | 5 |
+| Documents with Markdown table | 0/5 | 4/5 |
+| Mean expected-table-token coverage | 80% | 80% |
+| Table extraction characters | – | 0–9,001 |
+| Mean runtime | 2.5 s | 2.2 s |
+
+The candidate adds Markdown structure, but the table content is noisy: empty cells, merged
+headers and table fragments. Mean expected-token coverage did not improve because pypdf
+already contains the cell text as unstructured text. The runtime is dominated by PDF parsing
+and varied between runs, so it is not a table-cost measurement. This is **not enough
+evidence to enable `URL_PDF_TABLES_ENABLED` by default**; it needs a layout-aware table
+parser or a quality filter before it helps the corpus.
+
+### OCR for scan-only PDFs
+
+| Metric | Legacy | RapidOCR |
+| --- | ---: | ---: |
+| Documents | 5 | 5 |
+| Baseline produced text | 0/5 | – |
+| Mean compact token coverage | – | 83.3% |
+| Mean CER (first 1,000 folded chars) | – | 43.4% |
+| CER range | – | 0.4%–77.5% |
+| Mean inference | – | 3.0 s/page |
+
+OCR recovered text from every textless scan, but the quality is layout-dependent:
+one clean single-column page reached 0.4% CER, while multi-column IPCC pages reached
+72–78% CER because RapidOCR returned columns and headers out of reading order. The current
+result supports a **fallback for low-text pages**, not unconditional OCR. A layout-aware
+parser (Docling) or column reconstruction is required before enabling it by default.
+
+The real corpus is still small and internally licensed. It is a better signal than the
+synthetic fixtures and a weaker signal than a production sample. Re-run after any source
+changes; the manifest hashes fail closed rather than silently measuring different pages.

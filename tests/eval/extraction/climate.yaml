@@ -1,0 +1,322 @@
+version: 1
+purpose: Internal extraction evaluation for climate-change sources. Full content is cached under .local/
+  and never committed.
+retrieved_at: '2026-11-28'
+cache_root: .local/extraction-corpus
+documents:
+- id: nasa-evidence
+  url: https://science.nasa.gov/climate-change/evidence/
+  language: en
+  source: NASA Science
+  expected_article:
+  - current warming is happening at a rate not seen in the past 10,000 years
+  - influence of human activity on the warming of the climate system has evolved from theory to established
+    fact
+  - ice cores
+  - sea level
+  expected_boilerplate:
+  - Explore Search
+  - NASA+
+  - Missions Humans in Space
+  - Subscribe
+  kind: html
+  cache: html/nasa-evidence.html
+  sha256: f1374d15129b64b9b3d326db12beccf3a17ec9e040bd2dfbc6c9e88a0c9ef76a
+- id: nasa-effects
+  url: https://science.nasa.gov/climate-change/effects/
+  language: en
+  source: NASA Science
+  expected_article:
+  - loss of sea ice, melting glaciers and ice sheets, sea level rise, and more intense heat waves
+  - Global climate change is not a future problem
+  - Severe weather damage
+  expected_boilerplate:
+  - Explore Search
+  - NASA+
+  - Missions Humans in Space
+  - Subscribe
+  kind: html
+  cache: html/nasa-effects.html
+  sha256: f2d5abbe328d70b14baf9ec601d24a82a7daf422e2154f01ae87a77182f0c7fb
+- id: nasa-causes
+  url: https://science.nasa.gov/climate-change/causes/
+  language: en
+  source: NASA Science
+  expected_article:
+  - The greenhouse effect is essential to life on Earth
+  - Five key greenhouse gases are carbon dioxide, nitrous oxide, methane, chlorofluorocarbons, and water
+    vapor
+  - current warming cannot be explained by the Sun
+  expected_boilerplate:
+  - Explore Search
+  - NASA+
+  - Missions Humans in Space
+  - Subscribe
+  kind: html
+  cache: html/nasa-causes.html
+  sha256: 13d868e46fb715e2cd0f1aa89db572f9d289586a0f2f2bc8e1ae15354a516336
+- id: climate-gov-temperature
+  url: https://www.climate.gov/news-features/understanding-climate/climate-change-global-temperature
+  language: en
+  source: NOAA Climate.gov
+  expected_article:
+  - 2024 was the warmest year since global records began in 1850
+  - 2.32 Fahrenheit (1.29 degrees Celsius)
+  - pre-industrial average
+  - greenhouse gases
+  expected_boilerplate:
+  - Skip to main content
+  - Main Menu
+  - News & Features
+  - Climate.gov
+  kind: html
+  cache: html/climate-gov-temperature.html
+  sha256: a9d538a7340bd05dc5b2955aa873ef2cc32c4f7a4a12b60350d9e8c7533c5a13
+- id: copernicus-indicators
+  url: https://climate.copernicus.eu/climate-indicators
+  language: en
+  source: Copernicus Climate Change Service
+  expected_article:
+  - Climate Indicators show the long-term evolution
+  - Temperature
+  - Ice and glaciers
+  - Greenhouse gases
+  - 9.4 cm
+  - 0.16°C
+  expected_boilerplate:
+  - skip to main content
+  - Secondary navigation
+  - News Events Press
+  - Take our feedback survey
+  - Footer
+  kind: html
+  cache: html/copernicus-indicators.html
+  sha256: 031b3a069091841381a5f6ce8fdb73a99b64f5a052d6e81d8f69911c2eabe6b7
+- id: copernicus-esotc-2024
+  url: https://climate.copernicus.eu/esotc/2024
+  language: en
+  source: Copernicus Climate Change Service
+  expected_article:
+  - European State of the Climate (ESOTC) report
+  - climate conditions in Europe in 2024
+  - resilience of the built environment
+  expected_boilerplate:
+  - skip to main content
+  - Secondary navigation
+  - News Events Press
+  - Subscribe
+  kind: html
+  cache: html/copernicus-esotc-2024.html
+  sha256: 82c778c6c3a2653b44d15e3fff3e90e39c316bb14466b046473bf5565fb8dc1c
+- id: uba-climate
+  url: https://www.umweltbundesamt.de/themen/klima-energie/grundlagen-des-klimawandels
+  language: de
+  source: Umweltbundesamt
+  expected_article:
+  - Verbrennen fossiler Energieträger
+  - Kohlendioxid
+  - Kipp-Punkte
+  - wissenschaftlicher Konsens
+  expected_boilerplate:
+  - Direkt zum Inhalt
+  - Service & Kontakt
+  - Presse
+  - Newsletter
+  - Impressum
+  kind: html
+  cache: html/uba-climate.html
+  sha256: dd36d7787b001f6880b02e8722a34208cb5719a7273ece85fb6bc007489a90be
+- id: uba-impacts
+  url: https://www.umweltbundesamt.de/themen/klima-energie/klimafolgen-anpassung
+  language: de
+  source: Umweltbundesamt
+  expected_article:
+  - Folgen des Klimawandels
+  - Anpassung an den Klimawandel
+  - Kompetenzzentrum KomPass
+  - Klimalotse
+  expected_boilerplate:
+  - Direkt zum Inhalt
+  - Service & Kontakt
+  - Presse
+  - Newsletter
+  - Impressum
+  kind: html
+  cache: html/uba-impacts.html
+  sha256: 03b69098683493c9a6d9fe218c680ee76ac02ca264072b261ce086dc355db960
+- id: ec-causes
+  url: https://climate.ec.europa.eu/climate-change-explained/causes-climate-change_en
+  language: en
+  source: European Commission
+  expected_article:
+  - Burning fossil fuels, cutting down forests and farming livestock
+  - 2015-2024 was the warmest decade recorded
+  - 1.55°C above pre-industrial levels in 2024
+  - greenhouse effect
+  expected_boilerplate:
+  - Skip to main content
+  - Select your language
+  - Climate Action Menu
+  - Follow us
+  kind: html
+  cache: html/ec-causes.html
+  sha256: 2d9cf495b607a3397fc54349cbc7dc405e615885eb02c7072d99418d83aa9591
+- id: dwd-climate
+  url: https://www.dwd.de/DE/klimaumwelt/klimawandel/klimawandel_node.html
+  language: de
+  source: Deutscher Wetterdienst
+  expected_article:
+  - bezeichnet die Gesamtheit der Wettererscheinungen
+  - Neigung der Erdachse
+  - Klimanormalperioden
+  - Referenzperiode 1991-2020
+  expected_boilerplate:
+  - Inhalt Hauptmenu
+  - Suche
+  - Presse
+  - Kontakt
+  - Impressum
+  - Datenschutz
+  kind: html
+  cache: html/dwd-climate.html
+  sha256: fffee5fd78d1328a5b733955009ce389f007a90b8e7f1db2df0994bf62f3e13e
+- id: ipcc-wgi-spm
+  url: https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_SPM.pdf
+  language: en
+  source: IPCC
+  expected_article:
+  - Summary for Policymakers
+  - climate change
+  - greenhouse gas
+  - global warming
+  expected_table:
+  - Box SPM.1
+  - Scenarios
+  - SSP3-7.0
+  - SSP5-8.5
+  kind: pdf
+  cache: pdf/ipcc-wgi-spm.pdf
+  sha256: 37c9fa760757524c8d69630a89cecab9ebcacb66786970a3439da0619875e446
+- id: ipcc-syr-spm
+  url: https://www.ipcc.ch/report/ar6/syr/downloads/report/IPCC_AR6_SYR_SPM.pdf
+  language: en
+  source: IPCC
+  expected_article:
+  - CLIMATE CHANGE 2023
+  - Synthesis Report
+  - Summary for Policymakers
+  - sustainable development
+  expected_table:
+  - Category in WGIII
+  - C1
+  - limit warming to 1.5°C
+  - SSP1-1.9
+  kind: pdf
+  cache: pdf/ipcc-syr-spm.pdf
+  sha256: 3e347d04913c8fcc180c10efec372681554f3d735a7f0b2e6c7d991ddbb29c11
+- id: ipcc-wgi-ch1
+  url: https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_Chapter01.pdf
+  language: en
+  source: IPCC
+  expected_article:
+  - Framing, Context, and Methods
+  - Intergovernmental Panel on Climate Change
+  - climate change
+  expected_table:
+  - Thematic Focus
+  - Aerosols
+  - Carbon Dioxide Removal (CDR)
+  kind: pdf
+  cache: pdf/ipcc-wgi-ch1.pdf
+  sha256: 9c4e1e7a8efb18304f392706c9dc606f56c20896d6e9b2d6611d99bf7f925c87
+- id: uba-das
+  url: https://www.umweltbundesamt.de/system/files/medien/11850/publikationen/2026-05/33_2026_CC_bf.pdf
+  language: de
+  source: Umweltbundesamt
+  expected_article:
+  - Soziale Dimensionen von Klimawandelfolgen
+  - Klimawandel
+  - Anpassung
+  expected_table:
+  - CLIMATE CHANGE
+  - 33/2026
+  - Deutsche Anpassungsstrategie
+  - DAS
+  kind: pdf
+  cache: pdf/uba-das.pdf
+  sha256: 12c608ee62515ec103bcbc6cfa66393b248bfe837bf0c6bbfa31bce4338c1bd8
+- id: bfn-climate
+  url: https://www.bfn.de/sites/default/files/BfN/service/Dokumente/skripten/skript241.pdf
+  language: de
+  source: Bundesamt für Naturschutz
+  expected_article:
+  - Biodiversität und Klima
+  - Vernetzung der Akteure
+  - Klimawandel
+  expected_table: []
+  kind: pdf
+  cache: pdf/bfn-climate.pdf
+  sha256: 0c81242514eb4ca95e4f951b4c9c966435e3970b006bae5d92a9d2193a751875
+- id: scan-ipcc-wgi-spm
+  source_pdf: ipcc-wgi-spm.pdf
+  source_page: 4
+  language: en
+  source: IPCC AR6 WGI SPM, rasterized page 4
+  expected_article:
+  - Summary for Policymakers
+  - Introduction
+  - Global Warming of 1.5°C
+  - greenhouse gas emission pathways
+  kind: scan
+  cache: scan/scan-ipcc-wgi-spm.pdf
+  sha256: 8a455f0d1217962d8977d96adbe8cf9a2e4a04143f95a576a302e2e1b75d8f11
+- id: scan-ipcc-syr-spm
+  source_pdf: ipcc-syr-spm.pdf
+  source_page: 10
+  language: en
+  source: IPCC AR6 SYR SPM, rasterized page 10
+  expected_article:
+  - Current Status and Trends
+  - Observed Warming and its Causes
+  - Human activities
+  - greenhouse gas emissions
+  kind: scan
+  cache: scan/scan-ipcc-syr-spm.pdf
+  sha256: 1ca1765126e817004f507839b77579964e51ed293bbfbb8d511d7babad394b82
+- id: scan-ipcc-wgi-ch1
+  source_pdf: ipcc-wgi-ch1.pdf
+  source_page: 6
+  language: en
+  source: IPCC AR6 WGI Chapter 1, rasterized page 6
+  expected_article:
+  - Executive Summary
+  - Intergovernmental Panel on Climate Change
+  - climate change
+  kind: scan
+  cache: scan/scan-ipcc-wgi-ch1.pdf
+  sha256: 8aa027b902081bd5d4d25405a96b05bb46663e75f585594778ced0a42d2479be
+- id: scan-uba-das
+  source_pdf: uba-das.pdf
+  source_page: 5
+  language: de
+  source: UBA Climate Change 33/2026, rasterized page 5
+  expected_article:
+  - Soziale Dimensionen von Klimawandelfolgen
+  - Der Klimawandel betrifft alle
+  - Bevölkerungsgruppen
+  kind: scan
+  cache: scan/scan-uba-das.pdf
+  sha256: 90fbbe922158db06f4162bff64a24f4e75891a96d8cc8e657df9520887110af4
+- id: scan-bfn-climate
+  source_pdf: bfn-climate.pdf
+  source_page: 9
+  language: de
+  source: BfN Skript 241, rasterized page 9 (slightly rotated)
+  expected_article:
+  - Biodiversität und Klima
+  - Workshop
+  - Expertinnen und Experten
+  - Klimawandel
+  kind: scan
+  cache: scan/scan-bfn-climate.pdf
+  sha256: 0635c15e745721c030b44e6955290db7f219d70654c57e3c43129f37460f2bc1

@@ -1,14 +1,16 @@
 # Extraction benchmarks
 
-Synthetic, reproducible measurements for the three extraction improvements discussed in the
-URL-document review:
+Synthetic and cached real-document measurements for the three extraction improvements
+discussed in the URL-document review:
 
 1. routing URL PDFs through the file-upload asset pipeline (tables and figures),
 2. extracting the main HTML article instead of flattening the whole DOM,
 3. OCR fallback for scan-only PDFs.
 
-The fixtures are generated locally. No publisher content, network request or model call is
-involved. This is a development tool, not part of `make verify` and not a production
+The synthetic fixtures are generated locally. The real climate corpus is cached under
+`.local/extraction-corpus/` and is never committed; only `climate.yaml` with URLs, hashes and
+expected key phrases is in the repository. No network request or model call happens during a
+measurement. This is a development tool, not part of `make verify` and not a production
 benchmark.
 
 ## Run
@@ -18,7 +20,7 @@ The optional candidate dependencies are deliberately not in the application lock
 ```bash
 mkdir -p .local/bench-deps
 python3 -m pip install --target .local/bench-deps \
-  reportlab trafilatura rapidocr_onnxruntime pypdfium2 pillow numpy
+  reportlab trafilatura rapidocr_onnxruntime pypdfium2 pillow numpy fonttools
 PYTHONPATH="$PWD/.local/bench-deps:$PWD/backend" \
   backend/.venv/bin/python tests/eval/extraction/benchmark.py
 ```
@@ -27,6 +29,22 @@ The JSON result is written to `.local/extraction-benchmark.json`. `reportlab` is
 for the PDF fixtures; `trafilatura` and `rapidocr_onnxruntime` are optional and reported as
 skipped when absent. The script warms the extractors once and reports median runtimes;
 OCR inference time excludes engine and model initialisation.
+
+### Real climate corpus
+
+`climate.yaml` lists 10 HTML pages, 5 digital PDFs and 5 scan PDFs derived from real
+body-text pages. Fetch the URLs into `.local/extraction-corpus/` (the manifest's `cache`
+paths), verify the SHA-256 values, then run:
+
+```bash
+PYTHONPATH="$PWD/.local/bench-deps:$PWD/backend" \
+  backend/.venv/bin/python tests/eval/extraction/real_benchmark.py
+```
+
+The real run writes `.local/climate-extraction-benchmark.json`. It reads only the cache; a
+hash mismatch stops the run instead of silently measuring a changed page. The scan PDFs are
+rasterized real pages, not a sample of bad physical scans; the multi-column OCR finding
+therefore indicates a layout problem, not necessarily scanner noise.
 
 ## Fixtures and metrics
 
