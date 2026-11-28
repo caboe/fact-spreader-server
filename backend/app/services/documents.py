@@ -7,6 +7,7 @@ approval is the only path into LightRAG. Indexing runs in the worker with
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -36,7 +37,7 @@ from app.llm.client import LLMClient
 from app.retrieval.lightrag import LightRAGClient
 from app.services.checks import create_check_job
 from app.services.image_input import extract_image_text, prepare_image
-from app.services.input_reader import UrlFetchError, read_file_bytes
+from app.services.input_reader import FetchedDocument, UrlFetchError, read_file_bytes
 from app.services.methodology import Methodology
 from app.services.methodology_overrides import effective_methodology_for
 from app.services.publishers import PublisherRegistry
@@ -304,6 +305,26 @@ def _raw_media_type(raw_bytes: bytes | None, media_type: str | None) -> str | No
         return None
     normalized = (media_type or "application/octet-stream").split(";", 1)[0].strip().lower()
     return (normalized or "application/octet-stream")[:100]
+
+
+async def url_document_content(page: FetchedDocument, *, settings: Settings) -> tuple[str, str]:
+    """Optionally add PDF table Markdown to a fetched URL document.
+
+    The raw bytes are already bounded by the URL fetch limit. Table extraction stays in a
+    thread so a 20-page PDF cannot block the request's event loop. No vision call happens
+    here; figures remain a separate, explicitly budgeted step.
+    """
+    if (
+        settings.url_pdf_tables_enabled
+        and page.content_type == "application/pdf"
+        and page.raw_bytes
+    ):
+        tables = await asyncio.to_thread(extract_pdf_tables, page.raw_bytes)
+        if tables.strip():
+            return "\n\n".join(
+                part for part in [page.text, tables] if part.strip()
+            ), "text/markdown"
+    return page.text, page.content_type
 
 
 async def create_document(

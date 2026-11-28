@@ -1451,6 +1451,55 @@ async def test_a_url_document_keeps_the_fetched_body(
 
 
 @pytest.mark.asyncio
+async def test_a_url_pdf_gets_tables_when_the_flag_is_enabled(
+    app: Any,
+    client: httpx.AsyncClient,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.api.v1.documents as documents_route
+    import app.services.documents as documents_service
+
+    monkeypatch.setattr(settings, "url_pdf_tables_enabled", True)
+
+    async def fake_fetch(url: str, settings: Any) -> FetchedDocument:
+        return FetchedDocument(
+            url="https://example.org/report.pdf",
+            text="PDF body.",
+            title="PDF report",
+            content_type="application/pdf",
+            size_bytes=20,
+            raw_bytes=b"%PDF-1.7 tiny fixture",
+        )
+
+    monkeypatch.setattr(documents_route, "fetch_readable", fake_fetch)
+    monkeypatch.setattr(
+        documents_service,
+        "extract_pdf_tables",
+        lambda _data: "| Year | Rate |\n| --- | --- |\n| 2024 | 5,200 |",
+    )
+    response = await client.post(
+        "/v1/documents",
+        json={
+            "input": {"type": "url", "url": "https://example.org/report.pdf"},
+            "metadata": {
+                "title": "URL PDF",
+                "license": "CC0-1.0",
+                "redistribution": "full_text",
+                "language": "en",
+            },
+        },
+    )
+    assert response.status_code == 202, response.text
+    document_id = response.json()["document"]["id"]
+    content = await client.get(f"/v1/documents/{document_id}/content")
+    assert content.status_code == 200
+    assert "PDF body." in content.text
+    assert "| Year | Rate |" in content.text
+    assert "| 2024 | 5,200 |" in content.text
+
+
+@pytest.mark.asyncio
 async def test_four_eyes_and_the_daily_recheck_budget_are_enforced(
     app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

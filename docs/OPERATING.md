@@ -65,6 +65,20 @@ change the site address in `deploy/caddy/Caddyfile` to the public hostname and r
 `/internal` and `/metrics` blocks. The SPA, `/api`, `/v1` and server-sent events are all
 served by the same edge; do not expose the backend port publicly.
 
+## Extraction quality flags
+
+Two extraction improvements are available but off by default until the real-document
+evaluation is accepted:
+
+- `HTML_MAIN_CONTENT_ENABLED`: use Trafilatura for the HTML article and fall back to the
+  legacy parser when the result is empty or much shorter. Tables are kept.
+- `URL_PDF_TABLES_ENABLED`: append table Markdown from a fetched URL PDF. This is the
+  table-only pipeline; figure vision remains disabled for URLs.
+
+Set either variable to `true` in `.env` and restart `backend` (and `worker` when the worker
+also parses documents). The fixtures and measured trade-offs are in
+`docs/EXTRACTION_BENCHMARK.md`; the defaults are false in `.env.example`.
+
 ## Backup and restore
 
 Uploaded originals, fetched URL bodies and approved text live in the application database

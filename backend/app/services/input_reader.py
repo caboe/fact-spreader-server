@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
+import warnings
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from io import BytesIO
@@ -100,7 +101,7 @@ async def fetch_readable(url: str, settings: Settings) -> FetchedDocument:
             raise UrlFetchError("The URL response is too large.")
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         effective_type = sniff_media_type(response.content, content_type)
-        text, title = _extract(response.content, effective_type)
+        text, title = _extract(response.content, effective_type, settings)
         if not text.strip():
             raise UrlFetchError("The URL produced no readable text.")
         return FetchedDocument(
@@ -182,11 +183,11 @@ def read_file_bytes(
     if effective == "application/pdf":
         return _extract_pdf(data), None
     if effective == "text/html":
-        return _extract_html(data)
+        return _extract_html(data, settings)
     if media in {"application/pdf", "application/x-pdf"} or suffix == "pdf":
         return _extract_pdf(data), None
     if suffix in {"html", "htm"}:
-        return _extract_html(data)
+        return _extract_html(data, settings)
     if (
         media in {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
         or suffix == "docx"
@@ -216,12 +217,14 @@ def _extract_docx(content: bytes) -> str:
     return "\n\n".join(blocks)
 
 
-def _extract(content: bytes, content_type: str) -> tuple[str, str | None]:
+def _extract(
+    content: bytes, content_type: str, settings: Settings | None = None
+) -> tuple[str, str | None]:
     effective = sniff_media_type(content, content_type)
     if effective == "application/pdf":
         return _extract_pdf(content), None
     if effective == "text/html" or effective.endswith("+html"):
-        return _extract_html(content)
+        return _extract_html(content, settings)
     if effective.startswith("image/"):
         raise UrlFetchError("The URL points to an image, which is not supported.")
     for encoding in ("utf-8", "utf-16", "latin-1"):
@@ -331,20 +334,63 @@ def _html_tables(decoded: str) -> tuple[str, list[str]]:
     return etree.tostring(tree, encoding="unicode", method="html"), tables
 
 
-def _extract_html(content: bytes) -> tuple[str, str | None]:
+def _decode_html(content: bytes) -> str:
     for encoding in ("utf-8", "latin-1"):
         try:
-            decoded = content.decode(encoding)
-            break
+            return content.decode(encoding)
         except UnicodeDecodeError:
             continue
-    else:
-        decoded = content.decode("utf-8", errors="replace")
+    return content.decode("utf-8", errors="replace")
+
+
+def _html_parts(content: bytes) -> tuple[str, str | None, list[str]]:
+    decoded = _decode_html(content)
     cleaned, tables = _html_tables(decoded)
     parser = _TextExtractor()
     parser.feed(cleaned)
     title = " ".join(" ".join(parser.title_parts).split()) or None
-    text = parser.text()
+    return parser.text(), title, tables
+
+
+def _main_content_markdown(content: bytes) -> str | None:
+    """Return Trafilatura's main article as Markdown, or None if it cannot extract one."""
+    try:
+        # Trafilatura's package initializer imports its optional download helpers, which
+        # warn about missing SOCKS support. We only use local extraction, so suppress that
+        # unrelated warning rather than adding a SOCKS runtime dependency.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="SOCKS support.*")
+            from trafilatura.core import extract as extract_main_content
+    except ImportError:  # pragma: no cover - declared runtime dependency
+        return None
+    try:
+        return extract_main_content(
+            _decode_html(content),
+            output_format="markdown",
+            include_tables=True,
+            include_links=False,
+            include_images=False,
+            url=None,
+        )
+    except Exception:  # pragma: no cover - defensive around third-party parsing
+        return None
+
+
+def _extract_html(content: bytes, settings: Settings | None = None) -> tuple[str, str | None]:
+    text, title, tables = _html_parts(content)
+    if settings is not None and settings.html_main_content_enabled:
+        candidate = _main_content_markdown(content)
+        if candidate is not None:
+            candidate = candidate.strip()
+            # A candidate that drops most of the page is treated as a failed extraction;
+            # boilerplate-only pages legitimately fall back to the legacy text.
+            minimum = max(80, int(len(text) * 0.2))
+            if len(candidate) >= minimum:
+                for table in tables:
+                    header = table.splitlines()[0] if table.splitlines() else ""
+                    if header and header not in candidate:
+                        candidate += "\n\n" + table
+                return candidate, title
     if tables:
         text += "\n\n" + "\n\n".join(tables)
     return text, title

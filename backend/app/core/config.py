@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     url_fetch_timeout_seconds: float = 10.0
     url_fetch_max_bytes: int = 20_000_000
     upload_max_bytes: int = 20_000_000
+    # Extraction quality flags. Both are off until the real-document evaluation supports
+    # enabling them; the legacy parser remains the fallback in either case.
+    html_main_content_enabled: bool = False
+    url_pdf_tables_enabled: bool = False
     image_max_bytes: int = 15_000_000
     image_max_pixels: int = 20_000_000
     rate_limit_per_minute: int = 60

@@ -147,6 +147,80 @@ def test_fetch_readable_rejects_an_image_even_when_declared_as_binary(
         asyncio.run(input_reader.fetch_readable("http://93.184.216.34/", Settings()))
 
 
+def test_html_main_content_flag_removes_boilerplate_and_keeps_tables() -> None:
+    from app.core.config import Settings
+
+    html = b"""<!doctype html>
+    <html><head><title>Housing report</title>
+    <meta name="author" content="Fixture Desk">
+    <script>window.tracker = 'not content';</script>
+    </head><body>
+    <header><nav>Home | Politics | About</nav></header>
+    <div>We use cookies. Accept all.</div>
+    <main><article><h1>Rents rose sharply</h1>
+    <p>Rents rose by 4 percent in 2025.</p>
+    <h2>Regional detail</h2>
+    <p>Berlin and Munich are compared below.</p>
+    <table><tr><th>City</th><th>Change</th></tr>
+    <tr><td>Berlin</td><td>5%</td></tr></table>
+    </article></main>
+    <footer>Subscribe to our newsletter.</footer>
+    </body></html>
+    """
+    text, title = _extract_html(html, Settings(html_main_content_enabled=True))
+    assert title == "Housing report"
+    assert "Rents rose by 4 percent in 2025." in text
+    assert "| City | Change |" in text
+    assert "Home | Politics | About" not in text
+    assert "We use cookies" not in text
+    assert "Subscribe to our newsletter" not in text
+
+
+def test_html_main_content_flag_is_off_by_default() -> None:
+    from app.core.config import Settings
+
+    html = b"<html><body><p>Article.</p><div>We use cookies.</div></body></html>"
+    text, _title = _extract_html(html, Settings())
+    assert "We use cookies." in text
+
+
+def test_html_main_content_falls_back_when_the_candidate_is_too_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = b"""
+    <html><body><p>Rents rose by 4 percent in 2025.</p>
+    <div>We use cookies.</div></body></html>
+    """
+    monkeypatch.setattr(input_reader, "_main_content_markdown", lambda _content: "short")
+    text, _title = _extract_html(html, Settings(html_main_content_enabled=True))
+    assert "Rents rose by 4 percent in 2025." in text
+    assert "We use cookies." in text
+
+
+def test_html_main_content_appends_a_table_the_candidate_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = b"""
+    <html><body><p>Rents rose by 4 percent in 2025.</p>
+    <table><tr><th>City</th><th>Change</th></tr>
+    <tr><td>Berlin</td><td>5%</td></tr></table></body></html>
+    """
+    monkeypatch.setattr(
+        input_reader,
+        "_main_content_markdown",
+        lambda _content: "Rents rose by 4 percent in 2025.\n\nRegional detail.\n" + "x" * 100,
+    )
+    text, _title = _extract_html(html, Settings(html_main_content_enabled=True))
+    assert "| City | Change |" in text
+    assert "| Berlin | 5% |" in text
+
+
 def test_a_redirect_to_a_private_address_is_rejected() -> None:
     import asyncio
 

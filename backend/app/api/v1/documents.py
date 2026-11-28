@@ -65,6 +65,7 @@ from app.services.documents import (
     queue_review_counts,
     retry_failed_document,
     update_corpus_version,
+    url_document_content,
 )
 from app.services.documents import (
     latest_version as _latest_version,
@@ -213,11 +214,10 @@ async def submit_document(
             raise AppError(422, "unsafe_url", str(exc)) from exc
         except UrlFetchError as exc:
             raise AppError(502, "url_fetch_failed", str(exc)) from exc
-        content = page.text
+        content, content_type = await url_document_content(page, settings=settings)
         source_url = page.url
         page_title = page.title
         size = page.size_bytes
-        content_type = page.content_type
         raw_bytes = page.raw_bytes
         raw_media_type = page.content_type
     else:
@@ -893,7 +893,8 @@ async def submit_batch(
         metadata = body.metadata.model_copy(deep=True)
         if metadata.title is None:
             metadata.title = page.title or url
-        decision = request.app.state.language.resolve(page.text[:4000], None)
+        content, content_type = await url_document_content(page, settings=settings)
+        decision = request.app.state.language.resolve(content[:4000], None)
         try:
             await create_document(
                 session,
@@ -901,8 +902,8 @@ async def submit_batch(
                 publishers=request.app.state.publishers,
                 instance=instance,
                 user_id=principal.user_id,
-                content=page.text,
-                content_type=page.content_type,
+                content=content,
+                content_type=content_type,
                 size_bytes=page.size_bytes,
                 metadata=metadata,
                 detected_language=decision.detected,

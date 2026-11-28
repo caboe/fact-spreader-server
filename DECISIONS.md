@@ -1369,3 +1369,37 @@ signature and preserves the existing parser selection.
 **Rejected:** rejecting every response whose declared type conflicts with its signature
 (too strict for real servers), trusting the header alone (the status quo bug), and
 attempting to decode unknown binary data as text after signature checks fail.
+
+## D79 — Trafilatura extracts HTML main content behind a flag
+
+**What:** `HTML_MAIN_CONTENT_ENABLED` switches HTML extraction from the legacy
+DOM-to-text walker to Trafilatura's Markdown output. The legacy text remains the fallback
+when Trafilatura fails, returns nothing, or returns less than 20% of the legacy text. Tables
+removed by Trafilatura are appended from the existing table extractor. The returned title
+stays the document's `<title>`.
+
+**Why:** on the synthetic benchmark Trafilatura removed all six boilerplate markers,
+retained all article and table tokens, and restored headings, lists, author and date at
+sub-millisecond cost. The flag keeps the current behaviour as the default until the
+real-document evaluation, and the length guard prevents a bad extraction from silently
+dropping an article. Trafilatura is Apache-2.0 and runs locally with no network call.
+
+**Rejected:** replacing the legacy parser unconditionally before real-page evidence,
+importing Trafilatura's download helpers (they pull optional SOCKS support this application
+does not use), and letting a short candidate replace a longer page without a fallback.
+
+## D80 — URL PDF table extraction is opt-in and does not call vision
+
+**What:** `URL_PDF_TABLES_ENABLED` appends `pdfplumber` table Markdown to fetched URL PDFs.
+The extraction runs in a thread, keeps the original PDF as `raw_media_type`/`raw_bytes`,
+and switches the parsed content type to `text/markdown` only when tables were added. It
+never invokes vision or the figure pipeline.
+
+**Why:** the benchmark preserved table structure that the URL path's pypdf text extraction
+flattens, at a few milliseconds for the fixture. Splitting tables from figures lets the
+cheap, deterministic part ship independently of the still-unmeasured vision cost and
+latency. The flag keeps URL submissions unchanged until the real evaluation.
+
+**Rejected:** enabling the full `parse_pdf_assets` pipeline for URLs (unbudgeted vision
+calls and request latency), parsing tables without a bounded thread (blocking the event
+loop), and pretending pypdf cell text preserves table structure when it does not.
