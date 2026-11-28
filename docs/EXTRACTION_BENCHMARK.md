@@ -102,6 +102,11 @@ missing on the ten pages, and boilerplate hits rose from 5 to 6. This supports e
 flag after the review; it is still not a guarantee against every possible boilerplate or
 content-selection error.
 
+**Activation (2026-11-28):** the reviewed instance sets
+`HTML_MAIN_CONTENT_ENABLED=true`; the code default remains false. A live URL submission
+returned the article with Markdown headings and without the site navigation. PDF table
+extraction remains disabled.
+
 ### URL PDF tables
 
 | Metric | Legacy | Table candidate |

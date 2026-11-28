@@ -1384,7 +1384,8 @@ stays the document's `<title>`.
 retained all article and table tokens, and restored headings, lists, author and date at
 sub-millisecond cost. The real ten-page review then found dropped article paragraphs and
 figure captions on several pages, so the recovery pass was added before enabling the flag.
-The length guard and recovery keep a bad extraction from silently dropping an article.
+The setting default remains false; after the 2026-11-28 review the instance enables it. The
+length guard and recovery keep a bad extraction from silently dropping an article.
 Trafilatura is Apache-2.0 and runs locally with no network call.
 
 **Rejected:** replacing the legacy parser unconditionally before real-page evidence,
