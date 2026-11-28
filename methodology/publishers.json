@@ -1,11 +1,12 @@
 {
-  "version": "2026.02.1",
-  "criteria_version": "2026.02.1",
+  "version": "2026.02.2",
+  "criteria_version": "2026.02.2",
   "documentation": "docs/SOURCE_GRADING.md",
   "notes": [
     "Entries are matched in order; the first match wins, so put narrow entries before broad ones.",
     "Grades reflect methodological transparency, quality assurance, corrections policy, institutional independence and disclosure of funding (PURPOSE 3.1b). They are not a statement about the political orientation or the conclusions of a source.",
-    "disputed: true caps the effective grade at C until the dispute is resolved."
+    "disputed: true caps the effective grade at C until the dispute is resolved.",
+    "url_prefixes match an exact host and a path prefix; use them for products on a shared domain instead of a broad domain entry."
   ],
   "entries": [
     {
@@ -26,7 +27,10 @@
       "grade": "A",
       "basis": "Official supranational statistics; published methodology, quality reports and revision policy.",
       "rationale": "Official European statistics with documented methods and quality reporting.",
-      "match": { "domains": ["ec.europa.eu", "eurostat.ec.europa.eu"] },
+      "match": {
+        "domains": ["eurostat.ec.europa.eu"],
+        "url_prefixes": ["https://ec.europa.eu/eurostat"]
+      },
       "reviewed_at": "2026-02-01",
       "reviewed_by": "project-maintainers"
     },
@@ -177,7 +181,10 @@
       "grade": "B",
       "basis": "Supranational executive; documents name their method and data sources, but the institution has a policy interest.",
       "rationale": "Methodologically documented but policy-driven; B rather than A.",
-      "match": { "domains": ["commission.europa.eu", "ec.europa.eu/commission"] },
+      "match": {
+        "domains": ["commission.europa.eu", "climate.ec.europa.eu"],
+        "url_prefixes": ["https://ec.europa.eu/commission"]
+      },
       "reviewed_at": "2026-02-01",
       "reviewed_by": "project-maintainers"
     },

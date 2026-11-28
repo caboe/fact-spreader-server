@@ -42,9 +42,11 @@ graded by the same rules and normally land at `D`.
 * **Resolution order:** per-document override → local list → shipped list → `D`.
 * **Ordering matters.** The first matching entry wins, so narrow entries (a
   domain, a DOI prefix) are listed before broad ones (a name pattern).
-* **Matching** is by DOI prefix, by domain (host or subdomain) or by publisher
-  name/alias pattern. Aliases include the German names of German institutions,
-  because the corpus is English **and** German (PURPOSE §3.11).
+* **Matching** is by DOI prefix, by domain (host or subdomain), by URL path
+  prefix or by publisher name/alias pattern. Use `url_prefixes` for a product on
+  a shared host, so a broad domain entry cannot grade unrelated paths. Aliases
+  include the German names of German institutions, because the corpus is English
+  **and** German (PURPOSE §3.11).
 * **Disputed entries** (`"disputed": true`) have an effective grade of at most
   `C` until the dispute is resolved.
 * **Peer-declared grades** are capped by the trust cap of the peer they arrived

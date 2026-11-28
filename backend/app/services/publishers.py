@@ -69,11 +69,20 @@ class PublisherRegistry:
         doi: str | None,
     ) -> bool:
         match = entry.get("match") or {}
-        host = (urlparse(url).hostname or "").lower() if url else ""
+        parsed = urlparse(url) if url else None
+        host = (parsed.hostname or "").lower() if parsed else ""
         if host:
             for domain in match.get("domains") or []:
                 domain = str(domain).lower().lstrip(".")
+                if "/" in domain:
+                    # A path in the domain field is a legacy shorthand for a URL prefix.
+                    if _matches_url_prefix(parsed, f"https://{domain}"):
+                        return True
+                    continue
                 if host == domain or host.endswith(f".{domain}"):
+                    return True
+            for prefix in match.get("url_prefixes") or []:
+                if _matches_url_prefix(parsed, str(prefix)):
                     return True
         if doi:
             normalized_doi = _normalize_doi(doi)
@@ -91,6 +100,20 @@ class PublisherRegistry:
                 if name and wanted == str(name).casefold().strip():
                     return True
         return False
+
+
+def _matches_url_prefix(parsed: Any, prefix: str) -> bool:
+    """Match the prefix's host and path, with a path boundary to avoid lookalikes."""
+    candidate = urlparse(prefix)
+    if not candidate.hostname:
+        return False
+    if (parsed.hostname or "").lower() != candidate.hostname.lower():
+        return False
+    path = str(parsed.path or "").rstrip("/")
+    wanted = candidate.path.rstrip("/")
+    if not wanted:
+        return True
+    return path == wanted or path.startswith(f"{wanted}/")
 
 
 def _normalize_doi(doi: str) -> str:
