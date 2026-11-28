@@ -1374,19 +1374,23 @@ attempting to decode unknown binary data as text after signature checks fail.
 
 **What:** `HTML_MAIN_CONTENT_ENABLED` switches HTML extraction from the legacy
 DOM-to-text walker to Trafilatura's Markdown output. The legacy text remains the fallback
-when Trafilatura fails, returns nothing, or returns less than 20% of the legacy text. Tables
+when Trafilatura fails, returns nothing, or returns less than 20% of the legacy text. After
+a candidate is accepted, prose blocks from `<article>`/`<main>` that Trafilatura dropped are
+appended; navigation, footer, related/share blocks and link-list items are excluded. Tables
 removed by Trafilatura are appended from the existing table extractor. The returned title
 stays the document's `<title>`.
 
 **Why:** on the synthetic benchmark Trafilatura removed all six boilerplate markers,
 retained all article and table tokens, and restored headings, lists, author and date at
-sub-millisecond cost. The flag keeps the current behaviour as the default until the
-real-document evaluation, and the length guard prevents a bad extraction from silently
-dropping an article. Trafilatura is Apache-2.0 and runs locally with no network call.
+sub-millisecond cost. The real ten-page review then found dropped article paragraphs and
+figure captions on several pages, so the recovery pass was added before enabling the flag.
+The length guard and recovery keep a bad extraction from silently dropping an article.
+Trafilatura is Apache-2.0 and runs locally with no network call.
 
 **Rejected:** replacing the legacy parser unconditionally before real-page evidence,
 importing Trafilatura's download helpers (they pull optional SOCKS support this application
-does not use), and letting a short candidate replace a longer page without a fallback.
+does not use), letting a short candidate replace a longer page without a fallback, and
+recovering every missing `<li>` (related-link lists were the main false positive).
 
 ## D80 — URL PDF table extraction is opt-in and does not call vision
 

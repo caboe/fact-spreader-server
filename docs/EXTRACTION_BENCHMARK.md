@@ -86,16 +86,21 @@ the source files live under `.local/extraction-corpus/` and are not committed.
 | --- | ---: | ---: |
 | Documents | 10 | 10 |
 | Mean article-token coverage | 96.7% | **100%** |
-| Boilerplate markers found | 40 | **5** |
+| Boilerplate markers found | 40 | **6** |
 | Headings | 0 | **42** |
 | Fallbacks to legacy | – | **1** (UBA Klimafolgen) |
-| Mean runtime | 11.3 ms | 22.1 ms |
+| Mean runtime | 11.3 ms | 24.0 ms |
 
 The one fallback is the intended behaviour: the candidate was not accepted and the legacy
 text was kept. Every other page retained all expected article tokens while dropping most
 navigation, cookie and footer markers. The sample is small and its expected tokens are
-hand-picked, so this supports enabling the flag after a manual spot-check; it does not prove
-that no article sentence was lost.
+hand-picked, so the next check compared the full `<article>`/`<main>` prose. It found
+dropped paragraphs and figure captions on several pages; a recovery pass now appends missing
+`<p>`, `<figcaption>` and `<blockquote>` blocks from the article and excludes navigation,
+footer, related/share content and `<li>` link lists. After that pass no such prose block was
+missing on the ten pages, and boilerplate hits rose from 5 to 6. This supports enabling the
+flag after the review; it is still not a guarantee against every possible boilerplate or
+content-selection error.
 
 ### URL PDF tables
 

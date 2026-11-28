@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import re
 import socket
 import warnings
 from dataclasses import dataclass
@@ -352,6 +353,86 @@ def _html_parts(content: bytes) -> tuple[str, str | None, list[str]]:
     return parser.text(), title, tables
 
 
+_BOILERPLATE_ANCESTORS = (
+    "nav",
+    "aside",
+    "footer",
+    "header",
+)
+_BOILERPLATE_CLASS_HINTS = (
+    "related",
+    "share",
+    "cookie",
+    "newsletter",
+    "subscribe",
+    "social",
+    "breadcrumb",
+    "sidebar",
+    "recommended",
+    "teaser",
+    "more-topics",
+)
+
+
+def _article_blocks(content: bytes) -> list[str]:
+    """Return readable article blocks for recovering content Trafilatura dropped."""
+    try:
+        from lxml import etree
+        from lxml import html as lxml_html
+    except ImportError:  # pragma: no cover - pinned dependency
+        return []
+    try:
+        tree = lxml_html.fromstring(content)
+    except (ValueError, etree.ParserError):
+        return []
+    nodes = tree.xpath("//article") or tree.xpath("//main")
+    if not nodes:
+        return []
+    article = max(nodes, key=lambda node: len(node.text_content()))
+    blocks: list[str] = []
+    seen: set[str] = set()
+    # Lists and headings are usually retained by Trafilatura; related-link lists are the
+    # main false positive when recovering dropped blocks. Limit recovery to prose blocks.
+    for element in article.xpath(".//p|.//figcaption|.//blockquote"):
+        if any(element.xpath(f"ancestor::{tag}") for tag in _BOILERPLATE_ANCESTORS):
+            continue
+        classes = " ".join(
+            filter(
+                None,
+                [
+                    element.get("class", ""),
+                    element.getparent().get("class", "") if element.getparent() is not None else "",
+                ],
+            )
+        ).casefold()
+        if any(hint in classes for hint in _BOILERPLATE_CLASS_HINTS):
+            continue
+        block = " ".join(element.text_content().split())
+        if len(block) < 40 or block in seen:
+            continue
+        seen.add(block)
+        blocks.append(block)
+    return blocks
+
+
+def _block_is_present(block: str, candidate: str) -> bool:
+    words = re.findall(r"[a-zäöüß0-9]{5,}", block.casefold())
+    if not words:
+        return True
+    actual = candidate.casefold()
+    return sum(word in actual for word in words) / len(words) >= 0.8
+
+
+def _recover_article_blocks(candidate: str, content: bytes) -> str:
+    missing: list[str] = []
+    for block in _article_blocks(content):
+        if not _block_is_present(block, candidate):
+            missing.append(block)
+    if not missing:
+        return candidate
+    return candidate + "\n\n" + "\n\n".join(missing)
+
+
 def _main_content_markdown(content: bytes) -> str | None:
     """Return Trafilatura's main article as Markdown, or None if it cannot extract one."""
     try:
@@ -386,6 +467,7 @@ def _extract_html(content: bytes, settings: Settings | None = None) -> tuple[str
             # boilerplate-only pages legitimately fall back to the legacy text.
             minimum = max(80, int(len(text) * 0.2))
             if len(candidate) >= minimum:
+                candidate = _recover_article_blocks(candidate, content)
                 for table in tables:
                     header = table.splitlines()[0] if table.splitlines() else ""
                     if header and header not in candidate:

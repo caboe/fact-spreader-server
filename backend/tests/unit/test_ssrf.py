@@ -200,6 +200,45 @@ def test_html_main_content_falls_back_when_the_candidate_is_too_short(
     assert "We use cookies." in text
 
 
+def test_html_main_content_recovers_a_dropped_article_paragraph(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = (
+        b"<html><body><article>"
+        b"<p>This paragraph is the visible article introduction and should survive.</p>"
+        b"<p>The critical paragraph about climate impacts was dropped by the candidate "
+        b"and must be recovered.</p>"
+        b"</article><footer><p>Footer text must not be recovered.</p></footer></body></html>"
+    )
+    candidate = "# Article\n\n" + "x" * 160
+    monkeypatch.setattr(input_reader, "_main_content_markdown", lambda _content: candidate)
+    text, _title = _extract_html(html, Settings(html_main_content_enabled=True))
+    assert "critical paragraph about climate impacts" in text
+    assert "Footer text must not be recovered." not in text
+
+
+def test_html_main_content_does_not_recover_related_link_lists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    html = b"""
+    <html><body><article>
+    <p>This paragraph is the visible article introduction and should survive.</p>
+    <ul><li>Related publication that is not article prose and should not be recovered.</li></ul>
+    </article></body></html>
+    """
+    monkeypatch.setattr(
+        input_reader, "_main_content_markdown", lambda _content: "# Article\n\n" + "x" * 160
+    )
+    text, _title = _extract_html(html, Settings(html_main_content_enabled=True))
+    assert "Related publication" not in text
+
+
 def test_html_main_content_appends_a_table_the_candidate_dropped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
