@@ -122,6 +122,13 @@ const USERS = {
 
 const INSTANCE_BUDGET = { monthly_budget_usd: 15, spent_usd: 1.25, remaining_usd: 13.75 };
 
+const OPS = {
+  active_indexing: 1,
+  aborted_indexing: 2,
+  budget_remaining_usd: 4.44,
+  budget_low: true,
+};
+
 const AUDIT = {
   items: [
     {
@@ -218,6 +225,13 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/v1/config/budgets', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ roles: {} }) }),
   );
+  await page.route('**/v1/config/ops', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(OPS),
+    }),
+  );
   await page.route('**/v1/config/audit**', (route) =>
     route.fulfill({
       status: 200,
@@ -302,6 +316,8 @@ test.beforeEach(async ({ page }) => {
 test('the admin overview lists the registry state and passes axe', async ({ page }) => {
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText('Aborted indexing')).toBeVisible();
+  await expect(page.getByText('$4.44')).toBeVisible();
   await expect(page.getByRole('link', { name: /1\s*Providers and models/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Users/ }).first()).toBeVisible();
   const axe = await new AxeBuilder({ page }).analyze();

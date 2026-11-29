@@ -430,3 +430,20 @@ async def test_instance_budget_is_editable_and_audited(app: Any, client: httpx.A
 
     invalid = await client.put("/v1/config/instance-budget", json={"monthly_budget_usd": 0})
     assert invalid.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_ops_status_reports_indexing_and_low_budget(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    status = await client.get("/v1/config/ops")
+    assert status.status_code == 200
+    body = status.json()
+    assert body["active_indexing"] >= 0
+    assert body["aborted_indexing"] >= 0
+    assert body["budget_low"] is False
+
+    await client.put("/v1/config/instance-budget", json={"monthly_budget_usd": 0.01})
+    low = await client.get("/v1/config/ops")
+    assert low.status_code == 200
+    assert low.json()["budget_low"] is True

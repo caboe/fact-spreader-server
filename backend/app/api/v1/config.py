@@ -31,6 +31,7 @@ from app.contracts.api import (
     ModelUpdate,
     ModerationTestRequest,
     ModerationTestResult,
+    OpsStatus,
     PatternOverrideRequest,
     PersonaInfo,
     PersonaPreviewRequest,
@@ -78,6 +79,7 @@ from app.services import (
     retention,
 )
 from app.services.auth import Principal, require_permission
+from app.services.documents import indexing_status
 from app.services.moderation import ModerationService
 from app.services.personas import PersonaConfigError
 from app.services.setup import SETUP_MODERATION_SAMPLE
@@ -621,6 +623,19 @@ async def moderation_test(
         backend=result.backend or "",
         flagged=result.flagged,
         categories=list(result.categories),
+    )
+
+
+@router.get("/ops", response_model=OpsStatus)
+async def get_ops_status(principal: ConfigManage, session: SessionDep) -> OpsStatus:
+    indexing = await indexing_status(session)
+    budget = await instance_budget.get_instance_budget(session)
+    threshold = max(1.0, budget.monthly_budget_usd * 0.1)
+    return OpsStatus(
+        active_indexing=len(indexing.active),
+        aborted_indexing=len(indexing.aborted),
+        budget_remaining_usd=budget.remaining_usd,
+        budget_low=budget.remaining_usd <= threshold,
     )
 
 

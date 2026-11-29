@@ -118,6 +118,14 @@ worker also parses documents). The fixtures and measured trade-offs are in
 environment and every change is audited. An instance that never saved the setting keeps
 following the environment.
 
+## Operations overview
+
+The admin overview shows the number of documents currently indexing, the number whose
+latest index job was aborted, and the remaining instance budget. The two indexing cards
+link to the editorial queue; the budget card links to the settings page. The budget card
+turns red when the remaining amount is at most 10% of the ceiling or USD 1, whichever is
+larger. These are read-only signals; there is no webhook or email channel.
+
 ## Audit log
 
 The admin **Audit log** page lists who changed what and when: approvals, rejections,

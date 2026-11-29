@@ -1655,3 +1655,21 @@ adding Docling or changing which text is recovered.
 tokens on two PDFs), enabling URL table extraction by default (merged headers remain and
 the coverage gain is still absent), and adopting Docling only for this cleanup (a heavy
 layout parser is not justified by an empty-column fix).
+
+## D94 — Operational signals are cards, not a notification system
+
+**What:** `GET /v1/config/ops` returns the counts of active and aborted index jobs plus the
+remaining instance budget and a `budget_low` flag. The admin overview renders three cards:
+aborted indexing, active indexing and remaining budget; the budget card uses the false
+colour when remaining is at most 10% of the ceiling or USD 1.
+
+**Why:** aborted indexing was only visible after opening the editorial queue, and a nearly
+exhausted budget only after reading the spend output. Two counts and the existing budget
+service give an operator the signal on the first admin screen without a notification
+channel, a scheduler or another table. The threshold is deliberately simple and visible in
+the decision, not a hidden policy setting.
+
+**Rejected:** adding email or webhook delivery (no channel exists and delivery needs its
+own retry/secret story), persisting an alert table (the counts are derived and must not
+drift), and letting the UI compute the counts from raw tables (admin pages would need
+content-level queries).

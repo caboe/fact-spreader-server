@@ -308,6 +308,7 @@ export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
 export type InstanceBudgetStatus = components['schemas']['InstanceBudgetStatus'];
 export type AuditEntry = components['schemas']['AuditEntry'];
 export type AuditPage = components['schemas']['AuditPage'];
+export type OpsStatus = components['schemas']['OpsStatus'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -375,6 +376,10 @@ export async function setDataFlow(policy: DataFlowPolicy): Promise<DataFlowPolic
 
 export async function getBudgets(): Promise<RoleBudgets> {
   return request('/v1/config/budgets');
+}
+
+export async function getOpsStatus(): Promise<OpsStatus> {
+  return request('/v1/config/ops');
 }
 
 export async function listAudit(params: {

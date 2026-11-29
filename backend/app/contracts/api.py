@@ -1367,3 +1367,10 @@ class AuditPage(ApiModel):
     total: int = 0
     limit: int = 50
     offset: int = 0
+
+
+class OpsStatus(ApiModel):
+    active_indexing: int = 0
+    aborted_indexing: int = 0
+    budget_remaining_usd: float = 0.0
+    budget_low: bool = False
