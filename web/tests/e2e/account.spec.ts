@@ -54,6 +54,8 @@ test('the account menu holds language, theme and sign-out when signed in', async
   const header = page.locator('header');
   const trigger = header.getByRole('button', { name: 'Editor' });
   await expect(trigger).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Handbook' })).toBeVisible();
+  await expect(header.getByText('nav.help')).toHaveCount(0);
   await expect(header.getByLabel('Language')).toHaveCount(0);
 
   await trigger.click();
