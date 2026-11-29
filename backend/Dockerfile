@@ -18,9 +18,12 @@ WORKDIR /app
 COPY --from=uv /uv /uvx /bin/
 
 COPY backend/pyproject.toml backend/uv.lock ./
-# Large wheels (lingua) can outlast uv's default HTTP timeout on a slow link.
+# Large wheels (lingua) can outlast uv's default HTTP timeout on a slow link. The
+# BuildKit cache keeps downloaded wheels across rebuilds; without it a pyproject change
+# re-downloads the whole dependency set into a fresh layer.
 ARG UV_HTTP_TIMEOUT=600
-RUN UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
+    UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT uv sync --frozen --no-dev --no-install-project
 
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
