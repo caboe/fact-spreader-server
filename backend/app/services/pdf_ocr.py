@@ -91,6 +91,7 @@ async def ocr_pdf_pages(
     settings: Settings,
     user_id: str | None = None,
     request_id: str | None = None,
+    api_key_id: str | None = None,
     llm: StructuredLLM | None = None,
 ) -> PdfOcr:
     """Render and transcribe the requested 1-based pages, skipping failed pages.
@@ -100,7 +101,12 @@ async def ocr_pdf_pages(
     """
     if not page_numbers:
         return PdfOcr(detected_pages=[])
-    client = llm or LLMClient(settings, consumer="vision", request_id=request_id)
+    client = llm or LLMClient(
+        settings,
+        consumer="vision",
+        request_id=request_id,
+        api_key_id=api_key_id,
+    )
     model = FS_VISION
     sections: list[str] = []
     succeeded: list[int] = []
@@ -151,6 +157,7 @@ async def ocr_scanned_pdf(
     settings: Settings,
     user_id: str | None = None,
     request_id: str | None = None,
+    api_key_id: str | None = None,
     llm: StructuredLLM | None = None,
     page_texts: list[str] | None = None,
 ) -> PdfOcr:
@@ -174,6 +181,7 @@ async def ocr_scanned_pdf(
         settings=settings,
         user_id=user_id,
         request_id=request_id,
+        api_key_id=api_key_id,
         llm=llm,
     )
     return PdfOcr(

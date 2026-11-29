@@ -139,7 +139,11 @@ async def create_check(
                     raise AppError(422, "file_parse_failed", str(exc)) from exc
                 try:
                     vision = await extract_image_text(
-                        LLMClient(settings, consumer="vision"),
+                        LLMClient(
+                            settings,
+                            consumer="vision",
+                            api_key_id=principal.api_key_id,
+                        ),
                         prepared,
                         user_id=principal.user_id,
                     )
@@ -196,6 +200,7 @@ async def create_check(
                 body.input.url,
                 request.app.state.settings,
                 user_id=principal.user_id,
+                api_key_id=principal.api_key_id,
             )
         except UrlSafetyError as exc:
             raise AppError(422, "unsafe_url", str(exc)) from exc
@@ -249,6 +254,7 @@ async def create_check(
         methodology=request.app.state.methodology,
         text=normalized,
         user_id=principal.user_id,
+        api_key_id=principal.api_key_id,
         response_language=body.response_language,
         turn_type=body.turn_type
         or (TurnType.FOLLOW_UP_CLAIM if body.context else TurnType.NEW_CLAIM),

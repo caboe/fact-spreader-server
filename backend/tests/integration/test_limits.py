@@ -52,7 +52,7 @@ async def test_a_lower_api_key_limit_fails_while_the_owner_session_still_works(
         _row2, roomy = await create_api_key(session, user=user, name="roomy")
         await session.commit()
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": fakes.FakeLLM()
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fakes.FakeLLM()
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -95,7 +95,7 @@ async def test_a_lower_key_daily_limit_blocks_the_key_but_not_the_owner_session(
         )
         await session.commit()
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": fakes.FakeLLM()
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fakes.FakeLLM()
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -135,7 +135,7 @@ async def test_the_daily_request_limit_is_enforced_before_the_second_job(
         _row, token = await create_api_key(session, user=user, name="daily")
         await session.commit()
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": fakes.FakeLLM()
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fakes.FakeLLM()
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

@@ -46,6 +46,8 @@ const en: Catalog = {
   'apiKeys.text_chars': 'Text characters per request',
   'apiKeys.max_file_bytes': 'Max file bytes',
   'apiKeys.max_batch_files': 'Max batch files',
+  'apiKeys.llm_budget': 'Monthly LLM budget (USD)',
+  'apiKeys.budget_value': 'LLM budget {amount} USD',
   'apiKeys.create': 'Create key',
   'apiKeys.creating': 'Creating…',
   'apiKeys.created': 'API key created.',
@@ -174,6 +176,7 @@ const en: Catalog = {
   'admin.policies': 'Policies and budgets',
   'admin.operations': 'Operations',
   'admin.instance_budget': 'Instance monthly budget (USD)',
+  'admin.llm_budget': 'Monthly LLM budget (USD)',
   'admin.instance_budget_hint':
     'Outer monthly ceiling for all model calls. Role and user limits can only tighten it.',
   'admin.budget_spent': 'Spent this month: {spent} USD · remaining {remaining} USD.',
@@ -186,9 +189,9 @@ const en: Catalog = {
   'admin.retention_hint':
     'The next run redacts old context metadata and deletes old job events, terminal jobs and usage detail after they have been rolled up. A dry run reports the same counts without changing anything.',
   'admin.retention_periods':
-    'Contexts {contexts} d · jobs {jobs} d · job events {events} d · usage detail {usage} d',
+    'Contexts {contexts} d · jobs {jobs} d · job events {events} d · usage detail {usage} d · audit {audit} d',
   'admin.retention_due':
-    'Due now: {contexts} contexts, {events} job events, {jobs} jobs, {usage} usage events.',
+    'Due now: {contexts} contexts, {events} job events, {jobs} jobs, {usage} usage events, {audit} audit entries.',
   'admin.retention_last': 'Last run {date}.',
   'admin.retention_never': 'No retention run recorded yet.',
   'admin.retention_dry_run': 'Dry run',
@@ -674,6 +677,8 @@ const de: Catalog = {
   'apiKeys.text_chars': 'Textzeichen pro Anfrage',
   'apiKeys.max_file_bytes': 'Max. Dateigröße in Bytes',
   'apiKeys.max_batch_files': 'Max. Dateien pro Batch',
+  'apiKeys.llm_budget': 'Monatliches LLM-Budget (USD)',
+  'apiKeys.budget_value': 'LLM-Budget {amount} USD',
   'apiKeys.create': 'Schlüssel erstellen',
   'apiKeys.creating': 'Wird erstellt…',
   'apiKeys.created': 'API-Schlüssel erstellt.',
@@ -802,6 +807,7 @@ const de: Catalog = {
   'admin.policies': 'Richtlinien und Budgets',
   'admin.operations': 'Betrieb',
   'admin.instance_budget': 'Monatsbudget der Instanz (USD)',
+  'admin.llm_budget': 'Monatliches LLM-Budget (USD)',
   'admin.instance_budget_hint':
     'Äußere Monatsobergrenze für alle Modellaufrufe. Rollen- und Nutzerlimits können sie nur verschärfen.',
   'admin.budget_spent': 'Diesen Monat verbraucht: {spent} USD · verbleibend {remaining} USD.',
@@ -814,9 +820,9 @@ const de: Catalog = {
   'admin.retention_hint':
     'Der nächste Lauf redigiert alte Kontext-Metadaten und löscht alte Job-Events, beendete Jobs und Nutzungsdetails, nachdem sie aggregiert wurden. Ein Probelauf meldet dieselben Zahlen, ohne etwas zu ändern.',
   'admin.retention_periods':
-    'Kontexte {contexts} T · Jobs {jobs} T · Job-Events {events} T · Nutzungsdetails {usage} T',
+    'Kontexte {contexts} T · Jobs {jobs} T · Job-Events {events} T · Nutzungsdetails {usage} T · Audit {audit} T',
   'admin.retention_due':
-    'Aktuell fällig: {contexts} Kontexte, {events} Job-Events, {jobs} Jobs, {usage} Nutzungsereignisse.',
+    'Aktuell fällig: {contexts} Kontexte, {events} Job-Events, {jobs} Jobs, {usage} Nutzungsereignisse, {audit} Audit-Einträge.',
   'admin.retention_last': 'Letzter Lauf {date}.',
   'admin.retention_never': 'Noch kein Lauf aufgezeichnet.',
   'admin.retention_dry_run': 'Probelauf',
@@ -1303,6 +1309,8 @@ const fr: Catalog = {
   'apiKeys.text_chars': 'Caractères de texte par requête',
   'apiKeys.max_file_bytes': 'Taille maximale du fichier en octets',
   'apiKeys.max_batch_files': 'Fichiers max. par lot',
+  'apiKeys.llm_budget': 'Budget LLM mensuel (USD)',
+  'apiKeys.budget_value': 'Budget LLM {amount} USD',
   'apiKeys.create': 'Créer la clé',
   'apiKeys.creating': 'Création…',
   'apiKeys.created': 'Clé API créée.',
@@ -1432,6 +1440,7 @@ const fr: Catalog = {
   'admin.policies': 'Politiques et budgets',
   'admin.operations': 'Exploitation',
   'admin.instance_budget': 'Budget mensuel de l’instance (USD)',
+  'admin.llm_budget': 'Budget LLM mensuel (USD)',
   'admin.instance_budget_hint':
     'Plafond mensuel global pour tous les appels de modèle. Les limites de rôle et d’utilisateur ne peuvent que le resserrer.',
   'admin.budget_spent': 'Dépensé ce mois : {spent} USD · restant {remaining} USD.',
@@ -1444,9 +1453,9 @@ const fr: Catalog = {
   'admin.retention_hint':
     'La prochaine exécution masque les anciennes métadonnées de contexte et supprime les anciens événements de tâche, les tâches terminées et le détail d’usage après agrégation. Une simulation affiche les mêmes comptes sans rien modifier.',
   'admin.retention_periods':
-    'Contextes {contexts} j · tâches {jobs} j · événements {events} j · détail d’usage {usage} j',
+    'Contextes {contexts} j · tâches {jobs} j · événements {events} j · détail d’usage {usage} j · audit {audit} j',
   'admin.retention_due':
-    'À traiter : {contexts} contextes, {events} événements de tâche, {jobs} tâches, {usage} événements d’usage.',
+    'À traiter : {contexts} contextes, {events} événements de tâche, {jobs} tâches, {usage} événements d’usage, {audit} entrées d’audit.',
   'admin.retention_last': 'Dernière exécution {date}.',
   'admin.retention_never': 'Aucune exécution enregistrée.',
   'admin.retention_dry_run': 'Simulation',
@@ -1934,6 +1943,8 @@ const es: Catalog = {
   'apiKeys.text_chars': 'Caracteres de texto por solicitud',
   'apiKeys.max_file_bytes': 'Bytes máximos por archivo',
   'apiKeys.max_batch_files': 'Archivos máximos por lote',
+  'apiKeys.llm_budget': 'Presupuesto LLM mensual (USD)',
+  'apiKeys.budget_value': 'Presupuesto LLM {amount} USD',
   'apiKeys.create': 'Crear clave',
   'apiKeys.creating': 'Creando…',
   'apiKeys.created': 'Clave API creada.',
@@ -2063,6 +2074,7 @@ const es: Catalog = {
   'admin.policies': 'Políticas y presupuestos',
   'admin.operations': 'Operación',
   'admin.instance_budget': 'Presupuesto mensual de la instancia (USD)',
+  'admin.llm_budget': 'Presupuesto LLM mensual (USD)',
   'admin.instance_budget_hint':
     'Límite mensual global para todas las llamadas al modelo. Los límites de rol y usuario solo pueden restringirlo.',
   'admin.budget_spent': 'Gastado este mes: {spent} USD · restante {remaining} USD.',
@@ -2075,9 +2087,9 @@ const es: Catalog = {
   'admin.retention_hint':
     'La próxima ejecución redacta metadatos de contexto antiguos y elimina eventos de trabajo antiguos, trabajos terminados y el detalle de uso después de agregarlo. Una simulación muestra los mismos recuentos sin cambiar nada.',
   'admin.retention_periods':
-    'Contextos {contexts} d · trabajos {jobs} d · eventos {events} d · detalle de uso {usage} d',
+    'Contextos {contexts} d · trabajos {jobs} d · eventos {events} d · detalle de uso {usage} d · auditoría {audit} d',
   'admin.retention_due':
-    'Pendiente: {contexts} contextos, {events} eventos de trabajo, {jobs} trabajos, {usage} eventos de uso.',
+    'Pendiente: {contexts} contextos, {events} eventos de trabajo, {jobs} trabajos, {usage} eventos de uso, {audit} entradas de auditoría.',
   'admin.retention_last': 'Última ejecución {date}.',
   'admin.retention_never': 'Aún no hay ninguna ejecución registrada.',
   'admin.retention_dry_run': 'Simulación',

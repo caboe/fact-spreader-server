@@ -33,6 +33,7 @@ class RetentionReport:
     jobs_deleted: int = 0
     usage_events_rolled_up: int = 0
     usage_events_deleted: int = 0
+    audit_entries_deleted: int = 0
     dry_run: bool = False
 
     def as_dict(self) -> dict[str, int | bool]:
@@ -42,6 +43,7 @@ class RetentionReport:
             "jobs_deleted": self.jobs_deleted,
             "usage_events_rolled_up": self.usage_events_rolled_up,
             "usage_events_deleted": self.usage_events_deleted,
+            "audit_entries_deleted": self.audit_entries_deleted,
             "dry_run": self.dry_run,
         }
 
@@ -52,10 +54,12 @@ class RetentionStatus:
     job_event_retention_days: int
     job_retention_days: int
     usage_event_retention_days: int
+    audit_retention_days: int
     contexts_due: int
     job_events_due: int
     jobs_due: int
     usage_events_due: int
+    audit_entries_due: int
     last_run_at: datetime | None = None
     last_run: dict[str, Any] | None = None
 
@@ -65,10 +69,12 @@ class RetentionStatus:
             "job_event_retention_days": self.job_event_retention_days,
             "job_retention_days": self.job_retention_days,
             "usage_event_retention_days": self.usage_event_retention_days,
+            "audit_retention_days": self.audit_retention_days,
             "contexts_due": self.contexts_due,
             "job_events_due": self.job_events_due,
             "jobs_due": self.jobs_due,
             "usage_events_due": self.usage_events_due,
+            "audit_entries_due": self.audit_entries_due,
             "last_run_at": self.last_run_at,
             "last_run": self.last_run,
         }
@@ -81,6 +87,7 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
     event_cutoff = now - timedelta(days=settings.job_event_retention_days)
     job_cutoff = now - timedelta(days=settings.job_retention_days)
     usage_cutoff = now - timedelta(days=settings.usage_event_retention_days)
+    audit_cutoff = now - timedelta(days=settings.audit_retention_days)
     contexts_due = (
         await session.execute(
             select(func.count(Result.id)).where(
@@ -109,6 +116,11 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
             select(func.count(UsageEvent.id)).where(UsageEvent.created_at < usage_cutoff)
         )
     ).scalar_one()
+    audit_entries_due = (
+        await session.execute(
+            select(func.count(AuditLog.id)).where(AuditLog.created_at < audit_cutoff)
+        )
+    ).scalar_one()
     last = (
         await session.execute(
             select(AuditLog)
@@ -122,10 +134,12 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
         job_event_retention_days=settings.job_event_retention_days,
         job_retention_days=settings.job_retention_days,
         usage_event_retention_days=settings.usage_event_retention_days,
+        audit_retention_days=settings.audit_retention_days,
         contexts_due=int(contexts_due),
         job_events_due=int(job_events_due),
         jobs_due=int(jobs_due),
         usage_events_due=int(usage_events_due),
+        audit_entries_due=int(audit_entries_due),
         last_run_at=last.created_at if last else None,
         last_run=dict(last.detail) if last else None,
     )
@@ -143,6 +157,7 @@ async def run_retention(
     context_cutoff = now - timedelta(days=settings.context_retention_days)
     event_cutoff = now - timedelta(days=settings.job_event_retention_days)
     job_cutoff = now - timedelta(days=settings.job_retention_days)
+    audit_cutoff = now - timedelta(days=settings.audit_retention_days)
     report = RetentionReport(dry_run=dry_run)
 
     rows = (
@@ -193,6 +208,16 @@ async def run_retention(
     report.jobs_deleted = len(job_ids)
     if job_ids and not dry_run:
         await session.execute(delete(Job).where(Job.id.in_(job_ids)))
+
+    audit_query = select(AuditLog.id).where(AuditLog.created_at < audit_cutoff)
+    if dry_run:
+        report.audit_entries_deleted = len((await session.execute(audit_query)).scalars().all())
+    else:
+        audit_result = cast(
+            CursorResult[Any],
+            await session.execute(delete(AuditLog).where(AuditLog.created_at < audit_cutoff)),
+        )
+        report.audit_entries_deleted = int(audit_result.rowcount or 0)
 
     session.add(
         AuditLog(

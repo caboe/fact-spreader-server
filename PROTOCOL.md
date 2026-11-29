@@ -1688,7 +1688,10 @@ The contract is the same: a permission subset, an expiry, optional quotas, prefi
 `fc_live_`, hashed at rest, shown once. Keys never exceed their owner.
 
 `GET /api/api-keys` lists the signed-in user's keys without the secret or hash.
-`POST /api/api-keys` creates one and returns `{key, token}`; the plaintext `token` is
+`POST /api/api-keys` creates one and returns `{key, token}`. A key may carry an optional
+`llm_budget_usd` monthly ceiling; it can only tighten the user and instance ceilings, and
+the gateway returns `429 budget_exceeded` once the key's attributed spend reaches it. The
+plaintext `token` is
 returned only in that response. `DELETE /api/api-keys/{key_id}` sets `revoked_at` and takes
 effect on the next request. All three require a browser session: an API key or device token
 that calls them gets `403 session_required`, so a key cannot mint a successor after it is

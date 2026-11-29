@@ -45,6 +45,7 @@ test('a member creates a key once and revokes it', async ({ page }) => {
         name: 'CI key',
         key_prefix: 'fc_live_new',
         requests_per_day: 25,
+        llm_budget_usd: 2.5,
       });
       keys = [created, ...keys];
       await route.fulfill({
@@ -73,6 +74,7 @@ test('a member creates a key once and revokes it', async ({ page }) => {
   await page.getByLabel('Name').fill('CI key');
   await page.getByText('Limits', { exact: true }).click();
   await page.getByLabel('Requests per day').fill('25');
+  await page.getByLabel('Monthly LLM budget (USD)').fill('2.5');
   await page.getByRole('button', { name: 'Create key' }).click();
 
   await expect(page.getByText('fc_live_new_full_secret')).toBeVisible();
@@ -82,11 +84,13 @@ test('a member creates a key once and revokes it', async ({ page }) => {
     name: string;
     permissions: string[];
     requests_per_day: number;
+    llm_budget_usd: number;
   };
   expect(payload).toMatchObject({
     name: 'CI key',
     permissions: ['claims:submit'],
     requests_per_day: 25,
+    llm_budget_usd: 2.5,
   });
 
   page.on('dialog', (dialog) => dialog.accept());

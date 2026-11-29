@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -41,6 +42,7 @@ def _info(user: User) -> UserInfo:
         max_batch_files=user.max_batch_files,
         is_active=user.is_active,
         totp_enabled=user.totp_enabled,
+        llm_budget_usd=float(user.llm_budget_usd),
     )
 
 
@@ -102,6 +104,11 @@ async def create_user(
         permissions=body.permissions,
         denied_permissions=[],
         is_active=True,
+        llm_budget_usd=(
+            Decimal(str(body.llm_budget_usd)).quantize(Decimal("0.000001"))
+            if body.llm_budget_usd is not None
+            else Decimal("15.000000")
+        ),
         created_at=now,
         updated_at=now,
     )
@@ -150,6 +157,25 @@ async def update_user(
             if value < 1:
                 raise AppError(422, "invalid_limit", f"{field} must be positive.")
             setattr(user, field, value)
+    if body.llm_budget_usd is not None:
+        previous_budget = user.llm_budget_usd
+        user.llm_budget_usd = Decimal(str(body.llm_budget_usd)).quantize(Decimal("0.000001"))
+        if previous_budget != user.llm_budget_usd:
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=principal.user_id,
+                    actor_type="user",
+                    action="user_budget_changed",
+                    object_type="user",
+                    object_id=user.id,
+                    detail={
+                        "previous_usd": float(previous_budget),
+                        "llm_budget_usd": float(user.llm_budget_usd),
+                    },
+                    created_at=utcnow(),
+                )
+            )
     if body.is_active is not None:
         user.is_active = body.is_active
     user.updated_at = utcnow()

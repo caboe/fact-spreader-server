@@ -115,6 +115,7 @@ async def parse_pdf_assets(
     settings: Settings,
     user_id: str | None,
     request_id: str | None = None,
+    api_key_id: str | None = None,
 ) -> tuple[str, list[dict[str, Any]], list[str], int, PdfOcr | None]:
     """Return (table_markdown, figures, sections, page_count, ocr) for a PDF.
 
@@ -129,6 +130,7 @@ async def parse_pdf_assets(
         settings=settings,
         user_id=user_id,
         request_id=request_id,
+        api_key_id=api_key_id,
         page_texts=page_texts,
     )
     sections: list[str] = [ocr.text] if ocr.text else []
@@ -137,7 +139,12 @@ async def parse_pdf_assets(
     # their text duplicated under a figure heading.
     transcribed = set(ocr.pages)
     images = [(page, image) for page, image in extract_pdf_images(data) if page not in transcribed]
-    llm = LLMClient(settings, consumer="vision", request_id=request_id)
+    llm = LLMClient(
+        settings,
+        consumer="vision",
+        request_id=request_id,
+        api_key_id=api_key_id,
+    )
     for index, (page_number, image_bytes) in enumerate(images, start=1):
         try:
             prepared = prepare_image(image_bytes, "image/png", settings)
@@ -897,6 +904,7 @@ async def reparse_document(
     settings: Settings,
     user_id: str | None = None,
     request_id: str | None = None,
+    api_key_id: str | None = None,
 ) -> tuple[Document, DocumentVersion, list[DocumentWarning]]:
     """Create a new version from the stored original bytes; never overwrite history."""
     if not version.raw_bytes:
@@ -919,6 +927,7 @@ async def reparse_document(
             settings=settings,
             user_id=user_id,
             request_id=request_id,
+            api_key_id=api_key_id,
         )
         text = "\n\n".join(part for part in [text, ocr.text] if part.strip())
         extraction = merge_ocr_extraction(extraction, ocr)

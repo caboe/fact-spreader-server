@@ -6,6 +6,7 @@ import hashlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -219,6 +220,7 @@ async def create_api_key(
     permissions: list[str] | None = None,
     limits: dict[str, int] | None = None,
     expires_at: datetime | None = None,
+    llm_budget_usd: Decimal | None = None,
 ) -> tuple[ApiKey, str]:
     """Create a key scoped to the owner.
 
@@ -242,6 +244,7 @@ async def create_api_key(
         key_hash=digest,
         key_prefix=prefix,
         permissions=sorted(requested & allowed),
+        llm_budget_usd=llm_budget_usd,
         created_at=now,
         expires_at=expires_at,
         **limit_values,

@@ -100,7 +100,7 @@ def _patch_llm(monkeypatch: pytest.MonkeyPatch, fake: FakeLLM) -> None:
     monkeypatch.setattr(
         checks_service,
         "LLMClient",
-        lambda settings, consumer="pipeline", request_id=None: fake,
+        lambda settings, consumer="pipeline", request_id=None, **kwargs: fake,
     )
 
 
@@ -274,7 +274,7 @@ async def test_fast_openai_returns_the_preliminary_and_a_full_job(
     monkeypatch.setattr(
         fast_service,
         "LLMClient",
-        lambda settings, consumer="fast", request_id=None: fake,
+        lambda settings, consumer="fast", request_id=None, **kwargs: fake,
     )
     response = await client.post(
         "/v1/chat/completions",
@@ -308,7 +308,7 @@ async def test_fast_streaming_sends_the_preliminary_without_waiting_for_the_work
     monkeypatch.setattr(
         fast_service,
         "LLMClient",
-        lambda settings, consumer="fast", request_id=None: fake,
+        lambda settings, consumer="fast", request_id=None, **kwargs: fake,
     )
     async with client.stream(
         "POST",

@@ -200,7 +200,8 @@ async def create_check_job(
     methodology: Methodology,
     text: str,
     user_id: str | None,
-    response_language: str | None,
+    api_key_id: str | None = None,
+    response_language: str | None = None,
     turn_type: TurnType,
     persona_id: str | None = None,
     render_model_id: str | None = None,
@@ -215,9 +216,9 @@ async def create_check_job(
     context: list[dict[str, str]] | None = None,
     previous_result_id: str | None = None,
 ) -> tuple[JobRow, ModerationInfo]:
-    moderation = await ModerationService(LLMClient(settings, consumer="moderation")).classify_check(
-        text, user_id=user_id
-    )
+    moderation = await ModerationService(
+        LLMClient(settings, consumer="moderation", api_key_id=api_key_id)
+    ).classify_check(text, user_id=user_id)
     now = utcnow()
     job_id = new_id("job")
     result_id = new_id("fc")
@@ -228,6 +229,7 @@ async def create_check_job(
         "turn_type": turn_type.value,
         "moderation": moderation.model_dump(mode="json"),
         "user_id": user_id,
+        "api_key_id": api_key_id,
         "persona_id": persona_id,
         "render_model_id": render_model_id,
         "output_format": output_format,
@@ -302,6 +304,7 @@ async def run_check_job(
     if job_row is None:
         raise PipelineError("job_missing", "The claimed job no longer exists.")
     payload = job_row.payload or {}
+    api_key_id = payload.get("api_key_id") or None
     text = str(payload.get("text") or "")
     if not text:
         raise PipelineError("invalid_job", "The job has no input text.")
@@ -310,7 +313,7 @@ async def run_check_job(
     result_id = new_id("fc")
     pipeline = CheckPipeline(
         settings=settings,
-        llm=LLMClient(settings, consumer="pipeline"),
+        llm=LLMClient(settings, consumer="pipeline", api_key_id=api_key_id),
         lightrag=lightrag,
         publishers=publishers,
         methodology=methodology,
@@ -346,10 +349,20 @@ async def run_check_job(
     if persona_id and result.status == "complete" and payload.get("output_format") != "compact":
         try:
             render_outcome = await RenderingService(
-                llm=LLMClient(settings, consumer="render", request_id=job_row.id),
+                llm=LLMClient(
+                    settings,
+                    consumer="render",
+                    request_id=job_row.id,
+                    api_key_id=api_key_id,
+                ),
                 personas=personas,
                 moderation=ModerationService(
-                    LLMClient(settings, consumer="moderation", request_id=job_row.id)
+                    LLMClient(
+                        settings,
+                        consumer="moderation",
+                        request_id=job_row.id,
+                        api_key_id=api_key_id,
+                    )
                 ),
                 user_id=job_row.user_id,
             ).render(
@@ -394,7 +407,7 @@ async def run_check_job(
     if result.status == "complete" and not result.preliminary:
         await remember_claim(
             session,
-            LLMClient(settings, consumer="cache"),
+            LLMClient(settings, consumer="cache", api_key_id=api_key_id),
             claim=text,
             language=result.response_language,
             corpus_version=instance.corpus_version,

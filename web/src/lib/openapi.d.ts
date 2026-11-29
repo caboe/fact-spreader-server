@@ -1628,6 +1628,8 @@ export interface components {
         ApiKeyCreate: {
             /** Expires At */
             expires_at?: string | null;
+            /** Llm Budget Usd */
+            llm_budget_usd?: number | null;
             /** Max Batch Files */
             max_batch_files?: number | null;
             /** Max File Bytes */
@@ -1662,6 +1664,8 @@ export interface components {
             key_prefix: string;
             /** Last Used At */
             last_used_at?: string | null;
+            /** Llm Budget Usd */
+            llm_budget_usd?: number | null;
             /** Max Batch Files */
             max_batch_files?: number | null;
             /** Max File Bytes */
@@ -3712,6 +3716,8 @@ export interface components {
         };
         /** RetentionRunResult */
         RetentionRunResult: {
+            /** Audit Entries Deleted */
+            audit_entries_deleted: number;
             /** Contexts Redacted */
             contexts_redacted: number;
             /** Dry Run */
@@ -3727,6 +3733,10 @@ export interface components {
         };
         /** RetentionStatus */
         RetentionStatus: {
+            /** Audit Entries Due */
+            audit_entries_due: number;
+            /** Audit Retention Days */
+            audit_retention_days: number;
             /** Context Retention Days */
             context_retention_days: number;
             /** Contexts Due */
@@ -4151,6 +4161,8 @@ export interface components {
             display_name: string;
             /** Email */
             email: string;
+            /** Llm Budget Usd */
+            llm_budget_usd?: number | null;
             /** Password */
             password: string;
             /** Permissions */
@@ -4175,6 +4187,11 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /**
+             * Llm Budget Usd
+             * @default 15
+             */
+            llm_budget_usd: number;
             /** Max Batch Files */
             max_batch_files?: number | null;
             /** Max File Bytes */
@@ -4206,6 +4223,8 @@ export interface components {
             display_name?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Llm Budget Usd */
+            llm_budget_usd?: number | null;
             /** Max Batch Files */
             max_batch_files?: number | null;
             /** Max File Bytes */

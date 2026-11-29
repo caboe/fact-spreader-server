@@ -81,8 +81,20 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
                 created_at=old,
             )
         )
+        old_audit = AuditLog(
+            id=new_id("aud"),
+            actor_id=None,
+            actor_type="system",
+            action="user_created",
+            object_type="user",
+            object_id="usr_old",
+            detail={},
+            created_at=utcnow() - timedelta(days=400),
+        )
+        session.add(old_audit)
         await session.commit()
         old_job_id = no_result_job.id
+        old_audit_id = old_audit.id
         job_event_id = (
             await session.execute(select(JobEvent.id).where(JobEvent.job_id == no_result_job.id))
         ).scalar_one()
@@ -138,6 +150,7 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
     assert report.dry_run is True
     assert report.contexts_redacted == 1
     assert report.usage_events_rolled_up == 2
+    assert report.audit_entries_deleted == 1
     async with app.state.db.session_factory() as session:
         untouched = await session.get(Result, result_id)
         assert untouched is not None
@@ -156,6 +169,7 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         )
         assert len(dry_audit) == 1
         assert await session.get(JobEvent, job_event_id) is not None
+        assert await session.get(AuditLog, old_audit_id) is not None
     async with app.state.db.session_factory() as session:
         report = await run_retention(session, settings)
     assert report.usage_events_rolled_up == 2
@@ -163,8 +177,10 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
     assert report.contexts_redacted == 1
     assert report.job_events_deleted == 1
     assert report.jobs_deleted == 1
+    assert report.audit_entries_deleted == 1
     async with app.state.db.session_factory() as session:
         result = await session.get(Result, result_id)
+        assert await session.get(AuditLog, old_audit_id) is None
         assert result is not None
         assert result.input["text"] == "A retained claim."
         assert result.input["context"] is None
@@ -237,7 +253,9 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
     assert status_response.status_code == 200
     status = status_response.json()
     assert status["context_retention_days"] == 90
+    assert status["audit_retention_days"] == 365
     assert status["contexts_due"] >= 1
+    assert status["audit_entries_due"] >= 0
     assert status["last_run_at"] is None
 
     dry = await client.post("/v1/config/retention/run", json={"dry_run": True})

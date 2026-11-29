@@ -605,10 +605,12 @@ class RetentionStatus(ApiModel):
     job_event_retention_days: int
     job_retention_days: int
     usage_event_retention_days: int
+    audit_retention_days: int
     contexts_due: int
     job_events_due: int
     jobs_due: int
     usage_events_due: int
+    audit_entries_due: int
     last_run_at: datetime | None = None
     last_run: dict[str, Any] | None = None
 
@@ -623,6 +625,7 @@ class RetentionRunResult(ApiModel):
     jobs_deleted: int
     usage_events_rolled_up: int
     usage_events_deleted: int
+    audit_entries_deleted: int
     dry_run: bool
 
 
@@ -864,6 +867,7 @@ class ApiKeyInfo(ApiModel):
     text_chars: int | None = None
     max_file_bytes: int | None = None
     max_batch_files: int | None = None
+    llm_budget_usd: float | None = None
     created_at: datetime
     last_used_at: datetime | None = None
     expires_at: datetime | None = None
@@ -883,6 +887,7 @@ class ApiKeyCreate(RequestModel):
     text_chars: int | None = Field(default=None, ge=1)
     max_file_bytes: int | None = Field(default=None, ge=1)
     max_batch_files: int | None = Field(default=None, ge=1)
+    llm_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
 
 
 class RecheckRequest(RequestModel):
@@ -1315,6 +1320,7 @@ class UserInfo(ApiModel):
     max_batch_files: int | None = None
     is_active: bool = True
     totp_enabled: bool = False
+    llm_budget_usd: float = 15.0
 
 
 class UserCreateRequest(RequestModel):
@@ -1323,6 +1329,7 @@ class UserCreateRequest(RequestModel):
     password: str = Field(min_length=8, max_length=500)
     roles: list[str] = Field(default_factory=list)
     permissions: list[str] = Field(default_factory=list)
+    llm_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
 
 
 class UserPasswordResetRequest(RequestModel):
@@ -1338,6 +1345,7 @@ class UserUpdateRequest(RequestModel):
     text_chars: int | None = None
     max_file_bytes: int | None = None
     max_batch_files: int | None = None
+    llm_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
     is_active: bool | None = None
 
 

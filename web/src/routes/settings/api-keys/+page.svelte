@@ -23,6 +23,7 @@
   let textChars = $state<number | null>(null);
   let maxFileBytes = $state<number | null>(null);
   let maxBatchFiles = $state<number | null>(null);
+  let llmBudget = $state<number | null>(null);
   let token = $state('');
   let error = $state('');
   let notice = $state('');
@@ -65,6 +66,7 @@
       ['text_chars', textChars],
       ['max_file_bytes', maxFileBytes],
       ['max_batch_files', maxBatchFiles],
+      ['llm_budget_usd', llmBudget],
     ];
     for (const [field, value] of limits) {
       const parsed = numeric(value);
@@ -77,6 +79,7 @@
       token = created.token;
       keys = [created.key, ...keys];
       name = '';
+      llmBudget = null;
       notice = tr('apiKeys.created');
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -187,6 +190,10 @@
           <input type="number" min="1" bind:value={maxFileBytes} />
         </label>
         <label>
+          <span>{tr('apiKeys.llm_budget')}</span>
+          <input type="number" min="0.01" step="0.01" bind:value={llmBudget} placeholder="∞" />
+        </label>
+        <label>
           <span>{tr('apiKeys.max_batch_files')}</span>
           <input type="number" min="1" bind:value={maxBatchFiles} />
         </label>
@@ -216,6 +223,9 @@
           <p class="key-meta">
             <code>{key.key_prefix}…</code>
             <span>{tr('apiKeys.created_at', { date: formatDate(key.created_at) })}</span>
+            {#if key.llm_budget_usd != null}
+              <span>{tr('apiKeys.budget_value', { amount: key.llm_budget_usd.toFixed(2) })}</span>
+            {/if}
             <span>{tr('apiKeys.last_used', { date: formatDate(key.last_used_at) })}</span>
             <span>{tr('apiKeys.expires', { date: formatDate(key.expires_at) })}</span>
           </p>

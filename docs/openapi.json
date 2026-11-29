@@ -16,6 +16,19 @@
             ],
             "title": "Expires At"
           },
+          "llm_budget_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Budget Usd"
+          },
           "max_batch_files": {
             "anyOf": [
               {
@@ -146,6 +159,17 @@
               }
             ],
             "title": "Last Used At"
+          },
+          "llm_budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Budget Usd"
           },
           "max_batch_files": {
             "anyOf": [
@@ -5569,6 +5593,10 @@
       },
       "RetentionRunResult": {
         "properties": {
+          "audit_entries_deleted": {
+            "title": "Audit Entries Deleted",
+            "type": "integer"
+          },
           "contexts_redacted": {
             "title": "Contexts Redacted",
             "type": "integer"
@@ -5600,6 +5628,7 @@
           "jobs_deleted",
           "usage_events_rolled_up",
           "usage_events_deleted",
+          "audit_entries_deleted",
           "dry_run"
         ],
         "title": "RetentionRunResult",
@@ -5607,6 +5636,14 @@
       },
       "RetentionStatus": {
         "properties": {
+          "audit_entries_due": {
+            "title": "Audit Entries Due",
+            "type": "integer"
+          },
+          "audit_retention_days": {
+            "title": "Audit Retention Days",
+            "type": "integer"
+          },
           "context_retention_days": {
             "title": "Context Retention Days",
             "type": "integer"
@@ -5669,10 +5706,12 @@
           "job_event_retention_days",
           "job_retention_days",
           "usage_event_retention_days",
+          "audit_retention_days",
           "contexts_due",
           "job_events_due",
           "jobs_due",
-          "usage_events_due"
+          "usage_events_due",
+          "audit_entries_due"
         ],
         "title": "RetentionStatus",
         "type": "object"
@@ -6768,6 +6807,19 @@
             "title": "Email",
             "type": "string"
           },
+          "llm_budget_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Budget Usd"
+          },
           "password": {
             "maxLength": 500,
             "minLength": 8,
@@ -6829,6 +6881,11 @@
             "default": true,
             "title": "Is Active",
             "type": "boolean"
+          },
+          "llm_budget_usd": {
+            "default": 15.0,
+            "title": "Llm Budget Usd",
+            "type": "number"
           },
           "max_batch_files": {
             "anyOf": [
@@ -6958,6 +7015,19 @@
               }
             ],
             "title": "Is Active"
+          },
+          "llm_budget_usd": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Budget Usd"
           },
           "max_batch_files": {
             "anyOf": [

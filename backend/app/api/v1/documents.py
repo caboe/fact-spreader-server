@@ -156,7 +156,11 @@ async def submit_document(
                 prepared = prepare_image(data, media, settings)
                 try:
                     vision = await extract_image_text(
-                        LLMClient(settings, consumer="vision"),
+                        LLMClient(
+                            settings,
+                            consumer="vision",
+                            api_key_id=principal.api_key_id,
+                        ),
                         prepared,
                         user_id=principal.user_id,
                     )
@@ -192,6 +196,7 @@ async def submit_document(
                         data,
                         settings=settings,
                         user_id=principal.user_id,
+                        api_key_id=principal.api_key_id,
                     )
                     figures.extend(pdf_figures)
                     parts = [file_text, tables, *sections]
@@ -223,7 +228,12 @@ async def submit_document(
         if not body.input.url:
             raise AppError(422, "invalid_input", "A URL document requires a url.")
         try:
-            page = await fetch_readable(body.input.url, settings, user_id=principal.user_id)
+            page = await fetch_readable(
+                body.input.url,
+                settings,
+                user_id=principal.user_id,
+                api_key_id=principal.api_key_id,
+            )
         except UrlSafetyError as exc:
             raise AppError(422, "unsafe_url", str(exc)) from exc
         except UrlFetchError as exc:
@@ -488,6 +498,7 @@ async def reparse_document_endpoint(
             version=version,
             settings=request.app.state.settings,
             user_id=principal.user_id,
+            api_key_id=principal.api_key_id,
         )
     except ValueError as exc:
         raise AppError(422, "reparse_failed", str(exc)) from exc
@@ -934,6 +945,7 @@ async def submit_batch(
                 settings=settings,
                 user_id=principal.user_id,
                 request_id=batch.id,
+                api_key_id=principal.api_key_id,
             )
             text = "\n\n".join(part for part in [text, tables, *sections] if part.strip())
             extraction = merge_ocr_extraction(extraction, ocr)
@@ -994,6 +1006,7 @@ async def submit_batch(
                 settings,
                 user_id=principal.user_id,
                 request_id=batch.id,
+                api_key_id=principal.api_key_id,
             )
         except (UrlSafetyError, UrlFetchError) as exc:
             await record_failure(

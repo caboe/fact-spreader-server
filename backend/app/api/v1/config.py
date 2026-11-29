@@ -429,9 +429,15 @@ async def preview_persona(
     if language not in settings.supported_languages:
         raise AppError(422, "unsupported_language", "The preview language is not supported.")
     outcome = await RenderingService(
-        llm=LLMClient(settings, consumer="render"),
+        llm=LLMClient(settings, consumer="render", api_key_id=principal.api_key_id),
         personas=request.app.state.personas,
-        moderation=ModerationService(LLMClient(settings, consumer="moderation")),
+        moderation=ModerationService(
+            LLMClient(
+                settings,
+                consumer="moderation",
+                api_key_id=principal.api_key_id,
+            )
+        ),
         user_id=principal.user_id,
     ).render(sample_result(), persona_id=persona.id, language=language)
     rendering = outcome.rendering

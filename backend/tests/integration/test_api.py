@@ -113,7 +113,7 @@ async def test_moderation_unavailable_fails_closed(
     monkeypatch.setattr(
         checks_service,
         "LLMClient",
-        lambda settings, consumer="pipeline": FakeLLM(unavailable=True),
+        lambda settings, consumer="pipeline", **kwargs: FakeLLM(unavailable=True),
     )
     response = await client.post(
         "/v1/factcheck",
@@ -128,7 +128,9 @@ async def test_blocked_input_creates_a_refused_result_without_a_pipeline_run(
     app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": FakeLLM(block=True)
+        checks_service,
+        "LLMClient",
+        lambda settings, consumer="pipeline", **kwargs: FakeLLM(block=True),
     )
     response = await client.post(
         "/v1/factcheck",
@@ -149,7 +151,7 @@ async def test_idempotency_key_prevents_a_second_job(
     app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": FakeLLM()
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: FakeLLM()
     )
     body = {"input": {"type": "text", "text": "Immigrants commit more crimes."}}
     headers = {"Idempotency-Key": "integration-idempotency-1"}
@@ -166,7 +168,9 @@ async def test_worker_persists_the_job_state_and_the_result(
 ) -> None:
     document_id = await _seed_approved_document(app, settings)
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -268,7 +272,9 @@ async def test_verification_prompt_uses_the_response_language(
         document.language = "de"
         await session.commit()
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={
@@ -313,7 +319,7 @@ async def test_url_input_is_fetched_and_kept_out_of_the_corpus(
     monkeypatch.setattr(
         checks_service,
         "LLMClient",
-        lambda settings, consumer="pipeline", request_id=None: FakeLLM(),
+        lambda settings, consumer="pipeline", request_id=None, **kwargs: FakeLLM(),
     )
 
     async def fake_fetch(url: str, settings: Any, **_kwargs: Any) -> FetchedDocument:
@@ -356,7 +362,7 @@ async def test_a_queued_job_can_be_cancelled(
     app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        checks_service, "LLMClient", lambda settings, consumer="pipeline": FakeLLM()
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: FakeLLM()
     )
     response = await client.post(
         "/v1/factcheck",
@@ -378,7 +384,7 @@ async def test_markdown_file_is_parsed_and_kept_out_of_the_corpus(
     monkeypatch.setattr(
         checks_service,
         "LLMClient",
-        lambda settings, consumer="pipeline", request_id=None: FakeLLM(),
+        lambda settings, consumer="pipeline", request_id=None, **kwargs: FakeLLM(),
     )
     response = await client.post(
         "/v1/factcheck",
@@ -412,7 +418,7 @@ async def test_image_upload_uses_the_vision_extraction(
     monkeypatch.setattr(
         checks_service,
         "LLMClient",
-        lambda settings, consumer="pipeline", request_id=None: FakeLLM(),
+        lambda settings, consumer="pipeline", request_id=None, **kwargs: FakeLLM(),
     )
     buffer = BytesIO()
     Image.new("RGB", (40, 20), "white").save(buffer, format="PNG")
@@ -798,7 +804,9 @@ async def test_a_check_with_only_unrelated_passages_takes_the_no_matching_docume
         document_id=document_id,
         passage="Immigrants commit more crimes, according to the fixture.",
     )
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "The 2026 federal budget is 900 billion euros."}},
@@ -841,7 +849,9 @@ async def test_check_evidence_carries_the_relevance_score_of_its_passage(
         document_id=document_id,
         passage="Immigrants commit more crimes, according to the fixture.",
     )
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -891,7 +901,9 @@ async def test_an_open_confounder_triggers_a_targeted_retrieval_and_a_second_ver
         passage="Immigrants commit more crimes, according to the fixture.",
         second_passage="Registered offending peaks among young men in every group.",
     )
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -931,7 +943,9 @@ async def test_an_open_audit_never_returns_true(
         document_id=document_id,
         passage="Immigrants commit more crimes, according to the fixture.",
     )
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -969,9 +983,13 @@ async def test_fast_mode_returns_a_preliminary_result_and_versions_the_full_resu
 
     document_id = await _seed_approved_document(app, settings)
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
     monkeypatch.setattr(
-        fast_service, "LLMClient", lambda settings, consumer="fast", request_id=None: fake_llm
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
+    monkeypatch.setattr(
+        fast_service,
+        "LLMClient",
+        lambda settings, consumer="fast", request_id=None, **kwargs: fake_llm,
     )
     response = await client.post(
         "/v1/factcheck",
@@ -1050,7 +1068,9 @@ async def test_recheck_versions_the_claim_and_quality_read_soft_deletes_all_vers
 ) -> None:
     document_id = await _seed_approved_document(app, settings)
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -1810,7 +1830,9 @@ async def test_four_eyes_and_the_daily_recheck_budget_are_enforced(
 
     document_id_seed = await _seed_approved_document(app, settings)
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     response = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Immigrants commit more crimes."}},
@@ -2084,7 +2106,9 @@ async def test_a_gap_recheck_queues_the_sampled_claims(
     from app.db.models import CorpusGap, Result
 
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     now = utcnow()
     job_id = new_id("job")
     result_id = new_id("fc")
@@ -2439,3 +2463,27 @@ async def test_a_scanned_pdf_is_transcribed_and_flagged_for_review(
     content = await client.get(f"/v1/documents/{document['id']}/content")
     assert content.status_code == 200
     assert "Rents rose by four percent." in content.text
+
+
+@pytest.mark.asyncio
+async def test_user_budget_is_visible_editable_and_audited(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.db.models import AuditLog
+    from sqlalchemy import select
+
+    users = await client.get("/v1/users")
+    assert users.status_code == 200
+    admin = next(item for item in users.json()["data"] if item["email"] == "admin@test.invalid")
+    assert admin["llm_budget_usd"] == 15.0
+
+    updated = await client.patch(f"/v1/users/{admin['id']}", json={"llm_budget_usd": 7.5})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["llm_budget_usd"] == 7.5
+
+    async with app.state.db.session_factory() as session:
+        audit = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "user_budget_changed"))
+        ).scalar_one()
+    assert audit.detail == {"previous_usd": 15.0, "llm_budget_usd": 7.5}
+    assert audit.object_id == admin["id"]

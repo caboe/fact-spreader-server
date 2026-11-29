@@ -267,6 +267,7 @@ async def recheck_claim(
         methodology=request.app.state.methodology,
         text=text,
         user_id=principal.user_id,
+        api_key_id=principal.api_key_id,
         response_language=current.response_language,
         turn_type=TurnType(current.turn_type),
         source_url=input_info.get("url"),

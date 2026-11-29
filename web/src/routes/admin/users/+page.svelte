@@ -9,9 +9,15 @@
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
-  let form = $state({ email: '', display_name: '', password: '', roles: ['user'] });
+  let form = $state({ email: '', display_name: '', password: '', roles: ['user'], llm_budget_usd: '' });
   let selected = $state('');
-  let limits = $state({ requests_per_day: '', text_chars: '', max_file_bytes: '', max_batch_files: '' });
+  let limits = $state({
+    requests_per_day: '',
+    text_chars: '',
+    max_file_bytes: '',
+    max_batch_files: '',
+    llm_budget_usd: '',
+  });
   let role = $state('user');
 
   onMount(load);
@@ -34,6 +40,7 @@
       text_chars: user.text_chars?.toString() ?? '',
       max_file_bytes: user.max_file_bytes?.toString() ?? '',
       max_batch_files: user.max_batch_files?.toString() ?? '',
+      llm_budget_usd: user.llm_budget_usd?.toString() ?? '',
     };
     role = (user.roles ?? [])[0] ?? 'user';
   }
@@ -44,9 +51,18 @@
     error = '';
     notice = '';
     try {
-      await createUser(form);
+      await createUser({
+        ...form,
+        llm_budget_usd: form.llm_budget_usd ? Number(form.llm_budget_usd) : undefined,
+      });
       notice = tr('admin.user_created');
-      form = { email: '', display_name: '', password: '', roles: ['user'] };
+      form = {
+        email: '',
+        display_name: '',
+        password: '',
+        roles: ['user'],
+        llm_budget_usd: '',
+      };
       await load();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -97,7 +113,7 @@
     <thead>
       <tr>
         <th>{tr('admin.email')}</th><th>{tr('admin.name')}</th><th>{tr('admin.roles')}</th
-        ><th>TOTP</th><th>{tr('admin.active')}</th><th></th>
+        ><th>{tr('admin.llm_budget')}</th><th>TOTP</th><th>{tr('admin.active')}</th><th></th>
       </tr>
     </thead>
     <tbody>
@@ -106,6 +122,7 @@
           <td>{user.email}</td>
           <td>{user.display_name}</td>
           <td>{(user.roles ?? []).join(', ')}</td>
+          <td>${(user.llm_budget_usd ?? 0).toFixed(2)}</td>
           <td>{user.totp_enabled ? tr('common.yes') : tr('common.no')}</td>
           <td>{user.is_active ? tr('common.yes') : tr('common.no')}</td>
           <td class="right">
@@ -136,6 +153,10 @@
           {#each ROLES as name}<option value={name}>{name}</option>{/each}
         </select>
       </label>
+      <label>
+        <span>{tr('admin.llm_budget')}</span>
+        <input type="number" min="0.01" step="0.01" bind:value={form.llm_budget_usd} placeholder="15" />
+      </label>
       <button type="submit" disabled={busy}>{tr('admin.create')}</button>
       <p class="hint">{tr('admin.password_hint')}</p>
     </form>
@@ -163,6 +184,7 @@
         <label><span>{tr('admin.text_chars')}</span><input type="number" min="1" bind:value={limits.text_chars} /></label>
         <label><span>{tr('admin.max_file_bytes')}</span><input type="number" min="1" bind:value={limits.max_file_bytes} /></label>
         <label><span>{tr('admin.max_batch_files')}</span><input type="number" min="1" bind:value={limits.max_batch_files} /></label>
+        <label><span>{tr('admin.llm_budget')}</span><input type="number" min="0.01" step="0.01" bind:value={limits.llm_budget_usd} /></label>
         <label>
           <span>{tr('admin.roles')}</span>
           <select bind:value={role}>

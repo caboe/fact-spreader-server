@@ -175,6 +175,7 @@ async def recheck_gap(
             methodology=request.app.state.methodology,
             text=text,
             user_id=principal.user_id,
+            api_key_id=principal.api_key_id,
             response_language=row.response_language,
             turn_type=TurnType(row.turn_type),
             source_url=(row.input or {}).get("url"),

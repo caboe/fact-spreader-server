@@ -84,7 +84,9 @@ async def test_override_changes_a_new_retrieval_and_reports_the_cached_impact(
 
     document_id = await _seed_document(app)
     fake_llm = FakeLLM()
-    monkeypatch.setattr(checks_service, "LLMClient", lambda settings, consumer="pipeline": fake_llm)
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
     submitted = await client.post(
         "/v1/factcheck",
         json={"input": {"type": "text", "text": "Suspects are not convictions."}},

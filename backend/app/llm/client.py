@@ -80,6 +80,7 @@ class LLMClient:
         transport: Any = None,
         consumer: str = "pipeline",
         request_id: str | None = None,
+        api_key_id: str | None = None,
     ) -> None:
         self._settings = settings
         self._http = OutboundHTTP(
@@ -89,6 +90,7 @@ class LLMClient:
         )
         self._consumer = consumer
         self._request_id = request_id
+        self._api_key_id = api_key_id
         self._base = settings.internal_gateway_url.rstrip("/")
         self._key = settings.internal_llm_key.get_secret_value()
 
@@ -187,6 +189,8 @@ class LLMClient:
         }
         if user_id:
             headers["X-FS-User-Id"] = user_id
+        if self._api_key_id:
+            headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
         body = {
@@ -233,6 +237,8 @@ class LLMClient:
         }
         if user_id:
             headers["X-FS-User-Id"] = user_id
+        if self._api_key_id:
+            headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
         response = await self._http.request(
@@ -276,6 +282,8 @@ class LLMClient:
         }
         if user_id:
             headers["X-FS-User-Id"] = user_id
+        if self._api_key_id:
+            headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
         response = await self._http.request(
@@ -317,6 +325,8 @@ class LLMClient:
         }
         if user_id:
             headers["X-FS-User-Id"] = user_id
+        if self._api_key_id:
+            headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
         body = {

@@ -25,9 +25,18 @@ run a check on `/`. The check must cite only approved documents.
 
 Users create their own API keys from the account menu under **API keys**. The page shows the
 full `fc_live_…` token once, lists only the user's keys, and supports immediate revocation.
-`make cli` / `app.cli create-api-key` remains the bootstrap and automation path; it prints
-the same token once. Key management requires a browser session and completed TOTP where the
-account needs it, so an API key cannot create a successor after revocation.
+A key may carry an optional **monthly LLM budget**; it can only tighten the user and instance
+ceilings. The gateway attributes calls to the key and returns `429 budget_exceeded` when the
+key's attributed spend reaches it. Corpus indexing runs under the service's LightRAG
+identity and is not charged to a key. `make cli` / `app.cli create-api-key` remains the
+bootstrap and automation path; it prints the same token once. Key management requires a
+browser session and completed TOTP where the account needs it, so an API key cannot create a
+successor after revocation.
+
+The admin **Users** page edits each user's monthly LLM budget and shows the current value.
+The user budget is the middle ceiling between the instance and the key/role limits; the
+gateway enforces it before every paid call, and changes are audited as
+`user_budget_changed`.
 
 The curation page's **Persona preview** renders a fixed housing sample through the real
 renderer. It does not run retrieval or verification and creates no archive entry, but it
@@ -218,12 +227,14 @@ docker compose exec -T backend python -m app.cli retention --dry-run
 make spend                # month-to-date spend and remaining instance budget
 ```
 
-Retention is a scheduled operator job; it does not delete results, only old contexts and
-job events. The admin **Policies, retention and budgets** page also shows the due counts
-and last run, and can start a dry run or a real run; a run started there is audited under
-the operator's user id. The same page edits the **instance monthly budget** and the role
-ceilings; role and user limits can only tighten the instance ceiling. Budgets are enforced
-before every model call; an exhausted budget fails closed.
+Retention is a scheduled operator job; it does not delete results, only old contexts,
+job events, terminal jobs and audit entries beyond their periods. Usage detail is rolled up
+first. The audit log follows PROTOCOL §15 (one year, `AUDIT_RETENTION_DAYS=365`). The admin
+**Policies, retention and budgets** page also shows the due counts and last run, and can
+start a dry run or a real run; a run started there is audited under the operator's user id.
+The same page edits the **instance monthly budget** and the role ceilings; role and user
+limits can only tighten the instance ceiling. Budgets are enforced before every model call;
+an exhausted budget fails closed.
 
 ## Upgrade
 

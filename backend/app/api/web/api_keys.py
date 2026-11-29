@@ -8,6 +8,7 @@ Keys are always scoped to the signed-in user and are shown once.
 from __future__ import annotations
 
 from datetime import UTC
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -51,6 +52,7 @@ def _info(row: ApiKey) -> ApiKeyInfo:
         text_chars=row.text_chars,
         max_file_bytes=row.max_file_bytes,
         max_batch_files=row.max_batch_files,
+        llm_budget_usd=(float(row.llm_budget_usd) if row.llm_budget_usd is not None else None),
         created_at=row.created_at,
         last_used_at=row.last_used_at,
         expires_at=row.expires_at,
@@ -115,6 +117,9 @@ async def create_web_api_key(
         permissions=sorted(requested),
         limits=limits,
         expires_at=expires_at,
+        llm_budget_usd=(
+            Decimal(str(body.llm_budget_usd)) if body.llm_budget_usd is not None else None
+        ),
     )
     session.add(
         AuditLog(
@@ -129,6 +134,7 @@ async def create_web_api_key(
                 "key_prefix": key.key_prefix,
                 "permissions": list(key.permissions),
                 "expires_at": expires_at.isoformat() if expires_at else None,
+                "llm_budget_usd": body.llm_budget_usd,
             },
             created_at=utcnow(),
         )

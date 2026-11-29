@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     setup_token: SecretStr = SecretStr("")
     context_retention_days: int = 90
     usage_event_retention_days: int = 90
+    audit_retention_days: int = 365
     job_event_retention_days: int = 30
     job_retention_days: int = 90
 

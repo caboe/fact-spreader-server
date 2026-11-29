@@ -209,6 +209,7 @@ async def test_api_keys_are_shown_once_scoped_to_the_owner_and_revocable(app: An
                 "name": "CI key",
                 "permissions": ["claims:submit"],
                 "requests_per_day": 25,
+                "llm_budget_usd": 2.5,
             },
         )
         assert created.status_code == 201, created.text
@@ -219,6 +220,7 @@ async def test_api_keys_are_shown_once_scoped_to_the_owner_and_revocable(app: An
         assert body["key"]["key_prefix"] == token[: len(body["key"]["key_prefix"])]
         assert body["key"]["permissions"] == ["claims:submit"]
         assert body["key"]["requests_per_day"] == 25
+        assert body["key"]["llm_budget_usd"] == 2.5
 
         listed = await browser.get("/api/api-keys")
         assert listed.status_code == 200, listed.text

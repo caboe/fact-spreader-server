@@ -105,6 +105,8 @@ class ApiKey(Base):
     text_chars: Mapped[int | None] = mapped_column(Integer)
     max_file_bytes: Mapped[int | None] = mapped_column(Integer)
     max_batch_files: Mapped[int | None] = mapped_column(Integer)
+    # None inherits the user/instance ceilings; a value can only tighten them.
+    llm_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

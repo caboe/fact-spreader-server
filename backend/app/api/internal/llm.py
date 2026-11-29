@@ -26,7 +26,7 @@ from app.core.config import Settings
 from app.core.http import CircuitOpenError, OutboundHTTP
 from app.core.ids import new_id, utcnow
 from app.core.security import SecretBox, constant_time_equals
-from app.db.models import Instance, ModelRecord, Provider, Setting, UsageEvent, User
+from app.db.models import ApiKey, Instance, ModelRecord, Provider, Setting, UsageEvent, User
 from app.db.session import get_session
 from app.llm.aliases import ALL_ALIASES
 
@@ -49,6 +49,7 @@ class InternalCall:
     consumer: str
     data_classes: frozenset[str]
     user_id: str | None
+    api_key_id: str | None
     purpose: str
     request_id: str
 
@@ -83,6 +84,7 @@ async def internal_call(
             consumer="lightrag",
             data_classes=frozenset({"own_corpus"}),
             user_id=None,
+            api_key_id=None,
             purpose="lightrag",
             request_id=request.headers.get("X-Request-Id", "")[:80],
         )
@@ -96,6 +98,7 @@ async def internal_call(
             if part.strip()
         ),
         user_id=request.headers.get("X-FS-User-Id") or None,
+        api_key_id=request.headers.get("X-FS-Api-Key-Id") or None,
         purpose=request.headers.get("X-FS-Purpose", "unknown")[:40],
         request_id=request.headers.get("X-Request-Id", "")[:80],
     )
@@ -122,7 +125,11 @@ async def _resolve_model(session: AsyncSession, alias: str) -> tuple[ModelRecord
 
 
 async def _budget_error(
-    session: AsyncSession, settings: Settings, user_id: str | None, model: ModelRecord
+    session: AsyncSession,
+    settings: Settings,
+    user_id: str | None,
+    api_key_id: str | None,
+    model: ModelRecord,
 ) -> JSONResponse | None:
     # A zero-cost local model spends nothing: blocking it would disable the free
     # semantic-cache embedding while the paid budget is exhausted.
@@ -176,6 +183,19 @@ async def _budget_error(
         ).scalar_one()
         if Decimal(spent_user) >= user.llm_budget_usd:
             return _budget_response(now)
+    if api_key_id:
+        api_key = await session.get(ApiKey, api_key_id)
+        if api_key is not None and api_key.llm_budget_usd is not None:
+            spent_key = (
+                await session.execute(
+                    select(func.coalesce(func.sum(UsageEvent.cost_usd), 0)).where(
+                        UsageEvent.created_at >= month_start,
+                        UsageEvent.api_key_id == api_key_id,
+                    )
+                )
+            ).scalar_one()
+            if Decimal(spent_key) >= api_key.llm_budget_usd:
+                return _budget_response(now)
     return None
 
 
@@ -296,7 +316,7 @@ async def _record_usage(
             id=new_id("evt"),
             request_id=call.request_id or None,
             user_id=call.user_id,
-            api_key_id=None,
+            api_key_id=call.api_key_id,
             consumer=call.consumer,
             role=model.gateway_alias,
             provider=provider.name,
@@ -383,7 +403,13 @@ async def chat_completions(
                 "The fallback model does not have the chat capability.",
                 "capability_missing",
             )
-    budget = await _budget_error(session, request.app.state.settings, call.user_id, model)
+    budget = await _budget_error(
+        session,
+        request.app.state.settings,
+        call.user_id,
+        call.api_key_id,
+        model,
+    )
     if budget is not None:
         return budget
     settings: Settings = request.app.state.settings
@@ -494,7 +520,13 @@ async def embeddings(
     locked = await _embedding_lock(session, model, call.purpose)
     if locked is not None:
         return locked
-    budget = await _budget_error(session, request.app.state.settings, call.user_id, model)
+    budget = await _budget_error(
+        session,
+        request.app.state.settings,
+        call.user_id,
+        call.api_key_id,
+        model,
+    )
     if budget is not None:
         return budget
     settings: Settings = request.app.state.settings

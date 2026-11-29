@@ -41,7 +41,7 @@ async def search(
             embedder=request.app.state.embedder,
             engine=request.app.state.db.engine,
         ),
-        llm=LLMClient(settings, consumer="research"),
+        llm=LLMClient(settings, consumer="research", api_key_id=principal.api_key_id),
     )
     try:
         return await service.search(

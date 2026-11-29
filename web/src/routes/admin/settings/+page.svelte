@@ -214,6 +214,7 @@
         jobs: retention.job_retention_days,
         events: retention.job_event_retention_days,
         usage: retention.usage_event_retention_days,
+        audit: retention.audit_retention_days,
       })}
     </p>
     <p>
@@ -222,6 +223,7 @@
         events: retention.job_events_due,
         jobs: retention.jobs_due,
         usage: retention.usage_events_due,
+        audit: retention.audit_entries_due,
       })}
     </p>
     <p class="hint">

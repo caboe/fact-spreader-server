@@ -343,6 +343,7 @@ export interface UserCreateInput {
   display_name: string;
   password: string;
   roles: string[];
+  llm_budget_usd?: number;
 }
 
 export async function createUser(body: UserCreateInput): Promise<UserInfo> {

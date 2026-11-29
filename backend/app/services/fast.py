@@ -66,7 +66,12 @@ async def run_fast(
     decision = language.resolve(text, response_language)
     instance = await get_instance(session)
     pipeline = pipeline_info(settings, publishers, methodology, instance)
-    llm = LLMClient(settings, consumer="fast", request_id=job.id)
+    llm = LLMClient(
+        settings,
+        consumer="fast",
+        request_id=job.id,
+        api_key_id=(job.payload or {}).get("api_key_id"),
+    )
     preliminary: FactCheckResult | None = None
     try:
         hit = await cache_lookup(

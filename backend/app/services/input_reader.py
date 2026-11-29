@@ -107,6 +107,7 @@ async def fetch_readable(
     *,
     user_id: str | None = None,
     request_id: str | None = None,
+    api_key_id: str | None = None,
 ) -> FetchedDocument:
     await asyncio.to_thread(validate_public_url, url)
     current = url
@@ -143,6 +144,7 @@ async def fetch_readable(
                 settings=settings,
                 user_id=user_id,
                 request_id=request_id,
+                api_key_id=api_key_id,
             )
         if not parsed.text.strip():
             raise UrlFetchError("The URL produced no readable text.")
@@ -165,6 +167,7 @@ async def _add_pdf_ocr(
     settings: Settings,
     user_id: str | None,
     request_id: str | None,
+    api_key_id: str | None = None,
 ) -> ExtractedContent:
     """Append OCR text for textless pages; a failed OCR leaves the parse unchanged."""
     from app.services.pdf_ocr import merge_ocr_extraction, ocr_scanned_pdf
@@ -175,6 +178,7 @@ async def _add_pdf_ocr(
             settings=settings,
             user_id=user_id,
             request_id=request_id,
+            api_key_id=api_key_id,
         )
     except Exception as exc:  # OCR is best-effort; the original parse still stands
         logger.warning("url_pdf_ocr_failed error=%s", type(exc).__name__)

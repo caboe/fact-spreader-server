@@ -1673,3 +1673,54 @@ the decision, not a hidden policy setting.
 own retry/secret story), persisting an alert table (the counts are derived and must not
 drift), and letting the UI compute the counts from raw tables (admin pages would need
 content-level queries).
+
+## D95 — Retention deletes audit rows older than one year
+
+**What:** `AUDIT_RETENTION_DAYS` defaults to 365. The dry run and the real run count and
+delete `audit_log` rows before that cutoff, just like the other retention classes, and the
+run's own summary row is written afterwards. The admin page shows the audit period and the
+number of due rows.
+
+**Why:** PROTOCOL §15 says the audit log is kept for one year, but the retention job only
+handled contexts, job events, jobs and usage detail. Without this pass the table grows
+without a bound and the written policy is false. The deletion is itself covered by the new
+`retention_run` audit row, which records the count.
+
+**Rejected:** deleting audit rows silently outside the retention job (no count and no dry
+run), keeping audit rows forever (contradicts the published retention table), and deleting
+the audit row that records the deletion (it would erase the evidence of the action).
+
+## D96 — The per-user LLM budget is editable in user administration
+
+**What:** `UserInfo` exposes `llm_budget_usd`; `PATCH /v1/users/{id}` accepts it, quantizes
+to six decimals and writes a `user_budget_changed` audit row when the value changes. The
+admin Users table shows the budget and the create/edit forms accept it.
+
+**Why:** the model and the gateway already enforced `User.llm_budget_usd`, but no operator
+surface existed, so every user silently kept the seeded 15 USD. The user budget is the
+middle ceiling between the instance and key/role limits; an operator needs to set it without
+a database write, and a budget change is a policy change that belongs in the audit trail.
+
+**Rejected:** a separate budget table (the user row already owns the field and the gateway
+reads it), a setup-wizard-only control (it is a first-run flow), and one combined
+`user_updated` row for both role and budget changes (the audit viewer should show the spend
+control separately).
+
+## D97 — An API key carries an optional monthly LLM budget
+
+**What:** `api_keys.llm_budget_usd` is nullable (None inherits the user/instance ceilings),
+created from the web key form and returned in `ApiKeyInfo`. `LLMClient` forwards
+`X-FS-Api-Key-Id`, the gateway attributes each `UsageEvent` to that key and returns
+`429 budget_exceeded` when the key's month-to-date spend reaches its own ceiling. The
+migration is additive; existing keys keep `None`.
+
+**Why:** PURPOSE requires budgets per user, key, instance and role, but the key had no
+budget field and usage events were never attributed to a key. The key ceiling is the inner
+control for a script or integration; it can only tighten the existing user and instance
+ceilings. Attribution also makes the usage screen able to answer which key spent what.
+
+**Rejected:** enforcing a key budget at the API request layer only (worker checks run after
+the request and would bypass it), estimating key spend from user spend (cannot separate two
+keys of the same user), and adding a second usage table (the existing event already has an
+`api_key_id` column). Corpus indexing stays under the LightRAG service identity and is not
+charged to a submitting key; it is instance work, not a call made for that key.
