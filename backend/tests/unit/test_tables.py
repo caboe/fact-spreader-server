@@ -81,3 +81,30 @@ def test_url_pdf_tables_are_ignored_when_the_flag_is_disabled() -> None:
     )
     assert text == "Regional rent report."
     assert media_type == "application/pdf"
+
+
+def test_table_rendering_drops_empty_rows_and_columns() -> None:
+    table = [
+        ["Year", "", "Rate"],
+        ["", "", ""],
+        ["2024", "", "5,200"],
+    ]
+    markdown = documents_service._table_markdown(table)
+    assert markdown is not None
+    assert "| Year | Rate |" in markdown
+    assert "| --- | --- |" in markdown
+    assert "| 2024 | 5,200 |" in markdown
+    assert "|  |" not in markdown
+
+
+def test_table_rendering_rejects_fragments_and_single_column_blocks() -> None:
+    assert documents_service._table_markdown([["only header"]]) is None
+    assert documents_service._table_markdown([["A"], ["1"]]) is None
+    assert documents_service._table_markdown([["A", "B"]]) is None
+    assert documents_service._table_markdown([["", " "], [" ", ""]]) is None
+
+
+def test_table_rendering_escapes_pipes() -> None:
+    markdown = documents_service._table_markdown([["A|B", "C"], ["1", "2"]])
+    assert markdown is not None
+    assert "A\\|B" in markdown

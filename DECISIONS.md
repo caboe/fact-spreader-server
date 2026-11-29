@@ -1638,3 +1638,20 @@ store secrets, but a future mistake should not turn the viewer into a leak.
 a separate compliance database (duplicates the source of truth), and letting every
 `usage:read` or `quality:read` holder see actor identities (the admin scope already owns
 these mutations and the audit trail).
+
+## D93 — PDF table Markdown drops empty rows and columns before rendering
+
+**What:** `documents._table_markdown` removes rows with no non-empty cell, removes columns
+that are empty in every row, and skips a fragment that is left with fewer than two rows or
+two columns. `extract_pdf_tables` uses it for file uploads, batches and reparse.
+
+**Why:** pdfplumber returns merged headers, empty cells and cover-page fragments as tables.
+On the five real evaluation PDFs the filter lowered the empty-cell ratio from 0.40 to 0.22
+and removed one fragment while keeping 0.65 mean expected-token coverage unchanged. A
+cleaner Markdown block is cheaper for the index and less misleading to the editor, without
+adding Docling or changing which text is recovered.
+
+**Rejected:** dropping every table below a non-empty-cell ratio of 0.4 (it removed expected
+tokens on two PDFs), enabling URL table extraction by default (merged headers remain and
+the coverage gain is still absent), and adopting Docling only for this cleanup (a heavy
+layout parser is not justified by an empty-column fix).

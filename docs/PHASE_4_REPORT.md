@@ -68,8 +68,8 @@ chains and gap re-checks.
 ## Open follow-ups
 
 - Docling layout for complex tables and unusual column layouts. Scan-only pages are now
-  transcribed by the configured vision model with a column-aware prompt (D86); that covers
-  the measured scans but is not a general layout parser.
+  transcribed by the configured vision model with a column-aware prompt (D86), and table
+  Markdown drops empty rows/columns (D93); neither is a general layout parser.
 - A formal per-file withdrawn marker in stored historical reports is rendered at read
   time, not persisted.
 - Batch approval/rejection results are returned per file but do not yet emit individual

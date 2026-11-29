@@ -124,6 +124,12 @@ and varied between runs, so it is not a table-cost measurement. This is **not en
 evidence to enable `URL_PDF_TABLES_ENABLED` by default**; it needs a layout-aware table
 parser or a quality filter before it helps the corpus.
 
+**Quality filter (2026-11-29):** dropping all-empty rows and columns and rejecting
+fragments below two rows or two columns changed the same five PDFs from 25 tables / 0.40
+empty-cell ratio / 0.65 mean expected-token coverage to **24 tables / 0.22 empty-cell ratio
+/ 0.65 coverage**. No expected token was lost. This is a worthwhile cleanup for the file
+path, but it does not fix merged headers, so URL table extraction stays opt-in.
+
 ### OCR for scan-only PDFs
 
 | Metric | Legacy | RapidOCR |
