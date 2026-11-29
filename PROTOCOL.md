@@ -1677,6 +1677,16 @@ API keys are created in the web UI (`/api/api-keys`), not through the public `/v
 The contract is the same: a permission subset, an expiry, optional quotas, prefix
 `fc_live_`, hashed at rest, shown once. Keys never exceed their owner.
 
+`GET /api/api-keys` lists the signed-in user's keys without the secret or hash.
+`POST /api/api-keys` creates one and returns `{key, token}`; the plaintext `token` is
+returned only in that response. `DELETE /api/api-keys/{key_id}` sets `revoked_at` and takes
+effect on the next request. All three require a browser session: an API key or device token
+that calls them gets `403 session_required`, so a key cannot mint a successor after it is
+revoked. Requesting a permission the user does not hold is `403 permission_denied`; an
+unknown permission is `422 unknown_permission`; a past expiry is `422 invalid_expiry`.
+Optional `requests_per_day`, `text_chars`, `max_file_bytes` and `max_batch_files` fields
+tighten the existing user and deployment limits.
+
 ---
 
 ## 12. Internal LLM gateway

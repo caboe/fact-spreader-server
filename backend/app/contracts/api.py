@@ -793,6 +793,36 @@ class DeviceCreate(RequestModel):
     permissions: list[str] = Field(default_factory=lambda: ["claims:submit"])
 
 
+class ApiKeyInfo(ApiModel):
+    id: str
+    name: str
+    key_prefix: str
+    permissions: list[str] = Field(default_factory=list)
+    requests_per_day: int | None = None
+    text_chars: int | None = None
+    max_file_bytes: int | None = None
+    max_batch_files: int | None = None
+    created_at: datetime
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+
+
+class ApiKeyCreated(ApiModel):
+    key: ApiKeyInfo
+    token: str
+
+
+class ApiKeyCreate(RequestModel):
+    name: str = Field(min_length=1, max_length=200)
+    permissions: list[str] | None = None
+    expires_at: datetime | None = None
+    requests_per_day: int | None = Field(default=None, ge=1)
+    text_chars: int | None = Field(default=None, ge=1)
+    max_file_bytes: int | None = Field(default=None, ge=1)
+    max_batch_files: int | None = Field(default=None, ge=1)
+
+
 class RecheckRequest(RequestModel):
     reason: Literal["corpus_changed", "manual"] = "manual"
     fast: bool = False

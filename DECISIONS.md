@@ -1487,3 +1487,21 @@ index-restartable would mislead the editor.
 adding a second endpoint and UI button (the aborted panel already means "index needs a
 retry"), and silently retrying failed jobs in the worker (hides a repeated failure and
 bypasses the operator's decision).
+
+## D85 — API keys are managed only from a browser session
+
+**What:** `/api/api-keys` (list, create, revoke) accepts only a session principal with no
+pending TOTP. A bearer API key or device token gets `403 session_required`. Created keys are
+scoped to the signed-in user, can only request a subset of that user's permissions, and the
+plaintext token is returned once. The account menu links to `/settings/api-keys`; the
+handbook page is `handbook/content/api-keys.md`.
+
+**Why:** a key that could create another key would survive its own revocation and defeat the
+purpose of revoking a leaked credential. The browser session is the only credential the
+user can re-authenticate; making key management session-only keeps the revocation boundary
+intact. The UI was deferred in Phase 8 because the backend surface did not exist; the model,
+hashing, permission intersection and quota enforcement already existed.
+
+**Rejected:** allowing API-key principals to mint successors (revocation bypass), exposing
+key management on the public `/v1` surface (PROTOCOL §11.3 says it is not public), and
+returning the key hash in list responses (the hash is a credential-equivalent verifier).

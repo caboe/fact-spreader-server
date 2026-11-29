@@ -422,6 +422,9 @@ export type DocumentFigure = components['schemas']['DocumentFigure'];
 export type BatchInfo = components['schemas']['BatchInfo'];
 export type BatchEstimateResponse = components['schemas']['BatchEstimateResponse'];
 export type DeviceInfo = components['schemas']['DeviceInfo'];
+export type ApiKeyInfo = components['schemas']['ApiKeyInfo'];
+export type ApiKeyCreated = components['schemas']['ApiKeyCreated'];
+export type ApiKeyCreate = components['schemas']['ApiKeyCreate'];
 
 export interface ReviewQueue {
   data: DocumentInfo[];
@@ -731,6 +734,18 @@ export async function createDevice(
 
 export async function revokeDevice(id: string): Promise<void> {
   await request(`/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function listApiKeys(): Promise<ApiKeyInfo[]> {
+  return request('/api/api-keys');
+}
+
+export async function createApiKey(body: ApiKeyCreate): Promise<ApiKeyCreated> {
+  return request('/api/api-keys', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function revokeApiKey(id: string): Promise<void> {
+  await request(`/api/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 // --- curation settings: publishers, personas, methodology (Phase 8) ------------

@@ -31,6 +31,7 @@ from app.api.v1.research import router as research_router
 from app.api.v1.retrieval import router as retrieval_router
 from app.api.v1.usage import router as usage_router
 from app.api.v1.users import router as users_router
+from app.api.web.api_keys import router as api_keys_router
 from app.api.web.auth import router as auth_router
 from app.api.web.setup import router as setup_router
 from app.core.config import Settings, get_settings
@@ -179,6 +180,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(research_router)
     app.include_router(retrieval_router)
     app.include_router(usage_router)
+    app.include_router(api_keys_router)
     app.include_router(auth_router)
     app.include_router(setup_router)
 

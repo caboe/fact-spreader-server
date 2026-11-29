@@ -23,6 +23,12 @@ creates the instance, admin, providers/models and a smoke API key without the wi
 Then submit a first document (`/submit`), approve it in `/editorial`, wait for indexing and
 run a check on `/`. The check must cite only approved documents.
 
+Users create their own API keys from the account menu under **API keys**. The page shows the
+full `fc_live_…` token once, lists only the user's keys, and supports immediate revocation.
+`make cli` / `app.cli create-api-key` remains the bootstrap and automation path; it prints
+the same token once. Key management requires a browser session and completed TOTP where the
+account needs it, so an API key cannot create a successor after revocation.
+
 ## Health and logs
 
 ```bash

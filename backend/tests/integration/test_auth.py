@@ -186,3 +186,138 @@ async def test_the_session_endpoint_returns_the_csrf_token_after_a_reload(app: A
         assert body["csrf_token"] == login.json()["csrf_token"]
         assert body["totp_setup_required"] is True
         assert "users:manage" not in body["user"]["permissions"]
+
+
+@pytest.mark.asyncio
+async def test_api_keys_are_shown_once_scoped_to_the_owner_and_revocable(app: Any) -> None:
+    """An API key is session-only to create, never echoed in lists and dies on revoke."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
+        login = await browser.post(
+            "/api/auth/login",
+            json={"email": "admin@test.invalid", "password": "test-admin-password"},
+        )
+        assert login.status_code == 200, login.text
+        browser.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+        setup = await browser.post("/api/auth/totp/setup")
+        secret = setup.json()["secret"]
+        await browser.post("/api/auth/totp/confirm", json={"code": pyotp.TOTP(secret).now()})
+
+        created = await browser.post(
+            "/api/api-keys",
+            json={
+                "name": "CI key",
+                "permissions": ["claims:submit"],
+                "requests_per_day": 25,
+            },
+        )
+        assert created.status_code == 201, created.text
+        body = created.json()
+        token = body["token"]
+        key_id = body["key"]["id"]
+        assert token.startswith("fc_live_")
+        assert body["key"]["key_prefix"] == token[: len(body["key"]["key_prefix"])]
+        assert body["key"]["permissions"] == ["claims:submit"]
+        assert body["key"]["requests_per_day"] == 25
+
+        listed = await browser.get("/api/api-keys")
+        assert listed.status_code == 200, listed.text
+        rows = listed.json()
+        assert [row["id"] for row in rows] == [key_id]
+        assert "token" not in rows[0]
+        assert "key_hash" not in rows[0]
+
+        past = await browser.post(
+            "/api/api-keys",
+            json={
+                "name": "Expired key",
+                "permissions": ["claims:submit"],
+                "expires_at": "2020-01-01T00:00:00Z",
+            },
+        )
+        assert past.status_code == 422
+        assert past.json()["code"] == "invalid_expiry"
+
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as key_client:
+        authenticated = await key_client.get("/api/me")
+        assert authenticated.status_code == 200, authenticated.text
+        assert authenticated.json()["via"] == "api_key"
+        cannot_manage = await key_client.post("/api/api-keys", json={"name": "successor"})
+        assert cannot_manage.status_code == 403
+        assert cannot_manage.json()["code"] == "session_required"
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
+        login = await browser.post(
+            "/api/auth/login",
+            json={
+                "email": "admin@test.invalid",
+                "password": "test-admin-password",
+                "totp_code": pyotp.TOTP(secret).now(),
+            },
+        )
+        assert login.status_code == 200, login.text
+        browser.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+        revoked = await browser.delete(f"/api/api-keys/{key_id}")
+        assert revoked.status_code == 204, revoked.text
+
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as revoked_client:
+        after = await revoked_client.get("/api/me")
+        assert after.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_an_api_key_cannot_exceed_its_owner(app: Any) -> None:
+    """A limited user cannot mint a key with a permission the user does not hold."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as admin:
+        login = await admin.post(
+            "/api/auth/login",
+            json={"email": "admin@test.invalid", "password": "test-admin-password"},
+        )
+        assert login.status_code == 200, login.text
+        admin.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+        setup = await admin.post("/api/auth/totp/setup")
+        secret = setup.json()["secret"]
+        await admin.post("/api/auth/totp/confirm", json={"code": pyotp.TOTP(secret).now()})
+        created_user = await admin.post(
+            "/v1/users",
+            json={
+                "email": "key-member@test.invalid",
+                "display_name": "Key member",
+                "password": "member-password-1",
+                "roles": ["user"],
+            },
+        )
+        assert created_user.status_code == 201, created_user.text
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as member:
+        login = await member.post(
+            "/api/auth/login",
+            json={"email": "key-member@test.invalid", "password": "member-password-1"},
+        )
+        assert login.status_code == 200, login.text
+        member.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+        escalation = await member.post(
+            "/api/api-keys",
+            json={"name": "Too broad", "permissions": ["config:manage"]},
+        )
+        assert escalation.status_code == 403
+        assert escalation.json()["code"] == "permission_denied"
+        unknown = await member.post(
+            "/api/api-keys",
+            json={"name": "Unknown", "permissions": ["not:a-permission"]},
+        )
+        assert unknown.status_code == 422
+        assert unknown.json()["code"] == "unknown_permission"
+        own = await member.post("/api/api-keys", json={"name": "Own key"})
+        assert own.status_code == 201, own.text
+        assert "config:manage" not in own.json()["key"]["permissions"]
+        assert set(own.json()["key"]["permissions"]) <= set(login.json()["user"]["permissions"])

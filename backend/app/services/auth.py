@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -211,6 +211,7 @@ async def create_api_key(
     name: str,
     permissions: list[str] | None = None,
     limits: dict[str, int] | None = None,
+    expires_at: datetime | None = None,
 ) -> tuple[ApiKey, str]:
     """Create a key scoped to the owner.
 
@@ -235,6 +236,7 @@ async def create_api_key(
         key_prefix=prefix,
         permissions=sorted(requested & allowed),
         created_at=now,
+        expires_at=expires_at,
         **limit_values,
     )
     session.add(key)

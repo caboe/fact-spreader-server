@@ -238,6 +238,7 @@
               {/each}
             </div>
           </div>
+          <a class="menu-action" href="/settings/api-keys">{tr('nav.api_keys')}</a>
           <button type="button" class="menu-action" onclick={signOut}>{tr('nav.logout')}</button>
         </div>
       {/if}
@@ -486,6 +487,10 @@
   }
   .menu-action:hover {
     text-decoration: underline;
+  }
+  a.menu-action {
+    display: block;
+    text-decoration: none;
   }
   @media (max-width: 720px) {
     .shell-header {
