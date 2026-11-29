@@ -44,9 +44,31 @@ for _ in $(seq 1 60); do
 done
 
 echo "restoring $BACKUP/app.dump"
-"${COMPOSE[@]}" exec -T postgres sh -ec \
-  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --clean --if-exists' \
-  < "$BACKUP/app.dump"
+# The official Postgres entrypoint runs a temporary server for its init scripts.
+# pg_isready can succeed against that server just before it shuts down, which closes
+# pg_restore mid-copy. Retry only that connection/startup class of failure; data errors
+# still fail immediately.
+RESTORE_LOG="$(mktemp)"
+RESTORED=0
+for attempt in 1 2 3; do
+  if "${COMPOSE[@]}" exec -T postgres sh -ec \
+    'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --clean --if-exists' \
+    < "$BACKUP/app.dump" 2> "$RESTORE_LOG"; then
+    RESTORED=1
+    break
+  fi
+  if ! grep -Eq 'server closed the connection unexpectedly|connection to server was lost|could not connect' "$RESTORE_LOG"; then
+    cat "$RESTORE_LOG" >&2
+    exit 1
+  fi
+  echo "pg_restore attempt $attempt lost the server during startup; retrying" >&2
+  sleep 3
+done
+rm -f "$RESTORE_LOG"
+if [[ "$RESTORED" != "1" ]]; then
+  echo "pg_restore failed after 3 attempts" >&2
+  exit 1
+fi
 
 RAW_EXPECTED="$(sed -n 's/^raw_versions=//p' "$BACKUP/summary.txt" | tail -1)"
 if [[ -n "$RAW_EXPECTED" ]]; then
