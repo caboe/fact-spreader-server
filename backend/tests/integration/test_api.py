@@ -10,7 +10,7 @@ import app.services.checks as checks_service
 import httpx
 import pytest
 from app.contracts.enums import JobState
-from app.core.ids import new_id, utcnow
+from app.core.ids import new_id, sha256_text, utcnow
 from app.db.models import ChunkEmbedding, CorpusGap, Document, DocumentVersion, JobEvent
 from app.db.models import Job as JobRow
 from app.retrieval.lightrag import LightRAGError, RetrievalChunk, RetrievalResult
@@ -1603,6 +1603,68 @@ async def test_reparse_rejects_an_approved_document_until_it_is_withdrawn(
     response = await client.post(f"/v1/documents/{document_id}/reparse")
     assert response.status_code == 409
     assert response.json()["code"] == "invalid_state"
+
+
+@pytest.mark.asyncio
+async def test_a_withdrawn_document_can_be_reparsed_for_a_new_review(
+    app: Any,
+    client: httpx.AsyncClient,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "html_main_content_enabled", True)
+    now = utcnow()
+    document_id = new_id("doc")
+    html = b"""<!doctype html><html><head><title>Withdrawn page</title></head><body>
+    <main><article><h1>Withdrawn article</h1>
+    <p>This article was withdrawn and is now prepared for a fresh review.</p>
+    <p>The second paragraph keeps the extraction above the minimum length.</p>
+    </article></main></body></html>"""
+    async with app.state.db.session_factory() as session:
+        document = Document(
+            id=document_id,
+            title="Withdrawn page",
+            publisher="Umweltbundesamt",
+            authors=[],
+            source_quality="A",
+            source_quality_basis={"source": "shipped_list", "entry": "umweltbundesamt"},
+            domain_tags=["climate"],
+            language="en",
+            license="CC BY-NC-ND 4.0",
+            redistribution="metadata_only",
+            origin_instance_id="inst_test",
+            origin_document_id=document_id,
+            content_hash=sha256_text("old"),
+            state="withdrawn",
+            version=1,
+            warnings=[],
+            figures=[],
+            deleted=False,
+            created_at=now,
+            updated_at=now,
+        )
+        version = DocumentVersion(
+            id=new_id("ver"),
+            document_id=document_id,
+            version=1,
+            content_hash=sha256_text("old"),
+            content_md="old",
+            file_path="withdrawn.html",
+            raw_bytes=html,
+            raw_media_type="text/html",
+            size_bytes=len(html),
+            created_at=now,
+        )
+        session.add_all([document, version])
+        await session.commit()
+
+    response = await client.post(f"/v1/documents/{document_id}/reparse")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["version"] == 2
+    assert body["state"] == "ready"
+    assert body["approval"] is None
+    assert body["extraction"]["engine"] == "trafilatura"
 
 
 @pytest.mark.asyncio
