@@ -670,10 +670,20 @@ async def restart_document_index(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DocumentInfo:
     document = await _load(session, document_id)
-    if document.state != "indexing":
-        raise AppError(409, "invalid_state", "Only an indexing document can be restarted.")
+    if document.state not in {"indexing", "failed"}:
+        raise AppError(
+            409,
+            "invalid_state",
+            "Only an indexing document or a failed index job can be restarted.",
+        )
     previous = await latest_index_job(session, document.id)
     now = utcnow()
+    if document.state == "failed" and (previous is None or previous.state != "failed"):
+        raise AppError(
+            409,
+            "invalid_state",
+            "Only a failed index job can be restarted for this document.",
+        )
     if previous is not None and not index_job_is_aborted(previous, now=now):
         raise AppError(
             409,

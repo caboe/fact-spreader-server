@@ -663,12 +663,19 @@ async def latest_index_jobs(session: AsyncSession, document_ids: set[str]) -> di
 
 
 async def indexing_status(session: AsyncSession) -> IndexingStatusResponse:
-    """Split indexing documents into live and abandoned jobs for the editorial page."""
+    """Split indexing and failed-index documents into live and abandoned jobs.
+
+    A document in ``failed`` is only included when its latest ``document_index`` job also
+    failed. A parse failure has no such job and belongs to the batch retry path, not here.
+    """
     documents = (
         (
             await session.execute(
                 select(Document)
-                .where(Document.state == "indexing", Document.deleted.is_(False))
+                .where(
+                    Document.state.in_(("indexing", "failed")),
+                    Document.deleted.is_(False),
+                )
                 .order_by(Document.updated_at)
             )
         )
@@ -681,6 +688,8 @@ async def indexing_status(session: AsyncSession) -> IndexingStatusResponse:
     aborted: list[IndexingStatusItem] = []
     for document in documents:
         job = jobs.get(document.id)
+        if document.state == "failed" and (job is None or job.state != "failed"):
+            continue
         stale = bool(job is not None and index_job_is_stale(job, now=now))
         item = IndexingStatusItem(
             document_id=document.id,

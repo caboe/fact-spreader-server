@@ -1467,3 +1467,23 @@ and retrying a genuine duplicate would loop instead of reporting it.
 treating every 409 as retryable without reading its detail (hides duplicate sources),
 sleeping a fixed interval after delete (still races on a slow graph clear), and adding a
 fork or including a LightRAG patch (AGENTS.md invariant 7).
+
+## D84 — Failed index jobs restart from the editorial aborted panel
+
+**What:** `GET /v1/review/indexing` also returns `failed` documents whose latest
+`document_index` job failed, and `POST /v1/documents/{id}/restart-index` accepts them. The
+existing **Restart indexing** button in the editorial "Aborted indexing" panel performs the
+restart. A `failed` document without a failed index job — a parse failure — is excluded and
+still returns `409 invalid_state`.
+
+**Why:** seven documents that had been manually marked `failed` after the LightRAG busy
+conflicts were invisible to the restart action and could only be recovered with direct
+database changes. A terminal index failure is operationally the same state as an abandoned
+indexing job: the stored version is intact and a clean reinsert is safe. Parse failures have
+no such job and belong to the batch retry path, so treating every `failed` document as
+index-restartable would mislead the editor.
+
+**Rejected:** allowing every `failed` document to restart (no version/index job guarantee),
+adding a second endpoint and UI button (the aborted panel already means "index needs a
+retry"), and silently retrying failed jobs in the worker (hides a repeated failure and
+bypasses the operator's decision).

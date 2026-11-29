@@ -534,30 +534,32 @@
       {/each}
     </section>
 
-    {#if approvedCohort > 0}
+    {#if approvedCohort > 0 || abortedIndexing.length > 0 || failedCount > 0}
       <section class="index-progress" aria-label={tr('editorial.progress_title')}>
-        <div class="progress-head">
-          <span>{tr('editorial.progress_title')}</span>
-          <strong>{progressPercent}%</strong>
-        </div>
-        <progress
-          value={counts.indexed ?? 0}
-          max={approvedCohort}
-          aria-label={tr('editorial.progress_title')}
-        ></progress>
-        {#if indexingPending > 0}
-          <p class="progress-summary">
-            {tr('editorial.progress_summary', {
-              indexed: counts.indexed ?? 0,
-              total: approvedCohort,
-              running: activeIndexing.length,
-              waiting: counts.approved ?? 0,
-            })}
-          </p>
-        {:else}
-          <p class="progress-summary">
-            {tr('editorial.progress_complete', { total: approvedCohort })}
-          </p>
+        {#if approvedCohort > 0}
+          <div class="progress-head">
+            <span>{tr('editorial.progress_title')}</span>
+            <strong>{progressPercent}%</strong>
+          </div>
+          <progress
+            value={counts.indexed ?? 0}
+            max={approvedCohort}
+            aria-label={tr('editorial.progress_title')}
+          ></progress>
+          {#if indexingPending > 0}
+            <p class="progress-summary">
+              {tr('editorial.progress_summary', {
+                indexed: counts.indexed ?? 0,
+                total: approvedCohort,
+                running: activeIndexing.length,
+                waiting: counts.approved ?? 0,
+              })}
+            </p>
+          {:else}
+            <p class="progress-summary">
+              {tr('editorial.progress_complete', { total: approvedCohort })}
+            </p>
+          {/if}
         {/if}
         {#if activeIndexing.length > 0}
           <div class="indexing-now">

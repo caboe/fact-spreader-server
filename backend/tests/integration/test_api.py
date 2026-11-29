@@ -1313,6 +1313,89 @@ async def test_an_aborted_indexing_job_is_visible_and_can_be_restarted(
 
 
 @pytest.mark.asyncio
+async def test_a_failed_index_job_is_visible_and_can_be_restarted(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A terminal index failure must be recoverable without direct database changes."""
+    document_id = await _seed_approved_document(app, None)
+    now = utcnow()
+    async with app.state.db.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.state = "failed"
+        failed = JobRow(
+            id=new_id("job"),
+            kind="document_index",
+            state="failed",
+            payload={"document_id": document_id, "version": 1},
+            progress=0.0,
+            error={"code": "internal_error", "message": "LightRAGError"},
+            attempts=1,
+            created_at=now,
+            finished_at=now,
+        )
+        session.add(failed)
+        await session.commit()
+
+    status = await client.get("/v1/review/indexing")
+    assert status.status_code == 200, status.text
+    body = status.json()
+    assert body["active"] == []
+    assert [item["document_id"] for item in body["aborted"]] == [document_id]
+    assert body["aborted"][0]["state"] == "failed"
+    assert body["aborted"][0]["job_state"] == "failed"
+
+    restarted = await client.post(f"/v1/documents/{document_id}/restart-index")
+    assert restarted.status_code == 200, restarted.text
+    assert restarted.json()["state"] == "approved"
+
+    async with app.state.db.session_factory() as session:
+        job = (
+            (
+                await session.execute(
+                    select(JobRow)
+                    .where(
+                        JobRow.kind == "document_index",
+                        JobRow.payload["document_id"].astext == document_id,
+                    )
+                    .order_by(JobRow.created_at.desc())
+                )
+            )
+            .scalars()
+            .first()
+        )
+        assert job is not None
+        assert job.state == "queued"
+        assert job.payload["clean_before_insert"] is True
+        assert job.payload["restarted_from"] == failed.id
+
+    after = await client.get("/v1/review/indexing")
+    assert after.status_code == 200
+    assert after.json()["aborted"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_parse_document_is_not_an_index_restart(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A parse failure has no index job and must stay on the batch retry path."""
+    document_id = await _seed_approved_document(app, None)
+    async with app.state.db.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.state = "failed"
+        await session.commit()
+
+    status = await client.get("/v1/review/indexing")
+    assert status.status_code == 200, status.text
+    assert status.json()["aborted"] == []
+
+    restarted = await client.post(f"/v1/documents/{document_id}/restart-index")
+    assert restarted.status_code == 409
+    assert restarted.json()["code"] == "invalid_state"
+
+
+@pytest.mark.asyncio
 async def test_a_running_indexing_job_cannot_be_restarted(
     app: Any, client: httpx.AsyncClient
 ) -> None:

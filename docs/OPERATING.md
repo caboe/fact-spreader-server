@@ -65,6 +65,11 @@ only the transient 409 responses; a same-name conflict is reported instead of re
 old source must be gone before the reinsert, so a restart can take longer than a first
 index (DECISIONS.md D83).
 
+A document whose latest index job failed is listed in the editorial "Aborted indexing"
+panel and can be restarted there with **Restart indexing**, the same path used for an
+abandoned `indexing` job. A failed parse has no index job and remains under the batch retry
+path.
+
 ## HTTPS
 
 The bundled Caddyfile uses `tls internal` for developer machines. For a real deployment,

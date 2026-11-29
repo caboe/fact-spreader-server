@@ -1481,19 +1481,21 @@ does not wait for LightRAG's global document queue, so an unrelated pending docu
 block it.
 
 `GET /v1/review/indexing` (`documents:review`) returns the documents currently in the
-`indexing` state, split into `active` and `aborted`. Each item carries the latest
-`document_index` job's id, state, attempts, error, start time and a `stale` flag. A job is
-aborted when it is failed, absent, or still `running` for more than 20 minutes (the worker's
-wait for one document's LightRAG track is bounded at 15 minutes). A queued or fresh running
-job is active.
+`indexing` state plus `failed` documents whose latest `document_index` job failed, split
+into `active` and `aborted`. A `failed` document without such a job is a parse failure and
+does not appear here. Each item carries the latest `document_index` job's id, state,
+attempts, error, start time and a `stale` flag. A job is aborted when it is failed, absent,
+or still `running` for more than 20 minutes (the worker's wait for one document's LightRAG
+track is bounded at 15 minutes). A queued or fresh running job is active.
 
-`POST /v1/documents/{id}/restart-index` (`documents:review`) accepts only an `indexing`
-document whose latest job is aborted. An active job is `409 index_job_active`; a
-non-indexing document is `409 invalid_state`. A successful restart sets the document to
-`approved` and queues a new `document_index` job with `clean_before_insert: true`. The
-worker deletes the old `<doc>@v<version>` source and waits until LightRAG has finished
-removing it before inserting again, so a partial previous insert cannot duplicate the
-document.
+`POST /v1/documents/{id}/restart-index` (`documents:review`) accepts an `indexing` document
+whose latest job is aborted, or a `failed` document whose latest job is a failed
+`document_index` job. An active job is `409 index_job_active`; any other state, or a failed
+document without a failed index job, is `409 invalid_state`. A successful restart sets the
+document to `approved` and queues a new `document_index` job with
+`clean_before_insert: true`. The worker deletes the old `<doc>@v<version>` source, retries a
+busy LightRAG delete, and waits until LightRAG has finished removing it before inserting
+again, so a partial previous insert cannot duplicate the document.
 
 ### 8.7 Batch upload
 
