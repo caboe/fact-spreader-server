@@ -132,6 +132,7 @@ const INDEXING_STATUS = {
 async function mockApi(
   page: Page,
   queueDocs: Record<string, unknown>[] = [WARNING_DOC, PRESELECTED_DOC],
+  options: { indexingStatus?: unknown; counts?: Record<string, number> } = {},
 ): Promise<{
   approvals: string[];
   patched: string[];
@@ -151,7 +152,7 @@ async function mockApi(
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(INDEXING_STATUS),
+      body: JSON.stringify(options.indexingStatus ?? INDEXING_STATUS),
     }),
   );
   await page.route(/\/v1\/documents\/doc_4\/restart-index$/, async (route) => {
@@ -171,7 +172,7 @@ async function mockApi(
       contentType: 'application/json',
       body: JSON.stringify({
         data,
-        counts: {
+        counts: options.counts ?? {
           ready: 1,
           warnings: 1,
           duplicates: 0,
@@ -405,6 +406,62 @@ test('the count cards filter the queue and the indexing progress is visible', as
     page.getByRole('status').filter({ hasText: 'Indexing restarted.' }),
   ).toBeVisible();
   expect(calls.restarts).toHaveLength(1);
+});
+
+test('a failed index job stays restartable without an approved cohort', async ({ page }) => {
+  const failedDoc = document({
+    id: 'doc_5',
+    title: 'Failed report',
+    publisher: 'Test Office',
+    state: 'failed',
+    warnings: [],
+  });
+  const restarts: string[] = [];
+  await mockApi(page, [failedDoc], {
+    indexingStatus: {
+      active: [],
+      aborted: [
+        {
+          document_id: 'doc_5',
+          title: 'Failed report',
+          state: 'failed',
+          job_id: 'job_5',
+          job_state: 'failed',
+          attempts: 1,
+          error: { code: 'internal_error', message: 'LightRAGError' },
+          started_at: '2026-11-20T09:00:00Z',
+          updated_at: '2026-11-20T09:10:00Z',
+          stale: false,
+        },
+      ],
+    },
+    counts: {
+      ready: 0,
+      warnings: 0,
+      duplicates: 0,
+      approved: 0,
+      indexing: 0,
+      indexed: 0,
+      failed: 1,
+    },
+  });
+  await page.route(/\/v1\/documents\/doc_5\/restart-index$/, async (route) => {
+    restarts.push(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...failedDoc, state: 'approved' }),
+    });
+  });
+
+  await page.goto('/editorial');
+  await expect(page.getByText(/Aborted indexing \(1\)/)).toBeVisible();
+  await expect(page.getByText('Failed documents: 1.')).toBeVisible();
+  await page.getByRole('button', { name: 'Restart indexing' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Indexing restarted.' }),
+  ).toBeVisible();
+  expect(restarts).toHaveLength(1);
 });
 
 test('an editor approves all selected documents with one source quality', async ({ page }) => {
