@@ -71,6 +71,7 @@ from app.services.documents import (
 from app.services.documents import (
     latest_version as _latest_version,
 )
+from app.services.four_eyes import effective_four_eyes
 from app.services.image_input import extract_image_text, prepare_image
 from app.services.input_reader import (
     UrlFetchError,
@@ -522,7 +523,8 @@ async def approve_document(
         raise AppError(409, "invalid_state", "The document cannot be approved in this state.")
     if not body.license_confirmed:
         raise AppError(422, "license_not_confirmed", "The license must be confirmed.")
-    if request.app.state.settings.four_eyes_enabled and document.submitted_by == principal.user_id:
+    four_eyes = await effective_four_eyes(session, request.app.state.settings)
+    if four_eyes.enabled and document.submitted_by == principal.user_id:
         raise AppError(403, "four_eyes_required", "A second reviewer must approve this document.")
     now = utcnow()
     previous_quality = apply_source_quality(
@@ -1127,6 +1129,7 @@ async def approve_batch(
         raise AppError(422, "license_not_confirmed", "The license must be confirmed.")
     if not body.document_ids:
         raise AppError(422, "invalid_input", "At least one document id is required.")
+    four_eyes = await effective_four_eyes(session, request.app.state.settings)
     results: list[dict[str, Any]] = []
     for document_id in body.document_ids:
         document = await session.get(Document, document_id)
@@ -1136,10 +1139,7 @@ async def approve_batch(
         if document.state not in {"ready", "warning", "parsed"}:
             results.append({"document_id": document_id, "error": "invalid_state"})
             continue
-        if (
-            request.app.state.settings.four_eyes_enabled
-            and document.submitted_by == principal.user_id
-        ):
+        if four_eyes.enabled and document.submitted_by == principal.user_id:
             results.append({"document_id": document_id, "error": "four_eyes_required"})
             continue
         now = utcnow()

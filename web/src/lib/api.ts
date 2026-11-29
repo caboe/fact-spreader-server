@@ -300,6 +300,9 @@ export type UserInfo = components['schemas']['UserInfo'];
 export type UsageSummary = components['schemas']['UsageSummary'];
 export type DataFlowPolicy = components['schemas']['DataFlowPolicy'];
 export type RoleBudgets = components['schemas']['RoleBudgets'];
+export type RetentionStatus = components['schemas']['RetentionStatus'];
+export type RetentionRunResult = components['schemas']['RetentionRunResult'];
+export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -373,6 +376,28 @@ export async function setBudgets(roles: Record<string, number>): Promise<RoleBud
   return request('/v1/config/budgets', {
     method: 'PUT',
     body: JSON.stringify({ roles }),
+  });
+}
+
+export async function getFourEyes(): Promise<FourEyesStatus> {
+  return request('/v1/config/four-eyes');
+}
+
+export async function setFourEyes(enabled: boolean): Promise<FourEyesStatus> {
+  return request('/v1/config/four-eyes', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export async function getRetention(): Promise<RetentionStatus> {
+  return request('/v1/config/retention');
+}
+
+export async function runRetention(dryRun: boolean): Promise<RetentionRunResult> {
+  return request('/v1/config/retention/run', {
+    method: 'POST',
+    body: JSON.stringify({ dry_run: dryRun }),
   });
 }
 

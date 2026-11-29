@@ -223,3 +223,82 @@ async def test_data_flow_blocks_before_transport_and_uses_only_an_allowed_fallba
 
 async def _fake_provider_list(base_url: str, api_key: str | None) -> list[str]:
     return ["model-a"]
+
+
+@pytest.mark.asyncio
+async def test_four_eyes_is_an_instance_policy_with_environment_fallback(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.db.models import AuditLog
+    from sqlalchemy import select
+
+    initial = await client.get("/v1/config/four-eyes")
+    assert initial.status_code == 200
+    assert initial.json() == {"enabled": False, "source": "environment"}
+
+    enabled = await client.put("/v1/config/four-eyes", json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json() == {"enabled": True, "source": "instance"}
+
+    body = {
+        "input": {"type": "text", "text": "# Housing\n\nRents rose by 4 percent."},
+        "metadata": {
+            "title": "Four-eyes report",
+            "publisher": "Federal Criminal Police Office (BKA)",
+            "license": "dl-de/by-2-0",
+            "redistribution": "full_text",
+            "domain_tags": ["housing"],
+            "language": "en",
+        },
+    }
+    submitted = await client.post("/v1/documents", json=body)
+    assert submitted.status_code == 202, submitted.text
+    document_id = submitted.json()["document"]["id"]
+    approval = {
+        "license_confirmed": True,
+        "redistribution": "full_text",
+        "source_quality": "B",
+    }
+    blocked = await client.post(f"/v1/documents/{document_id}/approve", json=approval)
+    assert blocked.status_code == 403
+    assert blocked.json()["code"] == "four_eyes_required"
+
+    disabled = await client.put("/v1/config/four-eyes", json={"enabled": False})
+    assert disabled.status_code == 200
+    approved = await client.post(f"/v1/documents/{document_id}/approve", json=approval)
+    assert approved.status_code == 200, approved.text
+
+    async with app.state.db.session_factory() as session:
+        audits = (
+            (
+                await session.execute(
+                    select(AuditLog)
+                    .where(AuditLog.action == "four_eyes_changed")
+                    .order_by(AuditLog.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(audits) == 2
+    assert audits[0].detail["enabled"] is True
+    assert audits[1].detail["enabled"] is False
+    assert all(audit.actor_id for audit in audits)
+
+
+@pytest.mark.asyncio
+async def test_four_eyes_environment_default_is_kept_until_an_instance_value_exists(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    app.state.settings.four_eyes_enabled = True
+
+    inherited = await client.get("/v1/config/four-eyes")
+    assert inherited.status_code == 200
+    assert inherited.json() == {"enabled": True, "source": "environment"}
+
+    overridden = await client.put("/v1/config/four-eyes", json={"enabled": False})
+    assert overridden.status_code == 200
+    assert overridden.json() == {"enabled": False, "source": "instance"}
+
+    still_instance = await client.get("/v1/config/four-eyes")
+    assert still_instance.json() == {"enabled": False, "source": "instance"}

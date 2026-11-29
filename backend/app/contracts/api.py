@@ -577,8 +577,43 @@ class DataFlowPolicy(ApiModel):
     fallback_alias: str | None = None
 
 
+class FourEyesStatus(ApiModel):
+    enabled: bool
+    source: Literal["instance", "environment"]
+
+
+class FourEyesRequest(RequestModel):
+    enabled: bool
+
+
 class RoleBudgets(ApiModel):
     roles: dict[str, float] = Field(default_factory=dict)
+
+
+class RetentionStatus(ApiModel):
+    context_retention_days: int
+    job_event_retention_days: int
+    job_retention_days: int
+    usage_event_retention_days: int
+    contexts_due: int
+    job_events_due: int
+    jobs_due: int
+    usage_events_due: int
+    last_run_at: datetime | None = None
+    last_run: dict[str, Any] | None = None
+
+
+class RetentionRunRequest(RequestModel):
+    dry_run: bool = False
+
+
+class RetentionRunResult(ApiModel):
+    contexts_redacted: int
+    job_events_deleted: int
+    jobs_deleted: int
+    usage_events_rolled_up: int
+    usage_events_deleted: int
+    dry_run: bool
 
 
 class PublisherOverride(RequestModel):

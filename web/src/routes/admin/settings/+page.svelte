@@ -4,10 +4,16 @@
     ApiError,
     getBudgets,
     getDataFlow,
+    getFourEyes,
+    getRetention,
     listRoles,
+    runRetention,
     setBudgets,
     setDataFlow,
+    setFourEyes,
     type DataFlowPolicy,
+    type FourEyesStatus,
+    type RetentionStatus,
   } from '$lib/api';
   import { t } from '$lib/i18n';
 
@@ -18,23 +24,53 @@
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
+  let fourEyes = $state<FourEyesStatus>({ enabled: false, source: 'environment' });
+  let retention = $state<RetentionStatus | null>(null);
+  let retentionBusy = $state(false);
+  let retentionError = $state('');
+  let retentionNotice = $state('');
 
   onMount(load);
 
   async function load(): Promise<void> {
     try {
-      const [flow, roles, roleBudgets] = await Promise.all([
+      const [flow, roles, roleBudgets, retentionStatus, fourEyesStatus] = await Promise.all([
         getDataFlow(),
         listRoles(),
         getBudgets(),
+        getRetention(),
+        getFourEyes(),
       ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
       budgets = Object.fromEntries(
         aliases.map((alias) => [alias, (roleBudgets.roles ?? {})[alias]?.toString() ?? '']),
       );
+      retention = retentionStatus;
+      fourEyes = fourEyesStatus;
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
+    }
+  }
+
+  async function runRetentionNow(dryRun: boolean): Promise<void> {
+    if (!dryRun && !window.confirm(tr('admin.retention_confirm'))) return;
+    retentionBusy = true;
+    retentionError = '';
+    retentionNotice = '';
+    try {
+      const report = await runRetention(dryRun);
+      retentionNotice = tr(dryRun ? 'admin.retention_dry_done' : 'admin.retention_done', {
+        contexts: report.contexts_redacted,
+        events: report.job_events_deleted,
+        jobs: report.jobs_deleted,
+        usage: report.usage_events_rolled_up,
+      });
+      retention = await getRetention();
+    } catch (cause) {
+      retentionError = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      retentionBusy = false;
     }
   }
 
@@ -45,6 +81,7 @@
     notice = '';
     try {
       await setDataFlow(policy);
+      fourEyes = await setFourEyes(fourEyes.enabled);
       const values: Record<string, number> = {};
       for (const [alias, value] of Object.entries(budgets)) {
         if (value !== '') values[alias] = Number(value);
@@ -82,6 +119,20 @@
   </section>
 
   <section class="panel">
+    <h2>{tr('admin.four_eyes')}</h2>
+    <label class="check">
+      <input type="checkbox" bind:checked={fourEyes.enabled} />
+      <span>{tr('admin.four_eyes_enable')}</span>
+    </label>
+    <p class="hint">{tr('admin.four_eyes_hint')}</p>
+    <p class="hint">
+      {fourEyes.source === 'instance'
+        ? tr('admin.four_eyes_source_instance')
+        : tr('admin.four_eyes_source_environment')}
+    </p>
+  </section>
+
+  <section class="panel">
     <h2>{tr('admin.budgets')}</h2>
     <div class="budgets">
       {#each aliases as alias}
@@ -96,6 +147,50 @@
 
   <button type="submit" disabled={busy}>{tr('admin.save')}</button>
 </form>
+
+<section class="panel">
+  <h2>{tr('admin.retention')}</h2>
+  <p class="hint">{tr('admin.retention_hint')}</p>
+  {#if retention}
+    <p>
+      {tr('admin.retention_periods', {
+        contexts: retention.context_retention_days,
+        jobs: retention.job_retention_days,
+        events: retention.job_event_retention_days,
+        usage: retention.usage_event_retention_days,
+      })}
+    </p>
+    <p>
+      {tr('admin.retention_due', {
+        contexts: retention.contexts_due,
+        events: retention.job_events_due,
+        jobs: retention.jobs_due,
+        usage: retention.usage_events_due,
+      })}
+    </p>
+    <p class="hint">
+      {retention.last_run_at
+        ? tr('admin.retention_last', { date: new Date(retention.last_run_at).toLocaleString() }) +
+          (retention.last_run?.dry_run ? ` · ${tr('admin.retention_dry_run')}` : '')
+        : tr('admin.retention_never')}
+    </p>
+  {/if}
+  {#if retentionError}<p class="error" role="alert">{retentionError}</p>{/if}
+  {#if retentionNotice}<p class="ok" role="status">{retentionNotice}</p>{/if}
+  <div class="actions">
+    <button type="button" onclick={() => runRetentionNow(true)} disabled={retentionBusy}>
+      {retentionBusy ? tr('admin.retention_running') : tr('admin.retention_dry_run')}
+    </button>
+    <button
+      type="button"
+      class="danger"
+      onclick={() => runRetentionNow(false)}
+      disabled={retentionBusy}
+    >
+      {tr('admin.retention_run')}
+    </button>
+  </div>
+</section>
 
 <style>
   .panel {
@@ -157,6 +252,16 @@
   button:disabled {
     opacity: 0.6;
     cursor: wait;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.9rem;
+  }
+  .danger {
+    background: var(--fs-false);
+    color: white;
   }
   .hint {
     color: var(--fs-muted);

@@ -41,6 +41,9 @@ class Instance(Base):
     contact: Mapped[str | None] = mapped_column(String(200))
     setup_complete: Mapped[bool] = mapped_column(Boolean, default=False)
     overview_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    # None keeps the deployment's FOUR_EYES_ENABLED default; an explicit value is an
+    # instance policy set through the admin API and is audited.
+    four_eyes_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     corpus_version: Mapped[str] = mapped_column(String(80), default="sha256:empty")
     monthly_budget_usd: Mapped[Decimal] = mapped_column(
         Numeric(12, 6), default=Decimal("15.000000")

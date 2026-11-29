@@ -129,3 +129,10 @@ moves to the Phase 9 clean-start acceptance, which starts a fresh stack anyway.
 Open follow-ups (not gates): API-key management UI, retention/four-eyes/backup screens and
 the persona test console, all waiting for their backend surface; the Docling layout/OCR
 item from Phase 4.
+
+## Post-report follow-ups
+
+The deferred settings items have been built since this report: API-key management (D85),
+retention status and a manual run in admin settings (D87), and the four-eyes instance
+policy with an environment default (D88). Backup status remains an operator task outside
+the app: `make backup` and `make backup-test` are documented in `docs/OPERATING.md`.

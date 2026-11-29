@@ -149,7 +149,25 @@ const en: Catalog = {
   'admin.users': 'Users',
   'admin.roles': 'Role assignments',
   'admin.usage': 'Usage',
-  'admin.settings': 'Data flow and budgets',
+  'admin.settings': 'Policies, retention and budgets',
+  'admin.retention': 'Data retention',
+  'admin.retention_hint':
+    'The next run redacts old context metadata and deletes old job events, terminal jobs and usage detail after they have been rolled up. A dry run reports the same counts without changing anything.',
+  'admin.retention_periods':
+    'Contexts {contexts} d · jobs {jobs} d · job events {events} d · usage detail {usage} d',
+  'admin.retention_due':
+    'Due now: {contexts} contexts, {events} job events, {jobs} jobs, {usage} usage events.',
+  'admin.retention_last': 'Last run {date}.',
+  'admin.retention_never': 'No retention run recorded yet.',
+  'admin.retention_dry_run': 'Dry run',
+  'admin.retention_run': 'Run retention now',
+  'admin.retention_running': 'Running…',
+  'admin.retention_confirm':
+    'Run retention now? Old context metadata is redacted and old job events, terminal jobs and usage detail are deleted. This cannot be undone.',
+  'admin.retention_done':
+    'Retention finished: {contexts} contexts redacted, {events} job events and {jobs} jobs deleted, {usage} usage events rolled up.',
+  'admin.retention_dry_done':
+    'Dry run: {contexts} contexts would be redacted; {events} job events, {jobs} jobs and {usage} usage events would be affected.',
   'admin.reindex': 'Re-index',
   'admin.forbidden': 'Your account has no admin permission.',
   'admin.name': 'Name',
@@ -224,6 +242,13 @@ const en: Catalog = {
   'admin.fallback': 'Fallback role',
   'admin.none': 'none',
   'admin.data_flow_hint': 'A blocked call uses the fallback only when that model is allowed for the call.',
+  'admin.four_eyes': 'Four-eyes approval',
+  'admin.four_eyes_enable': 'Require a second reviewer for documents you submitted yourself',
+  'admin.four_eyes_hint':
+    'When on, a document cannot be approved by the person who submitted it. The change is audited.',
+  'admin.four_eyes_source_instance': 'Currently set on this instance.',
+  'admin.four_eyes_source_environment':
+    'Currently inherited from FOUR_EYES_ENABLED; saving writes an instance value.',
   'admin.budgets': 'Monthly role budgets (USD)',
   'admin.budgets_hint': 'Leave empty for no role ceiling. The instance and user ceilings still apply.',
   'admin.saved': 'Saved.',
@@ -703,7 +728,25 @@ const de: Catalog = {
   'admin.users': 'Nutzer',
   'admin.roles': 'Rollenzuweisung',
   'admin.usage': 'Nutzung',
-  'admin.settings': 'Datenfluss und Budgets',
+  'admin.settings': 'Richtlinien, Aufbewahrung und Budgets',
+  'admin.retention': 'Datenaufbewahrung',
+  'admin.retention_hint':
+    'Der nächste Lauf redigiert alte Kontext-Metadaten und löscht alte Job-Events, beendete Jobs und Nutzungsdetails, nachdem sie aggregiert wurden. Ein Probelauf meldet dieselben Zahlen, ohne etwas zu ändern.',
+  'admin.retention_periods':
+    'Kontexte {contexts} T · Jobs {jobs} T · Job-Events {events} T · Nutzungsdetails {usage} T',
+  'admin.retention_due':
+    'Aktuell fällig: {contexts} Kontexte, {events} Job-Events, {jobs} Jobs, {usage} Nutzungsereignisse.',
+  'admin.retention_last': 'Letzter Lauf {date}.',
+  'admin.retention_never': 'Noch kein Lauf aufgezeichnet.',
+  'admin.retention_dry_run': 'Probelauf',
+  'admin.retention_run': 'Aufbewahrung jetzt ausführen',
+  'admin.retention_running': 'Läuft…',
+  'admin.retention_confirm':
+    'Aufbewahrung jetzt ausführen? Alte Kontext-Metadaten werden redigiert; alte Job-Events, beendete Jobs und Nutzungsdetails werden gelöscht. Das lässt sich nicht rückgängig machen.',
+  'admin.retention_done':
+    'Aufbewahrung abgeschlossen: {contexts} Kontexte redigiert, {events} Job-Events und {jobs} Jobs gelöscht, {usage} Nutzungsereignisse aggregiert.',
+  'admin.retention_dry_done':
+    'Probelauf: {contexts} Kontexte würden redigiert; {events} Job-Events, {jobs} Jobs und {usage} Nutzungsereignisse wären betroffen.',
   'admin.reindex': 'Neu indexieren',
   'admin.forbidden': 'Dein Konto hat keine Admin-Berechtigung.',
   'admin.name': 'Name',
@@ -778,6 +821,13 @@ const de: Catalog = {
   'admin.fallback': 'Fallback-Rolle',
   'admin.none': 'keine',
   'admin.data_flow_hint': 'Ein blockierter Aufruf nutzt den Fallback nur, wenn dieses Modell für den Aufruf erlaubt ist.',
+  'admin.four_eyes': 'Vier-Augen-Freigabe',
+  'admin.four_eyes_enable': 'Zweite Person für selbst eingereichte Dokumente verlangen',
+  'admin.four_eyes_hint':
+    'Wenn aktiv, kann ein Dokument nicht von der Person freigegeben werden, die es eingereicht hat. Die Änderung wird auditiert.',
+  'admin.four_eyes_source_instance': 'Derzeit auf dieser Instanz gesetzt.',
+  'admin.four_eyes_source_environment':
+    'Derzeit aus FOUR_EYES_ENABLED geerbt; Speichern setzt einen Instanzwert.',
   'admin.budgets': 'Monatliche Rollen-Budgets (USD)',
   'admin.budgets_hint': 'Leer lassen für kein Rollenlimit. Instanz- und Nutzerlimits gelten weiterhin.',
   'admin.saved': 'Gespeichert.',
@@ -1259,7 +1309,25 @@ const fr: Catalog = {
   'admin.users': 'Utilisateurs',
   'admin.roles': 'Attribution des rôles',
   'admin.usage': 'Utilisation',
-  'admin.settings': 'Flux de données et budgets',
+  'admin.settings': 'Politiques, conservation et budgets',
+  'admin.retention': 'Conservation des données',
+  'admin.retention_hint':
+    'La prochaine exécution masque les anciennes métadonnées de contexte et supprime les anciens événements de tâche, les tâches terminées et le détail d’usage après agrégation. Une simulation affiche les mêmes comptes sans rien modifier.',
+  'admin.retention_periods':
+    'Contextes {contexts} j · tâches {jobs} j · événements {events} j · détail d’usage {usage} j',
+  'admin.retention_due':
+    'À traiter : {contexts} contextes, {events} événements de tâche, {jobs} tâches, {usage} événements d’usage.',
+  'admin.retention_last': 'Dernière exécution {date}.',
+  'admin.retention_never': 'Aucune exécution enregistrée.',
+  'admin.retention_dry_run': 'Simulation',
+  'admin.retention_run': 'Exécuter la conservation',
+  'admin.retention_running': 'En cours…',
+  'admin.retention_confirm':
+    'Exécuter la conservation maintenant ? Les anciennes métadonnées de contexte seront masquées et les anciens événements de tâche, tâches terminées et détails d’usage supprimés. Cette action est irréversible.',
+  'admin.retention_done':
+    'Conservation terminée : {contexts} contextes masqués, {events} événements de tâche et {jobs} tâches supprimés, {usage} événements d’usage agrégés.',
+  'admin.retention_dry_done':
+    'Simulation : {contexts} contextes seraient masqués ; {events} événements de tâche, {jobs} tâches et {usage} événements d’usage seraient concernés.',
   'admin.reindex': 'Réindexation',
   'admin.forbidden': 'Votre compte n’a pas de permission d’administration.',
   'admin.name': 'Nom',
@@ -1334,6 +1402,13 @@ const fr: Catalog = {
   'admin.fallback': 'Rôle de secours',
   'admin.none': 'aucun',
   'admin.data_flow_hint': 'Un appel bloqué utilise le secours seulement si ce modèle est autorisé pour l’appel.',
+  'admin.four_eyes': 'Validation à quatre yeux',
+  'admin.four_eyes_enable': 'Exiger un second relecteur pour les documents que vous avez soumis',
+  'admin.four_eyes_hint':
+    'Si activé, un document ne peut pas être approuvé par la personne qui l’a soumis. Le changement est audité.',
+  'admin.four_eyes_source_instance': 'Défini actuellement sur cette instance.',
+  'admin.four_eyes_source_environment':
+    'Hérité actuellement de FOUR_EYES_ENABLED ; enregistrer crée une valeur d’instance.',
   'admin.budgets': 'Budgets mensuels par rôle (USD)',
   'admin.budgets_hint': 'Laisser vide pour aucun plafond de rôle. Les plafonds d’instance et d’utilisateur s’appliquent toujours.',
   'admin.saved': 'Enregistré.',
@@ -1815,7 +1890,25 @@ const es: Catalog = {
   'admin.users': 'Usuarios',
   'admin.roles': 'Asignación de roles',
   'admin.usage': 'Uso',
-  'admin.settings': 'Flujo de datos y presupuestos',
+  'admin.settings': 'Políticas, conservación y presupuestos',
+  'admin.retention': 'Conservación de datos',
+  'admin.retention_hint':
+    'La próxima ejecución redacta metadatos de contexto antiguos y elimina eventos de trabajo antiguos, trabajos terminados y el detalle de uso después de agregarlo. Una simulación muestra los mismos recuentos sin cambiar nada.',
+  'admin.retention_periods':
+    'Contextos {contexts} d · trabajos {jobs} d · eventos {events} d · detalle de uso {usage} d',
+  'admin.retention_due':
+    'Pendiente: {contexts} contextos, {events} eventos de trabajo, {jobs} trabajos, {usage} eventos de uso.',
+  'admin.retention_last': 'Última ejecución {date}.',
+  'admin.retention_never': 'Aún no hay ninguna ejecución registrada.',
+  'admin.retention_dry_run': 'Simulación',
+  'admin.retention_run': 'Ejecutar conservación ahora',
+  'admin.retention_running': 'Ejecutando…',
+  'admin.retention_confirm':
+    '¿Ejecutar la conservación ahora? Se redactarán metadatos de contexto antiguos y se eliminarán eventos de trabajo antiguos, trabajos terminados y el detalle de uso. No se puede deshacer.',
+  'admin.retention_done':
+    'Conservación terminada: {contexts} contextos redactados, {events} eventos de trabajo y {jobs} trabajos eliminados, {usage} eventos de uso agregados.',
+  'admin.retention_dry_done':
+    'Simulación: se redactarían {contexts} contextos; afectaría a {events} eventos de trabajo, {jobs} trabajos y {usage} eventos de uso.',
   'admin.reindex': 'Reindexar',
   'admin.forbidden': 'Tu cuenta no tiene permiso de administración.',
   'admin.name': 'Nombre',
@@ -1890,6 +1983,13 @@ const es: Catalog = {
   'admin.fallback': 'Rol de respaldo',
   'admin.none': 'ninguno',
   'admin.data_flow_hint': 'Una llamada bloqueada usa el respaldo solo si ese modelo está permitido para la llamada.',
+  'admin.four_eyes': 'Aprobación de cuatro ojos',
+  'admin.four_eyes_enable': 'Exigir un segundo revisor para los documentos que hayas enviado',
+  'admin.four_eyes_hint':
+    'Si está activo, un documento no puede aprobarlo quien lo envió. El cambio queda auditado.',
+  'admin.four_eyes_source_instance': 'Actualmente definido en esta instancia.',
+  'admin.four_eyes_source_environment':
+    'Actualmente heredado de FOUR_EYES_ENABLED; guardar crea un valor de instancia.',
   'admin.budgets': 'Presupuestos mensuales por rol (USD)',
   'admin.budgets_hint': 'Dejar vacío para sin límite de rol. Los límites de instancia y usuario siguen aplicándose.',
   'admin.saved': 'Guardado.',

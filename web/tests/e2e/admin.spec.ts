@@ -120,6 +120,22 @@ const USERS = {
   ],
 };
 
+const FOUR_EYES = { enabled: false, source: 'environment' };
+let fourEyesState = { ...FOUR_EYES };
+
+const RETENTION = {
+  context_retention_days: 90,
+  job_event_retention_days: 30,
+  job_retention_days: 90,
+  usage_event_retention_days: 90,
+  contexts_due: 2,
+  job_events_due: 3,
+  jobs_due: 1,
+  usage_events_due: 4,
+  last_run_at: null,
+  last_run: null,
+};
+
 const USAGE = {
   period: { from: '2026-11-01', to: '2026-11-17' },
   currency: 'USD',
@@ -135,6 +151,7 @@ const USAGE = {
 };
 
 test.beforeEach(async ({ page }) => {
+  fourEyesState = { ...FOUR_EYES };
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
   );
@@ -170,6 +187,44 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route('**/v1/config/budgets', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ roles: {} }) }),
+  );
+  await page.route('**/v1/config/four-eyes', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as { enabled: boolean };
+      fourEyesState = { enabled: body.enabled, source: 'instance' };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fourEyesState),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(fourEyesState),
+    });
+  });
+  await page.route('**/v1/config/retention', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(RETENTION),
+    }),
+  );
+  await page.route('**/v1/config/retention/run', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        contexts_redacted: 2,
+        job_events_deleted: 3,
+        jobs_deleted: 1,
+        usage_events_rolled_up: 4,
+        usage_events_deleted: 0,
+        dry_run: true,
+      }),
+    }),
   );
   await page.route('**/v1/instance', (route) =>
     route.fulfill({
@@ -233,7 +288,21 @@ test('settings expose the data-flow policy and re-index stays disabled until con
 }) => {
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Data-flow policy' })).toBeVisible();
-  await expect(page.getByRole('checkbox')).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Data retention' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Four-eyes approval' })).toBeVisible();
+  await expect(
+    page.getByLabel('Allow data to leave the instance (external providers)'),
+  ).toBeChecked();
+  const fourEyes = page.getByLabel(
+    'Require a second reviewer for documents you submitted yourself',
+  );
+  await expect(fourEyes).not.toBeChecked();
+  await fourEyes.check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(page.getByText('Currently set on this instance.')).toBeVisible();
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await expect(page.getByText('Dry run: 2 contexts would be redacted')).toBeVisible();
   await page.goto('/admin/reindex');
   const start = page.getByRole('button', { name: 'Start re-index' });
   await expect(start).toBeDisabled();

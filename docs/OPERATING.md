@@ -109,6 +109,11 @@ Set a variable to `true` or `false` in `.env` and restart `backend` (and `worker
 worker also parses documents). The fixtures and measured trade-offs are in
 `docs/EXTRACTION_BENCHMARK.md`; the defaults are those listed above and in `.env.example`.
 
+`FOUR_EYES_ENABLED` is the deployment default for the four-eyes approval rule. The admin
+**Four-eyes approval** checkbox stores an instance value; once saved, it wins over the
+environment and every change is audited. An instance that never saved the setting keeps
+following the environment.
+
 ## Backup and restore
 
 Uploaded originals, fetched URL bodies and approved text live in the application database
@@ -182,11 +187,15 @@ same context budget as the passages, so a wider graph removes passages from the 
 
 ```bash
 make retention            # redact old contexts, roll usage into monthly aggregates
+docker compose exec -T backend python -m app.cli retention --dry-run
 make spend                # month-to-date spend and remaining instance budget
 ```
 
 Retention is a scheduled operator job; it does not delete results, only old contexts and
-job events. Budgets are enforced before every model call; an exhausted budget fails closed.
+job events. The admin **Data flow and budgets** page also shows the due counts and last
+run, and can start a dry run or a real run; a run started there is audited under the
+operator's user id. Budgets are enforced before every model call; an exhausted budget
+fails closed.
 
 ## Upgrade
 

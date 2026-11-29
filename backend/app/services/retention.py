@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -46,8 +46,98 @@ class RetentionReport:
         }
 
 
+@dataclass
+class RetentionStatus:
+    context_retention_days: int
+    job_event_retention_days: int
+    job_retention_days: int
+    usage_event_retention_days: int
+    contexts_due: int
+    job_events_due: int
+    jobs_due: int
+    usage_events_due: int
+    last_run_at: datetime | None = None
+    last_run: dict[str, Any] | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "context_retention_days": self.context_retention_days,
+            "job_event_retention_days": self.job_event_retention_days,
+            "job_retention_days": self.job_retention_days,
+            "usage_event_retention_days": self.usage_event_retention_days,
+            "contexts_due": self.contexts_due,
+            "job_events_due": self.job_events_due,
+            "jobs_due": self.jobs_due,
+            "usage_events_due": self.usage_events_due,
+            "last_run_at": self.last_run_at,
+            "last_run": self.last_run,
+        }
+
+
+async def retention_status(session: AsyncSession, settings: Settings) -> RetentionStatus:
+    """Count what the next run would touch; do not mutate anything."""
+    now = utcnow()
+    context_cutoff = now - timedelta(days=settings.context_retention_days)
+    event_cutoff = now - timedelta(days=settings.job_event_retention_days)
+    job_cutoff = now - timedelta(days=settings.job_retention_days)
+    usage_cutoff = now - timedelta(days=settings.usage_event_retention_days)
+    contexts_due = (
+        await session.execute(
+            select(func.count(Result.id)).where(
+                Result.created_at < context_cutoff,
+                Result.deleted.is_(False),
+                Result.input["context"].isnot(None),
+            )
+        )
+    ).scalar_one()
+    job_events_due = (
+        await session.execute(
+            select(func.count(JobEvent.id)).where(JobEvent.created_at < event_cutoff)
+        )
+    ).scalar_one()
+    jobs_due = (
+        await session.execute(
+            select(func.count(Job.id)).where(
+                Job.created_at < job_cutoff,
+                Job.state.in_(["done", "failed", "cancelled"]),
+                ~exists().where(Result.job_id == Job.id),
+            )
+        )
+    ).scalar_one()
+    usage_events_due = (
+        await session.execute(
+            select(func.count(UsageEvent.id)).where(UsageEvent.created_at < usage_cutoff)
+        )
+    ).scalar_one()
+    last = (
+        await session.execute(
+            select(AuditLog)
+            .where(AuditLog.action == "retention_run")
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return RetentionStatus(
+        context_retention_days=settings.context_retention_days,
+        job_event_retention_days=settings.job_event_retention_days,
+        job_retention_days=settings.job_retention_days,
+        usage_event_retention_days=settings.usage_event_retention_days,
+        contexts_due=int(contexts_due),
+        job_events_due=int(job_events_due),
+        jobs_due=int(jobs_due),
+        usage_events_due=int(usage_events_due),
+        last_run_at=last.created_at if last else None,
+        last_run=dict(last.detail) if last else None,
+    )
+
+
 async def run_retention(
-    session: AsyncSession, settings: Settings, *, dry_run: bool = False
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    dry_run: bool = False,
+    actor_id: str | None = None,
+    actor_type: str = "system",
 ) -> RetentionReport:
     now = utcnow()
     context_cutoff = now - timedelta(days=settings.context_retention_days)
@@ -107,8 +197,8 @@ async def run_retention(
     session.add(
         AuditLog(
             id=new_id("aud"),
-            actor_id=None,
-            actor_type="system",
+            actor_id=actor_id,
+            actor_type=actor_type,
             action="retention_run",
             object_type="retention",
             object_id=None,

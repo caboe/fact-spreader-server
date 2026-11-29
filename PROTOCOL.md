@@ -1455,8 +1455,10 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 - `source_quality` is required and must be `A`, `B`, `C` or `D`; a missing grade is
   `422 validation_error`. The UI starts the choice empty so a grade cannot be accepted by
   accident. Every approval records the previous grade and the basis `document_override`.
-- Approval of a document submitted by the same person is allowed unless the four-eyes
-  setting is on; then it is `403 four_eyes_required`.
+- Approval of a document submitted by the same person is allowed unless the effective
+  four-eyes setting is on; then it is `403 four_eyes_required`. The instance value set
+  through `PUT /v1/config/four-eyes` wins over the deployment's `FOUR_EYES_ENABLED`
+  default; an unset instance value keeps that default.
 - Approving an already approved document returns `409 invalid_state`.
 - The approver must have `documents:review`; an API key can carry it only if its owner does.
 - Indexing is asynchronous. Until `indexed`, the document is not citation-capable. The
@@ -1828,6 +1830,11 @@ no-store` on authenticated responses containing user data.
 | Moderation raw outputs | not stored; only categories/actions |
 | Job/event records | 30 days after completion |
 | Audit log | 1 year |
+
+`GET /v1/config/retention` reports the configured periods, the rows due at the next run
+and the last run; `POST /v1/config/retention/run` with `{"dry_run": true|false}` starts a
+run. Both require `config:manage`; a run writes an audit entry attributed to the calling
+user (the CLI run is attributed to the system).
 
 Deleting a chat removes the conversation and its messages but keeps checked claims in the
 archive with no author, URL or platform. QS deletion of an archive entry is soft-delete

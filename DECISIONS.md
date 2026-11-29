@@ -1530,3 +1530,38 @@ Docling or Tesseract (a heavy runtime dependency and image rebuild for a fallbac
 vision path already covers), OCR-ing every page regardless of its text layer (cost without
 benefit and duplicate text), and silently treating OCR text as normal extraction (hides
 reading-order risk from the editor).
+
+## D87 — Retention status and a manual run live in admin settings
+
+**What:** `GET /v1/config/retention` reports the configured periods, the rows the next run
+would touch and the last audit entry. `POST /v1/config/retention/run` starts a dry run or a
+real run and is limited to `config:manage`. Both the CLI and the API use the same
+`retention_status`/`run_retention` service; an API run records the caller's user id in the
+audit row, a CLI run remains a system actor.
+
+**Why:** retention was a CLI-only job, so an operator could not see whether old contexts
+or job events were waiting, and the Phase 8 settings surface was deferred for exactly this
+missing backend. The counts use the same predicates as the job, so the screen cannot drift
+from what the run does. A dry run is the default way to inspect the effect; the real run is
+still an explicit action with a confirmation.
+
+**Rejected:** adding a scheduler to the backend (the deployment already runs the job on a
+schedule, and a second scheduler would race), exposing the endpoints on the public `/v1`
+surface (retention is an operator action), and computing counts in the UI from raw tables
+(the UI would need content-level database access and could drift from the job).
+
+## D88 — Four-eyes is an instance policy with an environment default
+
+**What:** `instance.four_eyes_enabled` is nullable. `GET/PUT /v1/config/four-eyes` exposes
+the effective value and its source; a saved value is audited as `four_eyes_changed`, and
+both single and batch approval use the same helper. An unset value keeps
+`FOUR_EYES_ENABLED` from the deployment.
+
+**Why:** Phase 8 needed a toggle, but the rule was an environment flag. A non-null default
+of `false` would silently disable four-eyes on an existing deployment that had set the flag
+to true during a migration. Nullable plus an explicit source keeps the old behaviour until
+an operator changes it, and the audit names who changed a safety rule.
+
+**Rejected:** keeping the flag environment-only (no UI toggle), defaulting the column to
+`false` (changes existing deployments during migration), and a per-document override
+(the policy is instance-wide and belongs to the approval check, not to individual editors).

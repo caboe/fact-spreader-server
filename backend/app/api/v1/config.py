@@ -16,6 +16,8 @@ from app.contracts.api import (
     CapabilityProbeRequest,
     ChecklistOverrideRequest,
     DataFlowPolicy,
+    FourEyesRequest,
+    FourEyesStatus,
     MethodologySummary,
     ModelCreate,
     ModelInfo,
@@ -40,6 +42,9 @@ from app.contracts.api import (
     ReindexAccepted,
     ReindexRequest,
     ReindexStatus,
+    RetentionRunRequest,
+    RetentionRunResult,
+    RetentionStatus,
     RoleAssignment,
     RoleBudgets,
     RoleInfo,
@@ -49,11 +54,13 @@ from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.llm.client import LLMClient
 from app.services import (
+    four_eyes,
     methodology_overrides,
     persona_overrides,
     publisher_overrides,
     registry,
     reindex,
+    retention,
 )
 from app.services.auth import Principal, require_permission
 from app.services.moderation import ModerationService
@@ -165,6 +172,30 @@ async def set_data_flow(
     session: SessionDep,
 ) -> DataFlowPolicy:
     return await registry.set_data_flow(session, body)
+
+
+@router.get("/four-eyes", response_model=FourEyesStatus)
+async def get_four_eyes(
+    request: Request, principal: ConfigManage, session: SessionDep
+) -> FourEyesStatus:
+    status = await four_eyes.effective_four_eyes(session, request.app.state.settings)
+    return FourEyesStatus(enabled=status.enabled, source=status.source)
+
+
+@router.put("/four-eyes", response_model=FourEyesStatus)
+async def set_four_eyes(
+    body: FourEyesRequest,
+    request: Request,
+    principal: ConfigManage,
+    session: SessionDep,
+) -> FourEyesStatus:
+    status = await four_eyes.set_four_eyes(
+        session,
+        request.app.state.settings,
+        enabled=body.enabled,
+        actor_id=principal.user_id,
+    )
+    return FourEyesStatus(enabled=status.enabled, source=status.source)
 
 
 @router.get("/publishers", response_model=PublisherListInfo)
@@ -465,3 +496,28 @@ async def set_budgets(
     body: RoleBudgets, principal: ConfigManage, session: SessionDep
 ) -> RoleBudgets:
     return RoleBudgets(roles=await registry.set_role_budgets(session, body.roles))
+
+
+@router.get("/retention", response_model=RetentionStatus)
+async def get_retention(
+    request: Request, principal: ConfigManage, session: SessionDep
+) -> RetentionStatus:
+    status = await retention.retention_status(session, request.app.state.settings)
+    return RetentionStatus(**status.as_dict())
+
+
+@router.post("/retention/run", response_model=RetentionRunResult)
+async def run_retention_now(
+    body: RetentionRunRequest,
+    request: Request,
+    principal: ConfigManage,
+    session: SessionDep,
+) -> RetentionRunResult:
+    report = await retention.run_retention(
+        session,
+        request.app.state.settings,
+        dry_run=body.dry_run,
+        actor_id=principal.user_id,
+        actor_type="user",
+    )
+    return RetentionRunResult(**report.as_dict())

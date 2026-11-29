@@ -179,3 +179,102 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         remaining_events = (await session.execute(select(UsageEvent))).scalars().all()
         assert len(remaining_events) == 1
         assert remaining_events[0].created_at == recent
+
+
+@pytest.mark.asyncio
+async def test_retention_status_and_run_are_exposed_to_config_managers(
+    app: Any, client: Any
+) -> None:
+    old = utcnow() - timedelta(days=200)
+    async with app.state.db.session_factory() as session:
+        job = Job(
+            id=new_id("job"),
+            kind="check",
+            state="done",
+            payload={},
+            progress=1.0,
+            created_at=old,
+            started_at=old,
+            finished_at=old,
+        )
+        session.add(job)
+        await session.flush()
+        session.add(
+            Result(
+                id=new_id("fc"),
+                job_id=job.id,
+                version=1,
+                status="complete",
+                preliminary=False,
+                turn_type="new_claim",
+                input={
+                    "type": "text",
+                    "text": "A retained claim.",
+                    "context": {"messages": [{"role": "user", "content": "private"}]},
+                },
+                detected_language="en",
+                response_language="en",
+                overall_verdict="true",
+                statements=[],
+                evidence=[],
+                contradictions=[],
+                argument_issues=[],
+                clarification_questions=[],
+                warnings=[],
+                moderation={},
+                pipeline={},
+                created_at=old,
+                completed_at=old,
+                deleted=False,
+            )
+        )
+        await session.commit()
+        result_id = (
+            await session.execute(select(Result.id).where(Result.created_at == old))
+        ).scalar_one()
+
+    status_response = await client.get("/v1/config/retention")
+    assert status_response.status_code == 200
+    status = status_response.json()
+    assert status["context_retention_days"] == 90
+    assert status["contexts_due"] >= 1
+    assert status["last_run_at"] is None
+
+    dry = await client.post("/v1/config/retention/run", json={"dry_run": True})
+    assert dry.status_code == 200
+    assert dry.json()["dry_run"] is True
+    assert dry.json()["contexts_redacted"] >= 1
+
+    async with app.state.db.session_factory() as session:
+        kept = (await session.execute(select(Result).where(Result.id == result_id))).scalar_one()
+        assert kept.input["context"] is not None
+
+    real = await client.post("/v1/config/retention/run", json={"dry_run": False})
+    assert real.status_code == 200
+    assert real.json()["dry_run"] is False
+
+    async with app.state.db.session_factory() as session:
+        redacted = (
+            await session.execute(select(Result).where(Result.id == result_id))
+        ).scalar_one()
+        assert redacted.input["context"] is None
+        assert redacted.input["context_redacted"] is True
+        audit = (
+            (
+                await session.execute(
+                    select(AuditLog)
+                    .where(AuditLog.action == "retention_run")
+                    .order_by(AuditLog.created_at.desc())
+                )
+            )
+            .scalars()
+            .first()
+        )
+        assert audit is not None
+        assert audit.actor_type == "user"
+        assert audit.actor_id is not None
+
+    after = await client.get("/v1/config/retention")
+    assert after.status_code == 200
+    assert after.json()["last_run_at"] is not None
+    assert after.json()["last_run"]["dry_run"] is False
