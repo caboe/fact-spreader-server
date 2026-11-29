@@ -574,9 +574,22 @@ async def reject_document(
     document = await _load(session, document_id)
     if document.state not in {"ready", "warning", "parsed", "approved"}:
         raise AppError(409, "invalid_state", "The document cannot be rejected in this state.")
+    now = utcnow()
     document.state = "rejected"
     document.notes = body.reason
-    document.updated_at = utcnow()
+    document.updated_at = now
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=principal.user_id,
+            actor_type="user",
+            action="document_rejected",
+            object_type="document",
+            object_id=document.id,
+            detail={"reason": body.reason},
+            created_at=now,
+        )
+    )
     await session.commit()
     return await _api(session, document, principal)
 
@@ -1184,10 +1197,25 @@ async def reject_batch(
         if document is None or document.batch_id != batch.id:
             results.append({"document_id": document_id, "error": "not_found"})
             continue
+        now = utcnow()
         document.state = "rejected"
         document.notes = body.reason
-        document.updated_at = utcnow()
+        document.updated_at = now
+        session.add(
+            AuditLog(
+                id=new_id("aud"),
+                actor_id=principal.user_id,
+                actor_type="user",
+                action="document_rejected",
+                object_type="document",
+                object_id=document.id,
+                detail={"reason": body.reason, "batch": True},
+                created_at=now,
+            )
+        )
         results.append({"document_id": document_id, "state": "rejected"})
+    batch.state = "rejected"
+    batch.updated_at = utcnow()
     await session.commit()
     return {"results": results}
 
@@ -1229,6 +1257,24 @@ async def retry_batch(
                 {"document_id": document_id, "error": error.code, "message": error.message}
             )
         else:
+            previous_state = "failed"
+            now = utcnow()
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=principal.user_id,
+                    actor_type="user",
+                    action="document_retried",
+                    object_type="document",
+                    object_id=document.id,
+                    detail={
+                        "previous_state": previous_state,
+                        "state": document.state,
+                        "batch": True,
+                    },
+                    created_at=now,
+                )
+            )
             results.append({"document_id": document_id, "state": document.state})
     await finalise_batch(session, batch)
     await session.commit()

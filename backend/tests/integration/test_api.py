@@ -1255,6 +1255,37 @@ async def test_review_queue_ready_filter_includes_parsed_documents(
 
 
 @pytest.mark.asyncio
+async def test_rejecting_a_document_is_audited(app: Any, client: httpx.AsyncClient) -> None:
+    from app.db.models import AuditLog
+
+    document_id = await _seed_approved_document(app, None)
+    async with app.state.db.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.state = "ready"
+        await session.commit()
+
+    rejected = await client.post(
+        f"/v1/documents/{document_id}/reject",
+        json={"reason": "Out of scope for this corpus."},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["state"] == "rejected"
+
+    async with app.state.db.session_factory() as session:
+        audit = (
+            await session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == "document_rejected",
+                    AuditLog.object_id == document_id,
+                )
+            )
+        ).scalar_one()
+        assert audit.detail["reason"] == "Out of scope for this corpus."
+        assert audit.actor_type == "user"
+
+
+@pytest.mark.asyncio
 async def test_an_aborted_indexing_job_is_visible_and_can_be_restarted(
     app: Any, client: httpx.AsyncClient
 ) -> None:
@@ -1947,6 +1978,56 @@ async def test_batch_upload_sanitises_zip_and_reports_per_file_states(
     assert approved.json()["results"][0]["state"] == "approved"
     approved_document = await client.get(f"/v1/documents/{ready_id}")
     assert approved_document.json()["source_quality"] == "B"
+
+
+@pytest.mark.asyncio
+async def test_rejecting_a_batch_sets_its_state_and_audits_each_file(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    import json
+
+    from app.db.models import AuditLog
+
+    content = b"# Unique batch rejection\n\nThis file must not enter the corpus."
+    payload = {
+        "metadata": {
+            "publisher": "Federal Statistical Office of Germany (Destatis)",
+            "license": "dl-de/by-2-0",
+            "redistribution": "full_text",
+            "domain_tags": ["housing"],
+            "language": "en",
+        }
+    }
+    created = await client.post(
+        "/v1/documents/batches",
+        data={"payload": json.dumps(payload)},
+        files={"files": ("reject-me.md", content, "text/markdown")},
+    )
+    assert created.status_code == 202, created.text
+    batch = created.json()["batch"]
+    document_id = next(item["document_id"] for item in batch["files"] if item["state"] == "ready")
+
+    rejected = await client.post(
+        f"/v1/documents/batches/{batch['id']}/reject",
+        json={"document_ids": [document_id], "reason": "Duplicate topic in the batch."},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["results"] == [{"document_id": document_id, "state": "rejected"}]
+
+    detail = await client.get(f"/v1/documents/batches/{batch['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["batch"]["state"] == "rejected"
+
+    async with app.state.db.session_factory() as session:
+        audit = (
+            await session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == "document_rejected",
+                    AuditLog.object_id == document_id,
+                )
+            )
+        ).scalar_one()
+        assert audit.detail == {"reason": "Duplicate topic in the batch.", "batch": True}
 
 
 @pytest.mark.asyncio
