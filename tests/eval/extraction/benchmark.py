@@ -253,7 +253,7 @@ def _step2(table_pdf: Path, figure_pdf: Path) -> dict[str, Any]:
                 data=data,
                 settings=settings,
             )
-            tables, figures, sections, _pages = asyncio.run(
+            tables, figures, sections, _pages, _ocr = asyncio.run(
                 documents_service.parse_pdf_assets(data, settings=settings, user_id=None)
             )
             return (

@@ -141,6 +141,30 @@ one clean single-column page reached 0.4% CER, while multi-column IPCC pages rea
 result supports a **fallback for low-text pages**, not unconditional OCR. A layout-aware
 parser (Docling) or column reconstruction is required before enabling it by default.
 
+#### Vision OCR follow-up (2026-11-29)
+
+The configured vision model was measured on the same five cached scans before choosing an
+implementation. The generic image prompt already recovered all expected phrases on all five
+pages (compact coverage 100%), with per-document CER:
+
+| Document | CER | Note |
+| --- | ---: | --- |
+| `scan-ipcc-wgi-spm` | 76.9% | pypdf's source order starts with the footnotes, so the reference sequence is misleading |
+| `scan-ipcc-syr-spm` | 6.2% | two-column page |
+| `scan-ipcc-wgi-ch1` | 25.2% | two-column page; visual inspection showed interleaved columns |
+| `scan-uba-das` | 0.2% | single column |
+| `scan-bfn-climate` | 0.2% | single column, slightly rotated |
+
+A column-aware prompt ("left column top to bottom, then the next column, footnotes last")
+was then tried on the two-column pages. Marker positions in the returned text were in
+reading order: Executive Summary → Framing → Since AR5 → right column, and the SPM
+footnotes came after the main text. The single-column pages were already near-perfect.
+This supports the production fallback in `backend/app/services/pdf_ocr.py`: scan-only
+pages only, a page cap, a visible `ocr_transcription` warning and provenance on the
+version. It does not establish that every column layout is handled; the editorial review
+remains the safety net, and a layout-aware parser is still the better long-term answer for
+complex pages.
+
 The real corpus is still small and internally licensed. It is a better signal than the
 synthetic fixtures and a weaker signal than a production sample. Re-run after any source
 changes; the manifest hashes fail closed rather than silently measuring different pages.

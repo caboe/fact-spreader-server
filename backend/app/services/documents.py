@@ -45,6 +45,7 @@ from app.services.input_reader import (
 )
 from app.services.methodology import Methodology
 from app.services.methodology_overrides import effective_methodology_for
+from app.services.pdf_ocr import PdfOcr, merge_ocr_extraction, ocr_scanned_pdf, pdf_page_texts
 from app.services.publishers import PublisherRegistry
 from app.services.text_cleanup import strip_publisher_footer
 
@@ -96,15 +97,28 @@ async def parse_pdf_assets(
     settings: Settings,
     user_id: str | None,
     request_id: str | None = None,
-) -> tuple[str, list[dict[str, Any]], list[str], int]:
-    """Return (table_markdown, figures, figure_sections, page_count) for a PDF.
+) -> tuple[str, list[dict[str, Any]], list[str], int, PdfOcr | None]:
+    """Return (table_markdown, figures, sections, page_count, ocr) for a PDF.
 
-    Vision calls carry the caller's request id so a batch can aggregate their usage.
+    Scanned pages are transcribed instead of described as figures, so the text keeps its
+    reading order and is not paid for twice. Vision calls carry the caller's request id so
+    a batch can aggregate their usage.
     """
     tables = extract_pdf_tables(data)
+    page_texts = pdf_page_texts(data)
+    ocr = await ocr_scanned_pdf(
+        data,
+        settings=settings,
+        user_id=user_id,
+        request_id=request_id,
+        page_texts=page_texts,
+    )
+    sections: list[str] = [ocr.text] if ocr.text else []
     figures: list[dict[str, Any]] = []
-    sections: list[str] = []
-    images = extract_pdf_images(data)
+    # Pages already transcribed by OCR would otherwise be described a second time and
+    # their text duplicated under a figure heading.
+    transcribed = set(ocr.pages)
+    images = [(page, image) for page, image in extract_pdf_images(data) if page not in transcribed]
     llm = LLMClient(settings, consumer="vision", request_id=request_id)
     for index, (page_number, image_bytes) in enumerate(images, start=1):
         try:
@@ -127,15 +141,8 @@ async def parse_pdf_assets(
             }
         )
         sections.append(f"## Figure: {label}\n\n{vision.description}\n\n{vision.text}")
-    try:
-        from io import BytesIO
-
-        from pypdf import PdfReader
-
-        pages = len(PdfReader(BytesIO(data)).pages)
-    except Exception:
-        pages = max(1, len(data) // 100_000 + 1)
-    return tables, figures, sections, pages
+    pages = len(page_texts) if page_texts else max(1, len(data) // 100_000 + 1)
+    return tables, figures, sections, pages, ocr if ocr.pages else None
 
 
 def extract_pdf_images(data: bytes, limit: int = 5) -> list[tuple[int, bytes]]:
@@ -213,6 +220,20 @@ def _warnings(
             )
         )
     return warnings
+
+
+def _ocr_warning(extraction: dict[str, Any] | None) -> DocumentWarning | None:
+    """Make OCR transcription visible in the editorial queue; never silently trust it."""
+    pages = int((extraction or {}).get("ocr_pages") or 0)
+    if pages <= 0:
+        return None
+    message = (
+        f"{pages} scanned page(s) were transcribed by OCR; check the reading order "
+        "against the original."
+    )
+    if (extraction or {}).get("ocr_truncated"):
+        message += " The page cap left later scanned pages untranscribed."
+    return DocumentWarning(code="ocr_transcription", message=message)
 
 
 def document_to_api(
@@ -296,14 +317,21 @@ async def latest_version(session: AsyncSession, document: Document) -> DocumentV
     ).scalar_one_or_none()
 
 
-def _estimate(content: str, figures: list[dict[str, Any]]) -> DocumentEstimate:
-    pages = max(1, len(content) // 3000 + 1)
+def _estimate(
+    content: str,
+    figures: list[dict[str, Any]],
+    *,
+    page_count: int = 0,
+    ocr_pages: int = 0,
+) -> DocumentEstimate:
+    pages = page_count or max(1, len(content) // 3000 + 1)
     figure_count = len(figures)
-    estimated = round(figure_count * 0.003 + pages * 0.0001, 6)
+    vision_calls = figure_count + ocr_pages
+    estimated = round(vision_calls * 0.003 + pages * 0.0001, 6)
     return DocumentEstimate(
         pages=pages,
         figures=figure_count,
-        vision_calls=figure_count,
+        vision_calls=vision_calls,
         estimated_usd=estimated,
         exceeds_budget=False,
     )
@@ -410,6 +438,9 @@ async def create_document(
         quality=quality_grade,
         duplicate_of=duplicate_of,
     )
+    ocr_warning = _ocr_warning(extraction)
+    if ocr_warning is not None:
+        warnings.append(ocr_warning)
     now = utcnow()
     document_id = new_id("doc")
     document = Document(
@@ -458,7 +489,18 @@ async def create_document(
     )
     session.add_all([document, version])
     await session.flush()
-    return document, version, warnings, duplicate_of, _estimate(content, figures or [])
+    return (
+        document,
+        version,
+        warnings,
+        duplicate_of,
+        _estimate(
+            content,
+            figures or [],
+            page_count=int((extraction or {}).get("pages") or 0),
+            ocr_pages=int((extraction or {}).get("ocr_pages") or 0),
+        ),
+    )
 
 
 def apply_source_quality(
@@ -835,6 +877,8 @@ async def reparse_document(
     document: Document,
     version: DocumentVersion,
     settings: Settings,
+    user_id: str | None = None,
+    request_id: str | None = None,
 ) -> tuple[Document, DocumentVersion, list[DocumentWarning]]:
     """Create a new version from the stored original bytes; never overwrite history."""
     if not version.raw_bytes:
@@ -845,7 +889,22 @@ async def reparse_document(
         data=version.raw_bytes,
         settings=settings,
     )
-    text = parsed.text.strip()
+    text = parsed.text
+    extraction = parsed.extraction
+    media = (version.raw_media_type or "").split(";", 1)[0].strip().lower()
+    is_pdf = media in {"application/pdf", "application/x-pdf"} or (
+        version.file_path or ""
+    ).lower().endswith(".pdf")
+    if is_pdf:
+        ocr = await ocr_scanned_pdf(
+            version.raw_bytes,
+            settings=settings,
+            user_id=user_id,
+            request_id=request_id,
+        )
+        text = "\n\n".join(part for part in [text, ocr.text] if part.strip())
+        extraction = merge_ocr_extraction(extraction, ocr)
+    text = text.strip()
     if not text:
         raise ValueError("The stored original produced no readable text.")
     warnings = _warnings(
@@ -856,6 +915,9 @@ async def reparse_document(
         quality=document.source_quality,
         duplicate_of=None,
     )
+    ocr_warning = _ocr_warning(extraction)
+    if ocr_warning is not None:
+        warnings.append(ocr_warning)
     now = utcnow()
     new_version = DocumentVersion(
         id=new_id("ver"),
@@ -866,7 +928,7 @@ async def reparse_document(
         file_path=version.file_path,
         raw_bytes=version.raw_bytes,
         raw_media_type=version.raw_media_type,
-        extraction=parsed.extraction,
+        extraction=extraction,
         size_bytes=version.size_bytes,
         created_at=now,
     )

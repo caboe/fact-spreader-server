@@ -34,6 +34,7 @@ from app.services.documents import (
     extract_pdf_images,
     latest_version,
 )
+from app.services.pdf_ocr import pdf_page_texts, textless_page_numbers
 
 logger = logging.getLogger(__name__)
 
@@ -284,16 +285,16 @@ def estimate_batch_uploads(uploads: list[tuple[str, bytes, str]], settings: Sett
         )
         if not is_pdf:
             continue
-        try:
-            from io import BytesIO
-
-            from pypdf import PdfReader
-
-            pages = len(PdfReader(BytesIO(data)).pages)
-        except Exception:
-            pages = max(1, len(data) // 100_000 + 1)
+        page_texts = pdf_page_texts(data)
+        pages = len(page_texts) if page_texts else max(1, len(data) // 100_000 + 1)
         images = len(extract_pdf_images(data))
-        estimated += pages * 0.0001 + images * 0.00023
+        ocr_pages = 0
+        if settings.pdf_ocr_enabled and settings.vision_enabled and page_texts:
+            detected = textless_page_numbers(page_texts, min_chars=settings.pdf_ocr_min_chars)
+            if detected and len(detected) * 5 >= len(page_texts) * 4:
+                ocr_pages = min(len(detected), settings.pdf_ocr_max_pages)
+        figure_calls = max(images - ocr_pages, 0)
+        estimated += pages * 0.0001 + figure_calls * 0.00023 + ocr_pages * 0.003
     return round(estimated, 6)
 
 

@@ -192,7 +192,11 @@ async def create_check(
     if body.input.type == "url":
         assert body.input.url is not None  # validated in _validate_phase1_request
         try:
-            page = await fetch_readable(body.input.url, request.app.state.settings)
+            page = await fetch_readable(
+                body.input.url,
+                request.app.state.settings,
+                user_id=principal.user_id,
+            )
         except UrlSafetyError as exc:
             raise AppError(422, "unsafe_url", str(exc)) from exc
         except UrlFetchError as exc:

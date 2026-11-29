@@ -369,3 +369,51 @@ def test_a_hostname_resolving_to_a_private_address_is_rejected(
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
     with pytest.raises(UrlSafetyError):
         validate_public_url("https://rebind.test/report")
+
+
+def test_fetch_readable_uses_ocr_for_a_scanned_pdf(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+    from app.services.pdf_ocr import PdfOcr
+
+    class PdfHTTP:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def request(self, method: str, url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(
+                200,
+                headers={"Content-Type": "application/pdf"},
+                content=b"%PDF-1.7\nscanned bytes",
+                request=httpx.Request(method, url),
+            )
+
+    async def fake_ocr(*_args: object, **_kwargs: object) -> PdfOcr:
+        return PdfOcr(text="OCR body.", pages=[1], detected_pages=[1])
+
+    monkeypatch.setattr(input_reader, "OutboundHTTP", PdfHTTP)
+    monkeypatch.setattr(
+        input_reader,
+        "_extract_pdf_full",
+        lambda _data: input_reader.ExtractedContent(
+            text="", title=None, extraction={"engine": "pypdf"}
+        ),
+    )
+    monkeypatch.setattr("app.services.pdf_ocr.ocr_scanned_pdf", fake_ocr)
+
+    page = asyncio.run(
+        input_reader.fetch_readable(
+            "http://93.184.216.34/",
+            Settings(pdf_ocr_enabled=True, vision_enabled=True),
+        )
+    )
+
+    assert page.text == "OCR body."
+    assert page.extraction["engine"] == "pypdf+vision-ocr"
+    assert page.extraction["ocr_pages"] == 1
+    assert page.extraction["fallback"] is True

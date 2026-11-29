@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import logging
 import re
 import socket
 import warnings
@@ -25,6 +26,8 @@ import httpx
 
 from app.core.config import Settings
 from app.core.http import OutboundHTTP
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=16)
@@ -98,7 +101,13 @@ def validate_public_url(url: str) -> None:
             raise UrlSafetyError("The URL resolves to a non-public address.")
 
 
-async def fetch_readable(url: str, settings: Settings) -> FetchedDocument:
+async def fetch_readable(
+    url: str,
+    settings: Settings,
+    *,
+    user_id: str | None = None,
+    request_id: str | None = None,
+) -> FetchedDocument:
     await asyncio.to_thread(validate_public_url, url)
     current = url
     http = OutboundHTTP(timeout=settings.url_fetch_timeout_seconds, retries=0)
@@ -125,6 +134,16 @@ async def fetch_readable(url: str, settings: Settings) -> FetchedDocument:
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         effective_type = sniff_media_type(response.content, content_type)
         parsed = _extract_full(response.content, effective_type, settings)
+        if effective_type == "application/pdf" and (
+            settings.pdf_ocr_enabled and settings.vision_enabled
+        ):
+            parsed = await _add_pdf_ocr(
+                response.content,
+                parsed,
+                settings=settings,
+                user_id=user_id,
+                request_id=request_id,
+            )
         if not parsed.text.strip():
             raise UrlFetchError("The URL produced no readable text.")
         return FetchedDocument(
@@ -137,6 +156,36 @@ async def fetch_readable(url: str, settings: Settings) -> FetchedDocument:
             extraction=parsed.extraction,
         )
     raise UrlFetchError("The URL redirected too many times.")
+
+
+async def _add_pdf_ocr(
+    data: bytes,
+    parsed: ExtractedContent,
+    *,
+    settings: Settings,
+    user_id: str | None,
+    request_id: str | None,
+) -> ExtractedContent:
+    """Append OCR text for textless pages; a failed OCR leaves the parse unchanged."""
+    from app.services.pdf_ocr import merge_ocr_extraction, ocr_scanned_pdf
+
+    try:
+        ocr = await ocr_scanned_pdf(
+            data,
+            settings=settings,
+            user_id=user_id,
+            request_id=request_id,
+        )
+    except Exception as exc:  # OCR is best-effort; the original parse still stands
+        logger.warning("url_pdf_ocr_failed error=%s", type(exc).__name__)
+        return parsed
+    if not ocr.pages:
+        return parsed
+    return ExtractedContent(
+        text="\n\n".join(part for part in [parsed.text, ocr.text] if part.strip()),
+        title=parsed.title,
+        extraction=merge_ocr_extraction(parsed.extraction, ocr),
+    )
 
 
 def _normalise_media_type(value: str | None) -> str:

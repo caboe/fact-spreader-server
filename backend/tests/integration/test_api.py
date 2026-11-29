@@ -316,7 +316,7 @@ async def test_url_input_is_fetched_and_kept_out_of_the_corpus(
         lambda settings, consumer="pipeline", request_id=None: FakeLLM(),
     )
 
-    async def fake_fetch(url: str, settings: Any) -> FetchedDocument:
+    async def fake_fetch(url: str, settings: Any, **_kwargs: Any) -> FetchedDocument:
         return FetchedDocument(
             url="https://example.org/article",
             text="Immigrants commit more crimes.",
@@ -1529,7 +1529,7 @@ async def test_a_url_document_keeps_the_fetched_body(
 
     html = b"<html><head><title>URL original</title></head><body>URL body.</body></html>"
 
-    async def fake_fetch(url: str, settings: Any) -> FetchedDocument:
+    async def fake_fetch(url: str, settings: Any, **_kwargs: Any) -> FetchedDocument:
         return FetchedDocument(
             url="https://example.org/final",
             text="URL body.",
@@ -1580,7 +1580,7 @@ async def test_a_url_pdf_gets_tables_when_the_flag_is_enabled(
 
     monkeypatch.setattr(settings, "url_pdf_tables_enabled", True)
 
-    async def fake_fetch(url: str, settings: Any) -> FetchedDocument:
+    async def fake_fetch(url: str, settings: Any, **_kwargs: Any) -> FetchedDocument:
         return FetchedDocument(
             url="https://example.org/report.pdf",
             text="PDF body.",
@@ -2381,3 +2381,61 @@ async def test_roles_and_user_limits_are_enforced(app: Any, client: httpx.AsyncC
     )
     assert second.status_code == 429
     assert second.json()["code"] == "rate_limit_exceeded"
+
+
+@pytest.mark.asyncio
+async def test_a_scanned_pdf_is_transcribed_and_flagged_for_review(
+    app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+
+    import app.services.documents as documents_service
+    from app.services.pdf_ocr import PdfOcr
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (800, 600), "white")
+    ImageDraw.Draw(image).text((40, 40), "SCANNED HOUSING REPORT", fill="black")
+    pdf = io.BytesIO()
+    image.save(pdf, format="PDF", resolution=150)
+
+    async def fake_ocr(*_args: Any, **_kwargs: Any) -> PdfOcr:
+        return PdfOcr(
+            text="## Page 1 (OCR)\n\nRents rose by four percent.",
+            pages=[1],
+            detected_pages=[1],
+        )
+
+    async def unexpected_vision(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("a transcribed page must not also be described as a figure")
+
+    monkeypatch.setattr(documents_service, "ocr_scanned_pdf", fake_ocr)
+    monkeypatch.setattr(documents_service, "extract_image_text", unexpected_vision)
+    payload = {
+        "input": {"type": "file"},
+        "metadata": {
+            "title": "Scanned housing report",
+            "publisher": "Federal Statistical Office of Germany (Destatis)",
+            "license": "dl-de/by-2-0",
+            "redistribution": "full_text",
+            "domain_tags": ["housing"],
+            "language": "en",
+        },
+    }
+    response = await client.post(
+        "/v1/documents",
+        data={"payload": __import__("json").dumps(payload)},
+        files={"file": ("scan.pdf", pdf.getvalue(), "application/pdf")},
+    )
+    assert response.status_code == 202, response.text
+    body = response.json()
+    document = body["document"]
+    assert body["estimate"]["vision_calls"] == 1
+    assert body["estimate"]["pages"] == 1
+    assert document["state"] == "warning"
+    assert document["extraction"]["engine"] == "pypdf+vision-ocr"
+    assert document["extraction"]["fallback"] is True
+    assert any(item["code"] == "ocr_transcription" for item in document["warnings"])
+
+    content = await client.get(f"/v1/documents/{document['id']}/content")
+    assert content.status_code == 200
+    assert "Rents rose by four percent." in content.text

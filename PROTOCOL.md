@@ -1406,6 +1406,14 @@ A duplicate may return `200` with `document.state = duplicate` and `duplicate_of
 instead of creating a new version. The editor can still submit it explicitly with
 `"force": true` when the duplicate is intentional (the reason is recorded).
 
+A PDF whose pages carry no usable text layer is transcribed by the configured vision model
+when `PDF_OCR_ENABLED` is on (default). The version provenance records the combined parser
+as `pypdf+vision-ocr`, the OCR page count and whether the page cap truncated the document;
+the document always carries an `ocr_transcription` warning so the editor checks the reading
+order against the original. At most `PDF_OCR_MAX_PAGES` pages are transcribed; a page that
+cannot be rendered or transcribed is skipped. If the parse still produces no text, the
+request is rejected with `422 empty_input` as before.
+
 ### 8.2 `GET /v1/documents/{document_id}`
 
 Returns the `Document` (§3.10). The submitter sees their own; `documents:review` sees all;

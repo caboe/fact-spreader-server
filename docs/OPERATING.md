@@ -86,19 +86,28 @@ served by the same edge; do not expose the backend port publicly.
 
 ## Extraction quality flags
 
-Two extraction improvements are available. Both default to false:
+Three extraction improvements are available:
 
-- `HTML_MAIN_CONTENT_ENABLED`: use Trafilatura for the HTML article, recover dropped
-  article prose, and fall back to the legacy parser when the result is empty or much
-  shorter. Tables are kept. The 2026-11-28 ten-page review supports enabling it; the
-  reviewed instance sets it to true.
-- `URL_PDF_TABLES_ENABLED`: append table Markdown from a fetched URL PDF. This is the
-  table-only pipeline; figure vision remains disabled for URLs. The real-document
-  benchmark found noisy tables and no coverage gain, so it remains false here.
+- `HTML_MAIN_CONTENT_ENABLED` (default false): use Trafilatura for the HTML article,
+  recover dropped article prose, and fall back to the legacy parser when the result is
+  empty or much shorter. Tables are kept. The 2026-11-28 ten-page review supports enabling
+  it; the reviewed instance sets it to true.
+- `URL_PDF_TABLES_ENABLED` (default false): append table Markdown from a fetched URL PDF.
+  This is the table-only pipeline; figure vision remains disabled for URLs. The
+  real-document benchmark found noisy tables and no coverage gain, so it remains false
+  here.
+- `PDF_OCR_ENABLED` (default true): transcribe scan-only PDFs with the configured vision
+  model. A document counts as scan-only when at least 80% of its pages have fewer than
+  `PDF_OCR_MIN_CHARS` (default 200) characters of selectable text; up to
+  `PDF_OCR_MAX_PAGES` (default 10) pages are transcribed. Requires `VISION_ENABLED=true`;
+  without a vision model the fallback is skipped. OCR adds the `ocr_transcription` warning
+  and records `pypdf+vision-ocr` plus the page count in the version provenance. In the
+  editorial queue, an `ocr_transcription` warning means the editor must compare the text
+  with the original before approval; it is not a reason to skip review.
 
-Set either variable to `true` in `.env` and restart `backend` (and `worker` when the worker
-also parses documents). The fixtures and measured trade-offs are in
-`docs/EXTRACTION_BENCHMARK.md`; the defaults are false in `.env.example`.
+Set a variable to `true` or `false` in `.env` and restart `backend` (and `worker` when the
+worker also parses documents). The fixtures and measured trade-offs are in
+`docs/EXTRACTION_BENCHMARK.md`; the defaults are those listed above and in `.env.example`.
 
 ## Backup and restore
 

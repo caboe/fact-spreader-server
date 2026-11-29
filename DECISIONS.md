@@ -1505,3 +1505,28 @@ hashing, permission intersection and quota enforcement already existed.
 **Rejected:** allowing API-key principals to mint successors (revocation bypass), exposing
 key management on the public `/v1` surface (PROTOCOL §11.3 says it is not public), and
 returning the key hash in list responses (the hash is a credential-equivalent verifier).
+
+## D86 — Scanned PDF pages are transcribed by the vision model, not a local OCR engine
+
+**What:** `pdf_ocr.py` renders PDF pages whose selectable text is below
+`PDF_OCR_MIN_CHARS` (default 200) with pypdfium2 and sends them to the configured vision
+model with a column-aware transcription prompt. The fallback runs only when at least 80%
+of pages are textless, is capped at `PDF_OCR_MAX_PAGES` (default 10), and is skipped
+entirely without a vision model. OCR text is labelled per page, stored with
+`engine: pypdf+vision-ocr`, `ocr_pages`, `ocr_model` and `ocr_truncated`, and always adds
+the `ocr_transcription` document warning. It is wired into URL fetching, file and batch
+submission, and reparse.
+
+**Why:** the extraction benchmark showed that RapidOCR recovered every scan but lost
+multi-column reading order (mean CER 43%, up to 78%). A column-aware prompt on the same
+cached IPCC pages read the left column before the right and footnotes last; the two
+single-column pages reached 0.2% CER and the two-column pages stayed in order. Reusing the
+already configured vision path avoids a layout parser and a second model stack. A scan has
+no selectable text, so the choice is between a reviewed OCR transcription and rejecting the
+document; the warning and provenance keep the editor from trusting it silently.
+
+**Rejected:** running RapidOCR unconditionally (the measured column-order failure), adding
+Docling or Tesseract (a heavy runtime dependency and image rebuild for a fallback that the
+vision path already covers), OCR-ing every page regardless of its text layer (cost without
+benefit and duplicate text), and silently treating OCR text as normal extraction (hides
+reading-order risk from the editor).

@@ -63,3 +63,23 @@ async def test_retrying_an_image_document_returns_a_warning_instead_of_raising()
     assert warning is not None
     assert warning.code == "parse_warning"
     assert "vision path" in warning.message
+
+
+def test_a_scanned_pdf_estimate_includes_its_ocr_pages() -> None:
+    from io import BytesIO
+
+    from app.core.config import Settings
+    from app.services.batches import estimate_batch_uploads
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (800, 600), "white")
+    ImageDraw.Draw(image).text((40, 40), "SCANNED PAGE", fill="black")
+    buffer = BytesIO()
+    image.save(buffer, format="PDF", resolution=150)
+
+    estimate = estimate_batch_uploads(
+        [("scan.pdf", buffer.getvalue(), "application/pdf")],
+        Settings(vision_enabled=True, pdf_ocr_enabled=True),
+    )
+
+    assert estimate >= 0.003

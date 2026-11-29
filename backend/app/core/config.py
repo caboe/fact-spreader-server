@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     # enabling them; the legacy parser remains the fallback in either case.
     html_main_content_enabled: bool = False
     url_pdf_tables_enabled: bool = False
+    # Vision OCR is a fallback for scanned PDF pages, not an unconditional first pass.
+    # A dense page costs roughly USD 0.004 at the configured vision model; the page cap
+    # keeps one document below the price of a report.
+    pdf_ocr_enabled: bool = True
+    pdf_ocr_max_pages: int = 10
+    pdf_ocr_min_chars: int = 200
     image_max_bytes: int = 15_000_000
     image_max_pixels: int = 20_000_000
     rate_limit_per_minute: int = 60

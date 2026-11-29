@@ -79,6 +79,7 @@ from app.services.input_reader import (
     read_file_bytes_with_meta,
 )
 from app.services.limits import enforce_limits
+from app.services.pdf_ocr import merge_ocr_extraction
 
 router = APIRouter(prefix="/v1", tags=["documents"])
 Submit = Annotated[Principal, Depends(require_permission("documents:submit"))]
@@ -186,7 +187,7 @@ async def submit_document(
                 if media in {"application/pdf", "application/x-pdf"} or filename.lower().endswith(
                     ".pdf"
                 ):
-                    tables, pdf_figures, sections, _pages = await parse_pdf_assets(
+                    tables, pdf_figures, sections, _pages, ocr = await parse_pdf_assets(
                         data,
                         settings=settings,
                         user_id=principal.user_id,
@@ -194,8 +195,10 @@ async def submit_document(
                     figures.extend(pdf_figures)
                     parts = [file_text, tables, *sections]
                     file_text = "\n\n".join(part for part in parts if part.strip())
+                    extraction = merge_ocr_extraction(extraction, ocr)
                     extraction = {
                         **extraction,
+                        "pages": _pages,
                         "tables": 1 if tables.strip() else 0,
                         "figures": len(pdf_figures),
                     }
@@ -219,7 +222,7 @@ async def submit_document(
         if not body.input.url:
             raise AppError(422, "invalid_input", "A URL document requires a url.")
         try:
-            page = await fetch_readable(body.input.url, settings)
+            page = await fetch_readable(body.input.url, settings, user_id=principal.user_id)
         except UrlSafetyError as exc:
             raise AppError(422, "unsafe_url", str(exc)) from exc
         except UrlFetchError as exc:
@@ -483,6 +486,7 @@ async def reparse_document_endpoint(
             document=document,
             version=version,
             settings=request.app.state.settings,
+            user_id=principal.user_id,
         )
     except ValueError as exc:
         raise AppError(422, "reparse_failed", str(exc)) from exc
@@ -923,15 +927,17 @@ async def submit_batch(
             metadata.title = filename
         figures: list[dict[str, Any]] = []
         if media in {"application/pdf", "application/x-pdf"} or filename.lower().endswith(".pdf"):
-            tables, figures, sections, _pages = await parse_pdf_assets(
+            tables, figures, sections, _pages, ocr = await parse_pdf_assets(
                 data,
                 settings=settings,
                 user_id=principal.user_id,
                 request_id=batch.id,
             )
             text = "\n\n".join(part for part in [text, tables, *sections] if part.strip())
+            extraction = merge_ocr_extraction(extraction, ocr)
             extraction = {
                 **extraction,
+                "pages": _pages,
                 "tables": 1 if tables.strip() else 0,
                 "figures": len(figures),
             }
@@ -981,7 +987,12 @@ async def submit_batch(
             )
     for url in body.urls:
         try:
-            page = await fetch_readable(url, settings)
+            page = await fetch_readable(
+                url,
+                settings,
+                user_id=principal.user_id,
+                request_id=batch.id,
+            )
         except (UrlSafetyError, UrlFetchError) as exc:
             await record_failure(
                 session,
