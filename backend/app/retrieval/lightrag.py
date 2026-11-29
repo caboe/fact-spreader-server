@@ -21,7 +21,18 @@ FORBIDDEN_PATHS = ("/query", "/query/stream")
 
 
 class LightRAGError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+# FastAPI returns the reason as ``detail``. Only these two 409s are transient: LightRAG is
+# still tearing down another document or classifying a scan. A same-name conflict is a
+# real duplicate and must reach the caller unchanged.
+_TRANSIENT_INSERT_CONFLICTS = (
+    "Document scan is classifying files",
+    "Pipeline is clearing or deleting documents",
+)
 
 
 @dataclass(frozen=True)
@@ -74,7 +85,8 @@ class LightRAGClient:
         if response.status_code >= 400:
             raise LightRAGError(
                 f"LightRAG {method} {path} returned HTTP {response.status_code}: "
-                f"{response.text[:300]}"
+                f"{response.text[:300]}",
+                status_code=response.status_code,
             )
         if not response.content:
             return {}
@@ -99,15 +111,65 @@ class LightRAGClient:
         content: str,
         file_source: str,
         title: str | None = None,
+        timeout_seconds: float = 300.0,
+        retry_interval: float = 0.5,
     ) -> str:
+        """Insert one document, waiting out LightRAG's transient delete/scan 409s.
+
+        ``DELETE /documents/delete_document`` runs in the background. It removes the
+        source from the document list before it clears ``destructive_busy``, so polling
+        that list alone still races: the next insert gets a 409 until the delete releases
+        its exclusive slot. Waiting on ``GET /health`` and retrying only the transient
+        variants closes that window. The same-name 409 is not retried.
+        """
         body: dict[str, Any] = {"text": content, "file_source": file_source}
         if title:
             body["description"] = title
-        payload = await self._request("POST", "/documents/text", json=body)
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            try:
+                payload = await self._request("POST", "/documents/text", json=body)
+                break
+            except LightRAGError as exc:
+                detail = str(exc)
+                if exc.status_code != 409 or not any(
+                    marker in detail for marker in _TRANSIENT_INSERT_CONFLICTS
+                ):
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                await asyncio.sleep(retry_interval)
+                allowed = await self.wait_until_inserts_allowed(
+                    timeout_seconds=remaining, interval=retry_interval
+                )
+                if not allowed:
+                    raise LightRAGError(
+                        "LightRAG kept rejecting inserts after its delete/scan timeout"
+                    ) from exc
         track_id = payload.get("track_id")
         if not isinstance(track_id, str) or not track_id:
             raise LightRAGError("LightRAG accepted the insert without returning a track id")
         return track_id
+
+    async def wait_until_inserts_allowed(
+        self, *, timeout_seconds: float = 300.0, interval: float = 0.5
+    ) -> bool:
+        """Wait until no destructive LightRAG job owns the pipeline slot.
+
+        ``/health`` exposes ``pipeline_destructive_busy``. Older LightRAG builds do not
+        send the field; treating it as false preserves the previous behaviour. A scan's
+        classification window is not exposed there, so a 409 from that window is handled
+        by the bounded retry in :meth:`insert_text`.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            payload = await self._request("GET", "/health")
+            if not payload.get("pipeline_destructive_busy"):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(interval)
 
     async def document_status(self) -> dict[str, Any]:
         return await self._request("GET", "/documents")
@@ -120,31 +182,74 @@ class LightRAGClient:
             "DELETE", "/documents/delete_document", json={"doc_ids": doc_ids}
         )
 
-    async def delete_by_file_source(self, file_sources: list[str]) -> int:
+    async def delete_by_file_source(
+        self,
+        file_sources: list[str],
+        *,
+        timeout_seconds: float = 300.0,
+        retry_interval: float = 0.5,
+    ) -> int:
         """Delete stored documents whose ``file_path`` is one of our ``doc@v`` sources.
 
         LightRAG's delete endpoint addresses its internal document id, not the file
         source; passing the source silently deletes nothing (it answers 200 with a
         warning). Resolve the ids first so a withdrawal or re-index really removes the
         old index entry.
+
+        A lightrag delete can answer ``status: busy`` while another insert is processing.
+        Retrying it is required: treating that response as success leaves the old source
+        in place, and the clean-before-insert path then fails on a same-name conflict.
         """
         wanted = set(file_sources)
         if not wanted:
             return 0
-        payload = await self.document_status()
-        statuses = payload.get("statuses") or {}
-        ids: list[str] = []
-        if isinstance(statuses, dict):
-            for entries in statuses.values():
-                for entry in entries or []:
-                    if isinstance(entry, dict) and (
-                        entry.get("file_path") in wanted or entry.get("id") in wanted
-                    ):
-                        ids.append(str(entry["id"]))
-        if not ids:
-            return 0
-        await self.delete_documents(ids)
-        return len(ids)
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            payload = await self.document_status()
+            statuses = payload.get("statuses") or {}
+            ids: list[str] = []
+            if isinstance(statuses, dict):
+                for entries in statuses.values():
+                    for entry in entries or []:
+                        if isinstance(entry, dict) and (
+                            entry.get("file_path") in wanted or entry.get("id") in wanted
+                        ):
+                            ids.append(str(entry["id"]))
+            if not ids:
+                return 0
+            result = await self.delete_documents(ids)
+            if str(result.get("status") or "").lower() != "busy":
+                return len(ids)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise LightRAGError("LightRAG stayed busy and did not accept the delete")
+            await asyncio.sleep(retry_interval)
+            if not await self.wait_until_pipeline_idle(
+                timeout_seconds=remaining, interval=retry_interval
+            ):
+                raise LightRAGError("LightRAG stayed busy and did not accept the delete")
+
+    async def wait_until_pipeline_idle(
+        self, *, timeout_seconds: float = 300.0, interval: float = 0.5
+    ) -> bool:
+        """Wait until LightRAG accepts a destructive operation.
+
+        ``/health`` reports the same flags the delete endpoint checks before it reserves
+        its slot. Older LightRAG builds omit them; an absent field is treated as idle.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            payload = await self._request("GET", "/health")
+            busy = any(
+                payload.get(field)
+                for field in ("pipeline_busy", "pipeline_scanning", "pipeline_destructive_busy")
+            )
+            pending = int(payload.get("pipeline_pending_enqueues") or 0)
+            if not busy and pending == 0:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(interval)
 
     async def wait_until_sources_absent(
         self, file_sources: list[str], *, timeout_seconds: float = 300.0

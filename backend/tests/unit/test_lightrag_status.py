@@ -125,3 +125,145 @@ async def test_insert_text_requires_the_track_id_used_for_waiting() -> None:
 
     with pytest.raises(LightRAGError, match="track id"):
         await _client(handler).insert_text(content="body", file_source="doc_1@v1")
+
+
+@pytest.mark.asyncio
+async def test_insert_text_waits_for_a_finishing_delete_before_retrying() -> None:
+    """Prevents the clean-before-insert retry from failing while delete still owns the slot.
+
+    LightRAG removes the source from ``GET /documents`` before its background delete clears
+    ``pipeline_status['destructive_busy']``. The old code polled only the document list and
+    inserted into that window, which LightRAG rejects with HTTP 409.
+    """
+    posts = 0
+    health: list[bool] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal posts
+        if request.url.path == "/documents/text":
+            posts += 1
+            if posts == 1:
+                return httpx.Response(
+                    409,
+                    json={
+                        "detail": "Pipeline is clearing or deleting documents. "
+                        "Wait for the running job to finish before submitting new work."
+                    },
+                )
+            return httpx.Response(200, json={"status": "success", "track_id": "track-abc"})
+        if request.url.path == "/health":
+            health.append(True)
+            return httpx.Response(200, json={"pipeline_destructive_busy": len(health) == 1})
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    track_id = await _client(handler).insert_text(
+        content="body", file_source="doc_1@v1", timeout_seconds=1, retry_interval=0.001
+    )
+
+    assert track_id == "track-abc"
+    assert posts == 2
+    assert len(health) == 2
+
+
+@pytest.mark.asyncio
+async def test_insert_text_does_not_retry_a_same_name_conflict() -> None:
+    """A real duplicate must fail instead of waiting for a delete that is not running."""
+    posts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal posts
+        assert request.url.path == "/documents/text"
+        posts += 1
+        return httpx.Response(
+            409,
+            json={
+                "detail": "Document storage already contains 'doc_1@v1' "
+                "(Status: processed). Delete the existing record before re-inserting."
+            },
+        )
+
+    with pytest.raises(LightRAGError, match="already contains"):
+        await _client(handler).insert_text(
+            content="body", file_source="doc_1@v1", timeout_seconds=1, retry_interval=0.001
+        )
+    assert posts == 1
+
+
+@pytest.mark.asyncio
+async def test_wait_until_inserts_allowed_gives_up_when_the_delete_never_finishes() -> None:
+    """A stuck destructive job must not hold the worker forever."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/health"
+        return httpx.Response(200, json={"pipeline_destructive_busy": True})
+
+    assert (
+        await _client(handler).wait_until_inserts_allowed(timeout_seconds=0.01, interval=0.001)
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_delete_by_file_source_retries_after_a_busy_response() -> None:
+    """Prevents a withdrawal or restart from leaving the old source behind.
+
+    The delete endpoint answers HTTP 200 with ``status: busy`` while another insert is
+    processing. The old client returned that as success, so the caller then inserted the
+    same source and LightRAG rejected it as a duplicate.
+    """
+    deletes = 0
+    health: list[bool] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal deletes
+        if request.url.path == "/documents":
+            return httpx.Response(
+                200,
+                json={"statuses": {"processed": [{"id": "internal-1", "file_path": "doc_1@v1"}]}},
+            )
+        if request.url.path == "/documents/delete_document":
+            deletes += 1
+            if deletes == 1:
+                return httpx.Response(200, json={"status": "busy", "message": "Pipeline is busy"})
+            return httpx.Response(200, json={"status": "deletion_started"})
+        if request.url.path == "/health":
+            health.append(True)
+            return httpx.Response(
+                200,
+                json={
+                    "pipeline_busy": len(health) == 1,
+                    "pipeline_scanning": False,
+                    "pipeline_pending_enqueues": 0,
+                },
+            )
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    deleted = await _client(handler).delete_by_file_source(
+        ["doc_1@v1"], timeout_seconds=1, retry_interval=0.001
+    )
+
+    assert deleted == 1
+    assert deletes == 2
+    assert len(health) == 2
+
+
+@pytest.mark.asyncio
+async def test_delete_by_file_source_fails_when_a_busy_pipeline_never_finishes() -> None:
+    """A stuck pipeline must fail the delete instead of pretending it succeeded."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/documents":
+            return httpx.Response(
+                200,
+                json={"statuses": {"processed": [{"id": "internal-1", "file_path": "doc_1@v1"}]}},
+            )
+        if request.url.path == "/documents/delete_document":
+            return httpx.Response(200, json={"status": "busy"})
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"pipeline_busy": True})
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    with pytest.raises(LightRAGError, match="stayed busy"):
+        await _client(handler).delete_by_file_source(
+            ["doc_1@v1"], timeout_seconds=0.01, retry_interval=0.001
+        )

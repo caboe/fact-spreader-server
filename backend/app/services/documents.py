@@ -35,7 +35,7 @@ from app.core.ids import new_id, sha256_text, utcnow
 from app.db.models import Document, DocumentVersion, Instance, Result
 from app.db.models import Job as JobRow
 from app.llm.client import LLMClient
-from app.retrieval.lightrag import LightRAGClient
+from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.checks import create_check_job
 from app.services.image_input import extract_image_text, prepare_image
 from app.services.input_reader import (
@@ -532,11 +532,12 @@ async def run_document_index_job(
     await session.commit()
     file_source = f"{document.id}@v{document.version}"
     if payload.get("clean_before_insert"):
-        # A restarted job may follow a partial insert. Remove the old source first and
-        # wait until LightRAG's asynchronous deletion has finished, so the insert cannot
-        # fail on a duplicate source or leave two versions of the document.
+        # A restarted job may follow a partial insert. Remove the old source first; the
+        # client retries a busy delete, and the insert waits out the async delete before
+        # retrying (DECISIONS.md D83).
         await lightrag.delete_by_file_source([file_source])
-        await lightrag.wait_until_sources_absent([file_source])
+        if not await lightrag.wait_until_sources_absent([file_source]):
+            raise LightRAGError("LightRAG did not remove the previous document source")
     track_id = await lightrag.insert_text(
         content=strip_publisher_footer(version.content_md),
         file_source=file_source,

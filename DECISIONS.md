@@ -1444,3 +1444,26 @@ would invalidate citations and the LightRAG source.
 **Rejected:** overwriting the current version (destroys history), auto-approving the new
 version (silently changes the corpus), re-fetching the URL (the page may have changed), and
 allowing approved documents without withdrawal (citation and index inconsistency).
+
+## D83 — Index retries wait out LightRAG's busy and destructive slots
+
+**What:** `LightRAGClient.delete_by_file_source` retries a delete that LightRAG answers
+with `status: busy`, polling `GET /health` until the pipeline is idle. `insert_text` treats
+the two transient 409 details — a scan classifying files or a clear/delete in flight — as
+retryable and waits for `pipeline_destructive_busy` to clear; both paths use a bounded
+300-second deadline. The same-name 409 (`Document storage already contains ...`) is raised
+immediately. The clean-before-insert path now also fails when the old source does not
+disappear.
+
+**Why:** the clean-before-insert path polled the document list until the source disappeared.
+LightRAG v1.5.0 removes the source from that list before its background delete releases
+`destructive_busy`, so the insert landed inside the delete and was rejected with HTTP 409.
+A delete requested while another insert was processing returned HTTP 200 with
+`status: busy`; the old client treated that as success and left the source behind. Seven
+stale documents failed exactly this way. Polling the list alone cannot close either window,
+and retrying a genuine duplicate would loop instead of reporting it.
+
+**Rejected:** treating a 409 or a `busy` delete as success (leaves the old source in place),
+treating every 409 as retryable without reading its detail (hides duplicate sources),
+sleeping a fixed interval after delete (still races on a slow graph clear), and adding a
+fork or including a LightRAG patch (AGENTS.md invariant 7).
