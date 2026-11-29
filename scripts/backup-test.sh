@@ -48,6 +48,17 @@ echo "restoring $BACKUP/app.dump"
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --clean --if-exists' \
   < "$BACKUP/app.dump"
 
+RAW_EXPECTED="$(sed -n 's/^raw_versions=//p' "$BACKUP/summary.txt" | tail -1)"
+if [[ -n "$RAW_EXPECTED" ]]; then
+  RAW_ACTUAL="$("${COMPOSE[@]}" exec -T postgres sh -ec \
+    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*) from document_versions where raw_bytes is not null and octet_length(raw_bytes) > 0"')"
+  if [[ "$RAW_ACTUAL" != "$RAW_EXPECTED" ]]; then
+    echo "raw original count mismatch: backup=$RAW_EXPECTED restored=$RAW_ACTUAL" >&2
+    exit 1
+  fi
+  echo "restored raw document originals: $RAW_ACTUAL"
+fi
+
 echo "starting backend, worker and LightRAG"
 "${COMPOSE[@]}" up -d backend worker lightrag --scale worker=4 --no-build
 for _ in $(seq 1 120); do

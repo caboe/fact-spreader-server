@@ -94,6 +94,10 @@ make backup                    # backups/<timestamp>/app.dump + summary + SHA256
 make backup-test [BACKUP]      # restores into a disposable project, reindexes, runs a check
 ```
 
+The backup summary records `documents`, `users`, `raw_versions` and `raw_bytes`.
+`backup-test` compares the restored raw-version count with the summary and reports it
+before running the check, so a dump that silently lost originals fails the test.
+
 `backup-test` uses a separate Compose project (`fs-backup-test-*`), alternate ports and
 throwaway volumes, restores the dump, starts the stack, rebuilds the corpus from approved
 documents and runs one real check. It never touches the running project. Keep
