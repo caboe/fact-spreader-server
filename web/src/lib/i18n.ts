@@ -249,6 +249,13 @@ const en: Catalog = {
   'admin.four_eyes_source_instance': 'Currently set on this instance.',
   'admin.four_eyes_source_environment':
     'Currently inherited from FOUR_EYES_ENABLED; saving writes an instance value.',
+  'admin.backups': 'Backups',
+  'admin.backup_last': 'Last backup {date}.',
+  'admin.backup_counts': '{documents} documents · {versions} stored originals · {bytes} bytes.',
+  'admin.backup_git': 'Application commit {commit}.',
+  'admin.backup_never': 'No backup has been recorded yet.',
+  'admin.backup_hint':
+    'Backups and restore tests run on the host with make backup and make backup-test. The app only records the last successful dump; it never reads the backup files.',
   'admin.budgets': 'Monthly role budgets (USD)',
   'admin.budgets_hint': 'Leave empty for no role ceiling. The instance and user ceilings still apply.',
   'admin.saved': 'Saved.',
@@ -828,6 +835,13 @@ const de: Catalog = {
   'admin.four_eyes_source_instance': 'Derzeit auf dieser Instanz gesetzt.',
   'admin.four_eyes_source_environment':
     'Derzeit aus FOUR_EYES_ENABLED geerbt; Speichern setzt einen Instanzwert.',
+  'admin.backups': 'Sicherungen',
+  'admin.backup_last': 'Letzte Sicherung {date}.',
+  'admin.backup_counts': '{documents} Dokumente · {versions} gespeicherte Originale · {bytes} Bytes.',
+  'admin.backup_git': 'Anwendungs-Commit {commit}.',
+  'admin.backup_never': 'Noch keine Sicherung aufgezeichnet.',
+  'admin.backup_hint':
+    'Sicherungen und Wiederherstellungstests laufen auf dem Host mit make backup und make backup-test. Die Anwendung zeichnet nur den letzten erfolgreichen Dump auf; sie liest die Sicherungsdateien nie.',
   'admin.budgets': 'Monatliche Rollen-Budgets (USD)',
   'admin.budgets_hint': 'Leer lassen für kein Rollenlimit. Instanz- und Nutzerlimits gelten weiterhin.',
   'admin.saved': 'Gespeichert.',
@@ -1409,6 +1423,14 @@ const fr: Catalog = {
   'admin.four_eyes_source_instance': 'Défini actuellement sur cette instance.',
   'admin.four_eyes_source_environment':
     'Hérité actuellement de FOUR_EYES_ENABLED ; enregistrer crée une valeur d’instance.',
+  'admin.backups': 'Sauvegardes',
+  'admin.backup_last': 'Dernière sauvegarde {date}.',
+  'admin.backup_counts':
+    '{documents} documents · {versions} originaux stockés · {bytes} octets.',
+  'admin.backup_git': 'Commit applicatif {commit}.',
+  'admin.backup_never': 'Aucune sauvegarde enregistrée.',
+  'admin.backup_hint':
+    'Les sauvegardes et les tests de restauration s’exécutent sur l’hôte avec make backup et make backup-test. L’application ne conserve que la dernière sauvegarde réussie ; elle ne lit jamais les fichiers.',
   'admin.budgets': 'Budgets mensuels par rôle (USD)',
   'admin.budgets_hint': 'Laisser vide pour aucun plafond de rôle. Les plafonds d’instance et d’utilisateur s’appliquent toujours.',
   'admin.saved': 'Enregistré.',
@@ -1990,6 +2012,14 @@ const es: Catalog = {
   'admin.four_eyes_source_instance': 'Actualmente definido en esta instancia.',
   'admin.four_eyes_source_environment':
     'Actualmente heredado de FOUR_EYES_ENABLED; guardar crea un valor de instancia.',
+  'admin.backups': 'Copias de seguridad',
+  'admin.backup_last': 'Última copia {date}.',
+  'admin.backup_counts':
+    '{documents} documentos · {versions} originales guardados · {bytes} bytes.',
+  'admin.backup_git': 'Commit de la aplicación {commit}.',
+  'admin.backup_never': 'Aún no se ha registrado ninguna copia.',
+  'admin.backup_hint':
+    'Las copias y las pruebas de restauración se ejecutan en el host con make backup y make backup-test. La aplicación solo registra la última copia correcta; nunca lee los archivos.',
   'admin.budgets': 'Presupuestos mensuales por rol (USD)',
   'admin.budgets_hint': 'Dejar vacío para sin límite de rol. Los límites de instancia y usuario siguen aplicándose.',
   'admin.saved': 'Guardado.',

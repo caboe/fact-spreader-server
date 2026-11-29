@@ -134,5 +134,6 @@ item from Phase 4.
 
 The deferred settings items have been built since this report: API-key management (D85),
 retention status and a manual run in admin settings (D87), and the four-eyes instance
-policy with an environment default (D88). Backup status remains an operator task outside
-the app: `make backup` and `make backup-test` are documented in `docs/OPERATING.md`.
+policy with an environment default (D88). Backup execution and restore tests remain host
+operations (`make backup`, `make backup-test`), but the admin settings page now shows the
+metadata recorded by the last successful dump (D89).

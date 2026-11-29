@@ -302,3 +302,51 @@ async def test_four_eyes_environment_default_is_kept_until_an_instance_value_exi
 
     still_instance = await client.get("/v1/config/four-eyes")
     assert still_instance.json() == {"enabled": False, "source": "instance"}
+
+
+@pytest.mark.asyncio
+async def test_backup_status_reads_only_recorded_metadata(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.core.ids import utcnow
+    from app.db.models import Setting
+
+    empty = await client.get("/v1/config/backup")
+    assert empty.status_code == 200
+    assert empty.json()["last_backup_at"] is None
+
+    async with app.state.db.session_factory() as session:
+        session.add(
+            Setting(
+                key="backup.last_run",
+                value={
+                    "created_at": "2026-11-29T13:37:36Z",
+                    "documents": 661,
+                    "users": 5,
+                    "raw_versions": 3,
+                    "raw_bytes": 591367,
+                    "git": "abcdef0123456789",
+                    "sha256": "abc123",
+                },
+                updated_at=utcnow(),
+            )
+        )
+        await session.commit()
+
+    status = await client.get("/v1/config/backup")
+    assert status.status_code == 200
+    body = status.json()
+    assert body["last_backup_at"] == "2026-11-29T13:37:36Z"
+    assert body["documents"] == 661
+    assert body["raw_versions"] == 3
+    assert body["git_commit"] == "abcdef0123456789"
+    assert "app.dump" not in str(body)
+
+    async with app.state.db.session_factory() as session:
+        row = await session.get(Setting, "backup.last_run")
+        assert row is not None
+        row.value = {"created_at": "not-a-date"}
+        await session.commit()
+    malformed = await client.get("/v1/config/backup")
+    assert malformed.status_code == 200
+    assert malformed.json()["last_backup_at"] is None

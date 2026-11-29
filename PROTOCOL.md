@@ -1834,7 +1834,9 @@ no-store` on authenticated responses containing user data.
 `GET /v1/config/retention` reports the configured periods, the rows due at the next run
 and the last run; `POST /v1/config/retention/run` with `{"dry_run": true|false}` starts a
 run. Both require `config:manage`; a run writes an audit entry attributed to the calling
-user (the CLI run is attributed to the system).
+user (the CLI run is attributed to the system). `GET /v1/config/backup` returns the
+metadata the host backup script recorded; it never exposes the dump or its path. The
+endpoint also requires `config:manage`.
 
 Deleting a chat removes the conversation and its messages but keeps checked claims in the
 archive with no author, URL or platform. QS deletion of an archive entry is soft-delete

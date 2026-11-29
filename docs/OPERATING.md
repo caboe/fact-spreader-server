@@ -131,10 +131,16 @@ The backup summary records `documents`, `users`, `raw_versions` and `raw_bytes`.
 `backup-test` compares the restored raw-version count with the summary and reports it
 before running the check, so a dump that silently lost originals fails the test.
 
+After a successful dump, `backup.sh` records the timestamp, counts, commit and dump
+checksum in the settings table. The admin **Backups** panel shows that metadata; it never
+reads the backup files. A failed status write only prints a warning, because the dump is
+already complete.
+
 `backup-test` uses a separate Compose project (`fs-backup-test-*`), alternate ports and
 throwaway volumes, restores the dump, starts the stack, rebuilds the corpus from approved
-documents and runs one real check. It never touches the running project. Keep
-`backups/` off the repository (it is git-ignored) and copy it to durable storage.
+documents and runs one real check. It never touches the running project. The app does not
+record restore-test results; keep the terminal output with the backup. Keep `backups/` off
+the repository (it is git-ignored) and copy it to durable storage.
 
 ## Re-index
 

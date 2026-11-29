@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import {
     ApiError,
+    getBackupStatus,
     getBudgets,
     getDataFlow,
     getFourEyes,
@@ -11,6 +12,7 @@
     setBudgets,
     setDataFlow,
     setFourEyes,
+    type BackupStatus,
     type DataFlowPolicy,
     type FourEyesStatus,
     type RetentionStatus,
@@ -25,6 +27,7 @@
   let notice = $state('');
   let busy = $state(false);
   let fourEyes = $state<FourEyesStatus>({ enabled: false, source: 'environment' });
+  let backup = $state<BackupStatus | null>(null);
   let retention = $state<RetentionStatus | null>(null);
   let retentionBusy = $state(false);
   let retentionError = $state('');
@@ -34,13 +37,15 @@
 
   async function load(): Promise<void> {
     try {
-      const [flow, roles, roleBudgets, retentionStatus, fourEyesStatus] = await Promise.all([
-        getDataFlow(),
-        listRoles(),
-        getBudgets(),
-        getRetention(),
-        getFourEyes(),
-      ]);
+      const [flow, roles, roleBudgets, retentionStatus, fourEyesStatus, backupStatus] =
+        await Promise.all([
+          getDataFlow(),
+          listRoles(),
+          getBudgets(),
+          getRetention(),
+          getFourEyes(),
+          getBackupStatus(),
+        ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
       budgets = Object.fromEntries(
@@ -48,6 +53,7 @@
       );
       retention = retentionStatus;
       fourEyes = fourEyesStatus;
+      backup = backupStatus;
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
     }
@@ -117,6 +123,8 @@
     </label>
     <p class="hint">{tr('admin.data_flow_hint')}</p>
   </section>
+
+
 
   <section class="panel">
     <h2>{tr('admin.four_eyes')}</h2>
@@ -190,6 +198,26 @@
       {tr('admin.retention_run')}
     </button>
   </div>
+</section>
+
+<section class="panel">
+  <h2>{tr('admin.backups')}</h2>
+  {#if backup?.last_backup_at}
+    <p>{tr('admin.backup_last', { date: new Date(backup.last_backup_at).toLocaleString() })}</p>
+    <p class="hint">
+      {tr('admin.backup_counts', {
+        documents: backup.documents ?? 0,
+        versions: backup.raw_versions ?? 0,
+        bytes: backup.raw_bytes ?? 0,
+      })}
+    </p>
+    {#if backup.git_commit}
+      <p class="hint">{tr('admin.backup_git', { commit: backup.git_commit.slice(0, 12) })}</p>
+    {/if}
+  {:else}
+    <p>{tr('admin.backup_never')}</p>
+  {/if}
+  <p class="hint">{tr('admin.backup_hint')}</p>
 </section>
 
 <style>

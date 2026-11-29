@@ -303,6 +303,7 @@ export type RoleBudgets = components['schemas']['RoleBudgets'];
 export type RetentionStatus = components['schemas']['RetentionStatus'];
 export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
+export type BackupStatus = components['schemas']['BackupStatus'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -377,6 +378,10 @@ export async function setBudgets(roles: Record<string, number>): Promise<RoleBud
     method: 'PUT',
     body: JSON.stringify({ roles }),
   });
+}
+
+export async function getBackupStatus(): Promise<BackupStatus> {
+  return request('/v1/config/backup');
 }
 
 export async function getFourEyes(): Promise<FourEyesStatus> {

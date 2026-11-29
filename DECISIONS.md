@@ -1565,3 +1565,21 @@ an operator changes it, and the audit names who changed a safety rule.
 **Rejected:** keeping the flag environment-only (no UI toggle), defaulting the column to
 `false` (changes existing deployments during migration), and a per-document override
 (the policy is instance-wide and belongs to the approval check, not to individual editors).
+
+## D89 — The app shows backup metadata, never backup files
+
+**What:** `scripts/backup.sh` records the dump timestamp, document/user/original counts,
+commit and dump checksum in `settings["backup.last_run"]` after the dump and its
+`SHA256SUMS` are written. `GET /v1/config/backup` returns that row to `config:manage`; the
+admin settings page renders it. A failed status write is a warning, not a backup failure.
+
+**Why:** a backup status screen must not require mounting the backup directory into the
+application container: the dump contains every authored document and is more sensitive
+than the running app's normal data flow. Metadata recorded by the script gives the
+operator the useful facts without that access. Restore tests run against a disposable
+project, so their outcome stays in the operator's terminal rather than being inferred.
+
+**Rejected:** mounting `backups/` read-only into the backend (exposes full dumps),
+running `pg_dump` from the app (the app would need credentials and produce untested
+backups), and showing a green "backup healthy" claim from this row alone (it proves a dump
+was written, not that it restores).

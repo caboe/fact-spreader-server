@@ -586,6 +586,16 @@ class FourEyesRequest(RequestModel):
     enabled: bool
 
 
+class BackupStatus(ApiModel):
+    last_backup_at: datetime | None = None
+    documents: int | None = None
+    users: int | None = None
+    raw_versions: int | None = None
+    raw_bytes: int | None = None
+    git_commit: str | None = None
+    sha256: str | None = None
+
+
 class RoleBudgets(ApiModel):
     roles: dict[str, float] = Field(default_factory=dict)
 

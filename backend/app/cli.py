@@ -530,6 +530,14 @@ def main() -> None:
     sub.add_parser("spend", help="show the current month's usage")
     retention = sub.add_parser("retention", help="redact old contexts and clean job events")
     retention.add_argument("--dry-run", action="store_true")
+    backup = sub.add_parser("record-backup", help="record backup metadata for the admin status")
+    backup.add_argument("--created-at", required=True)
+    backup.add_argument("--documents", type=int, required=True)
+    backup.add_argument("--users", type=int, required=True)
+    backup.add_argument("--raw-versions", type=int, required=True)
+    backup.add_argument("--raw-bytes", type=int, required=True)
+    backup.add_argument("--git", default="")
+    backup.add_argument("--sha256", default="")
     args = parser.parse_args()
     settings = get_settings()
     if args.command == "bootstrap":
@@ -540,9 +548,57 @@ def main() -> None:
         code = asyncio.run(create_key(settings, args.email, args.name))
     elif args.command == "retention":
         code = asyncio.run(retention_job(settings, dry_run=args.dry_run))
+    elif args.command == "record-backup":
+        code = asyncio.run(
+            record_backup(
+                settings,
+                created_at=args.created_at,
+                documents=args.documents,
+                users=args.users,
+                raw_versions=args.raw_versions,
+                raw_bytes=args.raw_bytes,
+                git_commit=args.git,
+                sha256=args.sha256,
+            )
+        )
     else:
         code = asyncio.run(spend(settings))
     raise SystemExit(code)
+
+
+async def record_backup(
+    settings: Settings,
+    *,
+    created_at: str,
+    documents: int,
+    users: int,
+    raw_versions: int,
+    raw_bytes: int,
+    git_commit: str,
+    sha256: str,
+) -> int:
+    database = Database(settings)
+    try:
+        async with database.session_factory() as session:
+            value = {
+                "created_at": created_at,
+                "documents": documents,
+                "users": users,
+                "raw_versions": raw_versions,
+                "raw_bytes": raw_bytes,
+                "git": git_commit,
+                "sha256": sha256,
+            }
+            row = await session.get(Setting, "backup.last_run")
+            if row is None:
+                session.add(Setting(key="backup.last_run", value=value, updated_at=utcnow()))
+            else:
+                row.value = value
+                row.updated_at = utcnow()
+            await session.commit()
+    finally:
+        await database.dispose()
+    return 0
 
 
 async def retention_job(settings: Settings, *, dry_run: bool) -> int:

@@ -120,6 +120,16 @@ const USERS = {
   ],
 };
 
+const BACKUP = {
+  last_backup_at: '2026-11-29T13:37:36Z',
+  documents: 661,
+  users: 5,
+  raw_versions: 3,
+  raw_bytes: 591367,
+  git_commit: 'abcdef0123456789',
+  sha256: 'abc123',
+};
+
 const FOUR_EYES = { enabled: false, source: 'environment' };
 let fourEyesState = { ...FOUR_EYES };
 
@@ -187,6 +197,13 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route('**/v1/config/budgets', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ roles: {} }) }),
+  );
+  await page.route('**/v1/config/backup', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(BACKUP),
+    }),
   );
   await page.route('**/v1/config/four-eyes', async (route) => {
     if (route.request().method() === 'PUT') {
@@ -290,6 +307,8 @@ test('settings expose the data-flow policy and re-index stays disabled until con
   await expect(page.getByRole('heading', { name: 'Data-flow policy' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Data retention' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Four-eyes approval' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backups' })).toBeVisible();
+  await expect(page.getByText('661 documents')).toBeVisible();
   await expect(
     page.getByLabel('Allow data to leave the instance (external providers)'),
   ).toBeChecked();

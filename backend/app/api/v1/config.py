@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
+    BackupStatus,
     CapabilityProbeReport,
     CapabilityProbeRequest,
     ChecklistOverrideRequest,
@@ -54,6 +55,7 @@ from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.llm.client import LLMClient
 from app.services import (
+    backup_status,
     four_eyes,
     methodology_overrides,
     persona_overrides,
@@ -172,6 +174,11 @@ async def set_data_flow(
     session: SessionDep,
 ) -> DataFlowPolicy:
     return await registry.set_data_flow(session, body)
+
+
+@router.get("/backup", response_model=BackupStatus)
+async def get_backup_status(principal: ConfigManage, session: SessionDep) -> BackupStatus:
+    return await backup_status.latest_backup(session)
 
 
 @router.get("/four-eyes", response_model=FourEyesStatus)
