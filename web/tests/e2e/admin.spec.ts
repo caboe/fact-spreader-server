@@ -122,6 +122,24 @@ const USERS = {
 
 const INSTANCE_BUDGET = { monthly_budget_usd: 15, spent_usd: 1.25, remaining_usd: 13.75 };
 
+const AUDIT = {
+  items: [
+    {
+      id: 'aud_1',
+      actor_id: 'usr_test',
+      actor_type: 'user',
+      action: 'document_rejected',
+      object_type: 'document',
+      object_id: 'doc_1',
+      detail: { reason: 'duplicate', batch: true },
+      created_at: '2026-11-29T12:00:00Z',
+    },
+  ],
+  total: 1,
+  limit: 50,
+  offset: 0,
+};
+
 const BACKUP = {
   last_backup_at: '2026-11-29T13:37:36Z',
   documents: 661,
@@ -199,6 +217,13 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route('**/v1/config/budgets', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ roles: {} }) }),
+  );
+  await page.route('**/v1/config/audit**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(AUDIT),
+    }),
   );
   await page.route('**/v1/config/instance-budget', async (route) => {
     if (route.request().method() === 'PUT') {
@@ -353,6 +378,20 @@ test('settings expose the data-flow policy and re-index stays disabled until con
   await expect(start).toBeEnabled();
 });
 
+
+test('the audit log lists operator events and passes axe', async ({ page }) => {
+  await page.goto('/admin/audit');
+  await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible();
+  await expect(page.getByText('document_rejected')).toBeVisible();
+  await expect(page.getByText('usr_test')).toBeVisible();
+  await page.locator('details summary').first().click();
+  await expect(page.getByText(/duplicate/)).toBeVisible();
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
 
 test('the admin screens have wide, dark and narrow captures', async ({ page }) => {
   const screens: [string, string][] = [

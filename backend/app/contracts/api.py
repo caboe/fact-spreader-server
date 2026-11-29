@@ -1349,3 +1349,21 @@ class InstanceBudgetStatus(ApiModel):
 
 class InstanceBudgetRequest(RequestModel):
     monthly_budget_usd: float = Field(gt=0, le=1_000_000)
+
+
+class AuditEntry(ApiModel):
+    id: str
+    actor_id: str | None = None
+    actor_type: str = "user"
+    action: str
+    object_type: str | None = None
+    object_id: str | None = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+class AuditPage(ApiModel):
+    items: list[AuditEntry] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 50
+    offset: int = 0

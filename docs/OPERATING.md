@@ -118,6 +118,15 @@ worker also parses documents). The fixtures and measured trade-offs are in
 environment and every change is audited. An instance that never saved the setting keeps
 following the environment.
 
+## Audit log
+
+The admin **Audit log** page lists who changed what and when: approvals, rejections,
+re-indexes, retention runs, four-eyes and budget changes, API-key events and setup. Filter
+by action, actor or object type; the table pages through the newest entries first. Detail
+keys that look like secrets (`password`, `secret`, `token`, `hash`, bare `key`) are removed
+before the response; document content is never part of an audit row. Rows follow the audit
+retention period (one year) from PROTOCOL §15.
+
 ## Backup and restore
 
 Uploaded originals, fetched URL bodies and approved text live in the application database

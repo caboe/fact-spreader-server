@@ -306,6 +306,8 @@ export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type BackupStatus = components['schemas']['BackupStatus'];
 export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
 export type InstanceBudgetStatus = components['schemas']['InstanceBudgetStatus'];
+export type AuditEntry = components['schemas']['AuditEntry'];
+export type AuditPage = components['schemas']['AuditPage'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -373,6 +375,20 @@ export async function setDataFlow(policy: DataFlowPolicy): Promise<DataFlowPolic
 
 export async function getBudgets(): Promise<RoleBudgets> {
   return request('/v1/config/budgets');
+}
+
+export async function listAudit(params: {
+  action?: string;
+  actor_id?: string;
+  object_type?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<AuditPage> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  return request(`/v1/config/audit?${query.toString()}`);
 }
 
 export async function getInstanceBudget(): Promise<InstanceBudgetStatus> {

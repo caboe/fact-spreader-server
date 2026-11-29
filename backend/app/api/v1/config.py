@@ -6,12 +6,16 @@ assignment endpoint and the model list use the same rule from ``services.capabil
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
+    AuditEntry,
+    AuditPage,
     BackupStatus,
     CapabilityProbeReport,
     CapabilityProbeRequest,
@@ -55,6 +59,7 @@ from app.contracts.api import (
     RoleInfo,
 )
 from app.core.errors import AppError
+from app.db.models import AuditLog
 from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.llm.client import LLMClient
@@ -183,6 +188,87 @@ async def set_data_flow(
     session: SessionDep,
 ) -> DataFlowPolicy:
     return await registry.set_data_flow(session, body)
+
+
+_AUDIT_DETAIL_DROP = ("password", "secret", "token", "hash")
+_AUDIT_DETAIL_DROP_EXACT = {"key", "api_key"}
+
+
+def _audit_detail(value: Any) -> Any:
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for key, item in value.items():
+            lowered = str(key).lower()
+            if lowered in _AUDIT_DETAIL_DROP_EXACT or any(
+                marker in lowered for marker in _AUDIT_DETAIL_DROP
+            ):
+                continue
+            cleaned[str(key)] = _audit_detail(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_audit_detail(item) for item in value]
+    return value
+
+
+@router.get("/audit", response_model=AuditPage)
+async def list_audit(
+    principal: ConfigManage,
+    session: SessionDep,
+    action: str | None = None,
+    actor_id: str | None = None,
+    object_type: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> AuditPage:
+    filters = []
+    if action:
+        filters.append(AuditLog.action.contains(action, autoescape=True))
+    if actor_id:
+        filters.append(AuditLog.actor_id == actor_id)
+    if object_type:
+        filters.append(AuditLog.object_type == object_type)
+    if since is not None:
+        filters.append(AuditLog.created_at >= _aware(since))
+    if until is not None:
+        filters.append(AuditLog.created_at <= _aware(until))
+    total = (await session.execute(select(func.count(AuditLog.id)).where(*filters))).scalar_one()
+    rows = (
+        (
+            await session.execute(
+                select(AuditLog)
+                .where(*filters)
+                .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return AuditPage(
+        items=[
+            AuditEntry(
+                id=row.id,
+                actor_id=row.actor_id,
+                actor_type=row.actor_type,
+                action=row.action,
+                object_type=row.object_type,
+                object_id=row.object_id,
+                detail=_audit_detail(dict(row.detail or {})),
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
+        total=int(total),
+        limit=limit,
+        offset=offset,
+    )
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 @router.get("/backup", response_model=BackupStatus)

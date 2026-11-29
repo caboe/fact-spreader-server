@@ -1620,3 +1620,21 @@ ceilings makes the hierarchy visible, and the audit names who changed a spend co
 folding the instance value into the role-budget endpoint (different scope, different audit
 event and different validation), and auto-saving on blur (a budget change is a deliberate
 policy change and needs the explicit save).
+
+## D92 — The audit log is a read-only admin view with secret-key redaction
+
+**What:** `GET /v1/config/audit` returns newest-first audit rows with filters for action
+substring, actor, object type and time, plus limit/offset pagination. It requires
+`config:manage`. Detail dictionaries drop keys containing `password`, `secret`, `token` or
+`hash` and the bare `key`/`api_key`; `key_prefix` and identifiers survive. The admin page
+renders the rows and a collapsible detail JSON.
+
+**Why:** the audit log already recorded the new settings changes, but an operator could only
+read it in the database. The viewer makes those decisions inspectable without exposing the
+dump or adding a second audit store. Redaction is defense in depth: audit writers must not
+store secrets, but a future mistake should not turn the viewer into a leak.
+
+**Rejected:** exposing the raw `audit_log` table through an ORM dump (no redaction), adding
+a separate compliance database (duplicates the source of truth), and letting every
+`usage:read` or `quality:read` holder see actor identities (the admin scope already owns
+these mutations and the audit trail).
