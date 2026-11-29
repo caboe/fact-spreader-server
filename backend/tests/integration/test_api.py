@@ -457,6 +457,9 @@ async def test_a_device_token_is_scoped_and_revocable(app: Any, client: httpx.As
     ) as device_client:
         models = await device_client.get("/v1/models")
         assert models.status_code == 200
+    listed = await client.get("/v1/devices")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()[0]["last_seen_at"] is not None
     revoked = await client.delete(f"/v1/devices/{payload['device']['id']}")
     assert revoked.status_code == 204
     async with httpx.AsyncClient(

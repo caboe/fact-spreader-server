@@ -29,6 +29,9 @@ from app.db.session import get_session
 
 SESSION_COOKIE = "fs_session"
 SESSION_HOURS = 12
+# A key or device is touched at most this often; committing on every request would add
+# a write per read for a display-only timestamp.
+TOUCH_INTERVAL = timedelta(minutes=5)
 TOTP_ISSUER = "Fact Spreader"
 TOTP_REQUIRED_PERMISSIONS = frozenset(
     {"config:manage", "methodology:manage", "users:manage", "documents:review", "quality:read"}
@@ -100,7 +103,9 @@ async def _authenticate_token(session: AsyncSession, token: str) -> Principal:
     if not user.is_active:
         raise _authentication_error("The user is inactive.")
     permissions = frozenset(key.permissions) & effective_permissions(user)
-    key.last_used_at = now
+    if key.last_used_at is None or now - key.last_used_at >= TOUCH_INTERVAL:
+        key.last_used_at = now
+        await session.commit()
     return Principal(
         user_id=user.id,
         principal_id=f"key_{key.id}",
@@ -127,7 +132,9 @@ async def _authenticate_device(session: AsyncSession, token: str) -> Principal:
     if device.revoked_at is not None or not user.is_active:
         raise _authentication_error("The device token is revoked or the user is inactive.")
     permissions = frozenset(device.permissions) & effective_permissions(user)
-    device.last_seen_at = now
+    if device.last_seen_at is None or now - device.last_seen_at >= TOUCH_INTERVAL:
+        device.last_seen_at = now
+        await session.commit()
     return Principal(
         user_id=user.id,
         principal_id=f"dev_{device.id}",

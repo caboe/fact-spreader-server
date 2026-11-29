@@ -261,6 +261,9 @@ async def test_api_keys_are_shown_once_scoped_to_the_owner_and_revocable(app: An
         )
         assert login.status_code == 200, login.text
         browser.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+        after_use = await browser.get("/api/api-keys")
+        assert after_use.status_code == 200, after_use.text
+        assert after_use.json()[0]["last_used_at"] is not None
         revoked = await browser.delete(f"/api/api-keys/{key_id}")
         assert revoked.status_code == 204, revoked.text
 
