@@ -29,6 +29,10 @@ full `fc_live_…` token once, lists only the user's keys, and supports immediat
 the same token once. Key management requires a browser session and completed TOTP where the
 account needs it, so an API key cannot create a successor after revocation.
 
+The curation page's **Persona preview** renders a fixed housing sample through the real
+renderer. It does not run retrieval or verification and creates no archive entry, but it
+charges one render and one judge call, so the gateway budget still applies.
+
 ## Health and logs
 
 ```bash

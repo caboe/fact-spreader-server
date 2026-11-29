@@ -136,4 +136,6 @@ The deferred settings items have been built since this report: API-key managemen
 retention status and a manual run in admin settings (D87), and the four-eyes instance
 policy with an environment default (D88). Backup execution and restore tests remain host
 operations (`make backup`, `make backup-test`), but the admin settings page now shows the
-metadata recorded by the last successful dump (D89).
+metadata recorded by the last successful dump (D89). The curation page also has a persona
+preview: it renders a fixed sample report per persona, without retrieval or verification, so
+only the narrative changes (D90). A full sample check per persona remains a paid evaluation.

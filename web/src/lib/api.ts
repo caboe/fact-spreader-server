@@ -304,6 +304,7 @@ export type RetentionStatus = components['schemas']['RetentionStatus'];
 export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type BackupStatus = components['schemas']['BackupStatus'];
+export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -821,6 +822,13 @@ export async function savePersona(
   return request(`/v1/config/personas/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify(body),
+  });
+}
+
+export async function previewPersona(id: string, language: string): Promise<PersonaPreview> {
+  return request(`/v1/config/personas/${encodeURIComponent(id)}/preview`, {
+    method: 'POST',
+    body: JSON.stringify({ language }),
   });
 }
 

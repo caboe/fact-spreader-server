@@ -64,6 +64,19 @@ const PERSONAS = [
   },
 ];
 
+const PREVIEW = {
+  persona_id: 'factcheck:analyst',
+  persona_name: 'Analyst',
+  persona_version: 1,
+  language: 'en',
+  sample_claim: 'Rents rose by 8 percent in 2025.',
+  text: 'Preview narrative [E1]. The figure is real for new leases.',
+  format: 'persona',
+  model_id: 'fs-chat',
+  consistency: { passed: true, attempts: 1, fallback: false, checks: [] },
+  warnings: [],
+};
+
 const METHODOLOGY = {
   patterns_version: 'patterns-1',
   version: 2,
@@ -114,6 +127,17 @@ async function mockApi(page: Page): Promise<{ bodies: Record<string, string[]> }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PUBLISHERS) });
   });
   await page.route('**/v1/config/personas**', async (route) => {
+    if (
+      route.request().method() === 'POST' &&
+      route.request().url().endsWith('/preview')
+    ) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(PREVIEW),
+      });
+      return;
+    }
     if (route.request().method() === 'PUT') {
       bodies.personas?.push(route.request().postData() ?? '');
       await route.fulfill({
@@ -163,6 +187,9 @@ test('settings save and reload and the moderation console reports a pass', async
   await page.getByLabel('Tone Analyst').fill('warm');
   await page.getByRole('row', { name: /Analyst/ }).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Analyst saved.' })).toBeVisible();
+
+  await page.getByRole('row', { name: /Analyst/ }).getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByText('Preview narrative [E1].')).toBeVisible();
 
   await page.getByLabel('Staleness (days) Housing').fill('300');
   await page.getByRole('row', { name: /Housing/ }).getByRole('button', { name: 'Save' }).click();

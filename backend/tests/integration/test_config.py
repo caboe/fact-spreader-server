@@ -350,3 +350,51 @@ async def test_backup_status_reads_only_recorded_metadata(
     malformed = await client.get("/v1/config/backup")
     assert malformed.status_code == 200
     assert malformed.json()["last_backup_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_persona_preview_renders_the_fixed_sample_without_a_check(
+    app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.api.v1.config as config_route
+    from app.contracts.api import ConsistencyInfo, Rendering
+    from app.core.ids import utcnow
+    from app.rendering.service import RenderOutcome
+
+    calls: list[dict[str, Any]] = []
+
+    class FakeRenderingService:
+        def __init__(self, **_kwargs: Any) -> None:
+            pass
+
+        async def render(
+            self, result: Any, *, persona_id: str, language: str, **_kwargs: Any
+        ) -> Any:
+            calls.append({"result": result.id, "persona_id": persona_id, "language": language})
+            return RenderOutcome(
+                rendering=Rendering(
+                    persona_id=persona_id,
+                    persona_version=1,
+                    language=language,
+                    text="The 8 percent figure is real for new leases [E1].",
+                    model_id="fs-chat",
+                    consistency=ConsistencyInfo(passed=True),
+                    created_at=utcnow(),
+                )
+            )
+
+    monkeypatch.setattr(config_route, "RenderingService", FakeRenderingService)
+    response = await client.post("/v1/config/personas/analyst/preview", json={"language": "de"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["persona_name"]
+    assert body["language"] == "de"
+    assert body["sample_claim"] == "Rents rose by 8 percent in 2025."
+    assert body["consistency"]["passed"] is True
+    assert body["text"].startswith("The 8 percent figure")
+    assert calls == [{"result": "fc_preview", "persona_id": "analyst", "language": "de"}]
+
+    missing = await client.post("/v1/config/personas/unknown/preview", json={})
+    assert missing.status_code == 404
+    unsupported = await client.post("/v1/config/personas/analyst/preview", json={"language": "xx"})
+    assert unsupported.status_code == 422

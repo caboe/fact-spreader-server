@@ -27,6 +27,8 @@ from app.contracts.api import (
     ModerationTestResult,
     PatternOverrideRequest,
     PersonaInfo,
+    PersonaPreviewRequest,
+    PersonaPreviewResponse,
     PersonaWrite,
     ProviderCreate,
     ProviderCreated,
@@ -54,6 +56,9 @@ from app.core.errors import AppError
 from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.llm.client import LLMClient
+from app.rendering import RenderingService
+from app.rendering.sample import CLAIM as SAMPLE_CLAIM
+from app.rendering.sample import sample_result
 from app.services import (
     backup_status,
     four_eyes,
@@ -66,6 +71,7 @@ from app.services import (
 )
 from app.services.auth import Principal, require_permission
 from app.services.moderation import ModerationService
+from app.services.personas import PersonaConfigError
 from app.services.setup import SETUP_MODERATION_SAMPLE
 
 router = APIRouter(prefix="/v1/config", tags=["config"])
@@ -314,6 +320,42 @@ async def list_personas(
     overrides = await persona_overrides.load_overrides(session)
     effective = persona_overrides.effective_registry(base, overrides)
     return [_persona_info(persona, base, overrides) for persona in effective.personas.values()]
+
+
+@router.post("/personas/{persona_id}/preview", response_model=PersonaPreviewResponse)
+async def preview_persona(
+    persona_id: str,
+    body: PersonaPreviewRequest,
+    request: Request,
+    principal: ConfigManage,
+) -> PersonaPreviewResponse:
+    settings = request.app.state.settings
+    try:
+        persona = request.app.state.personas.resolve(persona_id)
+    except PersonaConfigError as exc:
+        raise AppError(404, "unknown_persona", str(exc)) from exc
+    language = body.language or settings.default_response_language
+    if language not in settings.supported_languages:
+        raise AppError(422, "unsupported_language", "The preview language is not supported.")
+    outcome = await RenderingService(
+        llm=LLMClient(settings, consumer="render"),
+        personas=request.app.state.personas,
+        moderation=ModerationService(LLMClient(settings, consumer="moderation")),
+        user_id=principal.user_id,
+    ).render(sample_result(), persona_id=persona.id, language=language)
+    rendering = outcome.rendering
+    return PersonaPreviewResponse(
+        persona_id=persona.id,
+        persona_name=persona.name,
+        persona_version=rendering.persona_version,
+        language=rendering.language,
+        sample_claim=SAMPLE_CLAIM,
+        text=rendering.text,
+        format=rendering.format,
+        model_id=rendering.model_id,
+        consistency=rendering.consistency,
+        warnings=outcome.warnings,
+    )
 
 
 @router.put("/personas/{persona_id}", response_model=PersonaInfo)

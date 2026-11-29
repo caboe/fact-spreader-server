@@ -1583,3 +1583,22 @@ project, so their outcome stays in the operator's terminal rather than being inf
 running `pg_dump` from the app (the app would need credentials and produce untested
 backups), and showing a green "backup healthy" claim from this row alone (it proves a dump
 was written, not that it restores).
+
+## D90 — A persona preview renders a fixed sample, not a full check
+
+**What:** `POST /v1/config/personas/{id}/preview` renders `rendering/sample.py`, a fixed
+`true_but_misleading` housing report, through the real `RenderingService` for the selected
+persona and language. The admin curation page shows the narrative, the sample claim and the
+consistency result. It costs one render and one judge call; retrieval and verification do
+not run.
+
+**Why:** the deferred persona test console was waiting for a paid sample check per persona.
+The thing an editor needs to judge is the narrative, while verdicts, evidence and citations
+are invariant by design. A fixed sample demonstrates that difference without creating an
+archive entry, running retrieval, or depending on the current corpus. Budget enforcement and
+usage accounting still apply through the gateway.
+
+**Rejected:** a full check per persona (retrieval and verification cost, an archive entry and
+a result that changes with the corpus), a deterministic preview without the render model
+(would not show the persona's actual output), and editing the sample in the UI (turns a
+preview into a second content store).

@@ -717,6 +717,23 @@ class PersonaWrite(RequestModel):
     override_test: bool = False
 
 
+class PersonaPreviewRequest(RequestModel):
+    language: str | None = None
+
+
+class PersonaPreviewResponse(ApiModel):
+    persona_id: str
+    persona_name: str
+    persona_version: int = 1
+    language: str
+    sample_claim: str
+    text: str
+    format: str = "persona"
+    model_id: str | None = None
+    consistency: ConsistencyInfo
+    warnings: list[WarningInfo] = Field(default_factory=list)
+
+
 class MethodologySummary(ApiModel):
     patterns_version: str
     version: int = 0

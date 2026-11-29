@@ -7,6 +7,7 @@
     type MethodologyInfo,
     type PatternInfo,
     type PersonaConfig,
+    type PersonaPreview,
     type PublisherOverrideInput,
     deletePersona,
     getInstance,
@@ -14,13 +15,14 @@
     listPersonaConfig,
     listPublishers,
     moderationTest,
+    previewPersona,
     publisherDiff,
     saveChecklist,
     savePattern,
     savePersona,
     savePublisherOverrides,
   } from '$lib/api';
-  import { t } from '$lib/i18n';
+  import { LANGS, t } from '$lib/i18n';
 
   const tr = $derived($t);
 
@@ -35,6 +37,10 @@
   let patterns = $state<Record<string, { definition: string; mechanism: string }>>({});
   let instance = $state<InstanceInfo | null>(null);
   let moderation = $state<{ backend: string; flagged: boolean; categories: string[] } | null>(null);
+  let preview = $state<PersonaPreview | null>(null);
+  let previewLanguage = $state('en');
+  let previewBusy = $state(false);
+  let previewError = $state('');
   let error = $state('');
   let notice = $state('');
   let busy = $state('');
@@ -159,6 +165,18 @@
       error = cause instanceof ApiError ? cause.message : tr('common.error');
     } finally {
       busy = '';
+    }
+  }
+
+  async function runPreview(persona: PersonaConfig): Promise<void> {
+    previewBusy = true;
+    previewError = '';
+    try {
+      preview = await previewPersona(persona.id, previewLanguage);
+    } catch (cause) {
+      previewError = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      previewBusy = false;
     }
   }
 
@@ -345,6 +363,14 @@
             <button type="button" onclick={() => savePersonaRow(persona)} disabled={busy === persona.id}>
               {tr('common.save')}
             </button>
+            <button
+              type="button"
+              class="link"
+              onclick={() => runPreview(persona)}
+              disabled={previewBusy}
+            >
+              {previewBusy ? tr('curation.persona_preview_running') : tr('curation.persona_preview_run')}
+            </button>
             {#if persona.custom}
               <button type="button" class="link" onclick={() => removePersona(persona)}>{tr('common.delete')}</button>
             {/if}
@@ -353,6 +379,32 @@
       {/each}
     </tbody>
   </table>
+</section>
+
+<section class="panel">
+  <h2>{tr('curation.persona_preview')}</h2>
+  <p class="meta">{tr('curation.persona_preview_hint')}</p>
+  <label class="field">
+    <span>{tr('curation.persona_preview_language')}</span>
+    <select bind:value={previewLanguage}>
+      {#each LANGS as lang}<option value={lang}>{lang.toUpperCase()}</option>{/each}
+    </select>
+  </label>
+  {#if previewError}<p class="error" role="alert">{previewError}</p>{/if}
+  {#if preview}
+    <p class="meta">
+      {preview.persona_name} · {preview.language.toUpperCase()} · {preview.format}
+    </p>
+    <p class="claim">{tr('curation.persona_preview_sample')}: {preview.sample_claim}</p>
+    <div class="narrative">{preview.text}</div>
+    {#if (preview.warnings?.length ?? 0) > 0}
+      <ul class="meta">
+        {#each preview.warnings as warning}<li>{warning.message}</li>{/each}
+      </ul>
+    {/if}
+  {:else}
+    <p class="meta">{tr('curation.persona_preview_empty')}</p>
+  {/if}
 </section>
 
 <section class="panel">
@@ -456,6 +508,17 @@
   .field span {
     color: var(--fs-muted);
     font-size: 0.82rem;
+  }
+  .claim {
+    font-weight: 600;
+  }
+  .narrative {
+    white-space: pre-wrap;
+    background: var(--fs-bg);
+    border: 1px solid var(--fs-border);
+    border-radius: 0.5rem;
+    padding: 0.8rem;
+    line-height: 1.55;
   }
   .pattern {
     border-top: 1px solid var(--fs-border);
