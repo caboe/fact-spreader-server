@@ -69,6 +69,11 @@
 </div>
 
 <style>
+  :global(.admin h1) {
+    font-size: 1.6rem;
+    line-height: 1.2;
+    margin: 0 0 0.8rem;
+  }
   .tabs {
     display: flex;
     flex-wrap: wrap;
