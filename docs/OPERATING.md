@@ -57,6 +57,14 @@ not a latency one.
 `docker compose stop worker` stops all replicas. The editorial indexing panel counts active
 documents, not workers.
 
+A restarted index job first removes any old LightRAG source for the same document version.
+LightRAG serialises deletes against inserts and can answer a delete with `status: busy`; the
+client waits for the pipeline to go idle and retries, and it waits out the short window in
+which the deleted source is gone but the background delete still owns the slot. It retries
+only the transient 409 responses; a same-name conflict is reported instead of retried. The
+old source must be gone before the reinsert, so a restart can take longer than a first
+index (DECISIONS.md D83).
+
 ## HTTPS
 
 The bundled Caddyfile uses `tls internal` for developer machines. For a real deployment,
