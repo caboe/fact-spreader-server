@@ -398,3 +398,35 @@ async def test_persona_preview_renders_the_fixed_sample_without_a_check(
     assert missing.status_code == 404
     unsupported = await client.post("/v1/config/personas/analyst/preview", json={"language": "xx"})
     assert unsupported.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_instance_budget_is_editable_and_audited(app: Any, client: httpx.AsyncClient) -> None:
+    from app.db.models import AuditLog
+    from sqlalchemy import select
+
+    initial = await client.get("/v1/config/instance-budget")
+    assert initial.status_code == 200
+    body = initial.json()
+    assert body["monthly_budget_usd"] == 15.0
+    assert body["spent_usd"] >= 0
+    assert body["remaining_usd"] == pytest.approx(15.0 - body["spent_usd"], abs=1e-6)
+
+    updated = await client.put("/v1/config/instance-budget", json={"monthly_budget_usd": 42.5})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["monthly_budget_usd"] == 42.5
+    assert updated.json()["spent_usd"] == pytest.approx(body["spent_usd"], abs=1e-6)
+    assert updated.json()["remaining_usd"] == pytest.approx(42.5 - body["spent_usd"], abs=1e-6)
+
+    async with app.state.db.session_factory() as session:
+        audit = (
+            await session.execute(
+                select(AuditLog).where(AuditLog.action == "instance_budget_changed")
+            )
+        ).scalar_one()
+    assert audit.detail["previous_usd"] == 15.0
+    assert audit.detail["monthly_budget_usd"] == 42.5
+    assert audit.actor_id is not None
+
+    invalid = await client.put("/v1/config/instance-budget", json={"monthly_budget_usd": 0})
+    assert invalid.status_code == 422

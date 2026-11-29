@@ -6,15 +6,18 @@
     getBudgets,
     getDataFlow,
     getFourEyes,
+    getInstanceBudget,
     getRetention,
     listRoles,
     runRetention,
     setBudgets,
     setDataFlow,
     setFourEyes,
+    setInstanceBudget,
     type BackupStatus,
     type DataFlowPolicy,
     type FourEyesStatus,
+    type InstanceBudgetStatus,
     type RetentionStatus,
   } from '$lib/api';
   import { t } from '$lib/i18n';
@@ -23,6 +26,8 @@
   let policy = $state<DataFlowPolicy>({ allow_external: true, fallback_alias: null });
   let aliases = $state<string[]>([]);
   let budgets = $state<Record<string, string>>({});
+  let instanceBudget = $state<InstanceBudgetStatus | null>(null);
+  let instanceBudgetValue = $state('');
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
@@ -37,20 +42,30 @@
 
   async function load(): Promise<void> {
     try {
-      const [flow, roles, roleBudgets, retentionStatus, fourEyesStatus, backupStatus] =
-        await Promise.all([
-          getDataFlow(),
-          listRoles(),
-          getBudgets(),
-          getRetention(),
-          getFourEyes(),
-          getBackupStatus(),
-        ]);
+      const [
+        flow,
+        roles,
+        roleBudgets,
+        retentionStatus,
+        fourEyesStatus,
+        backupStatus,
+        instanceBudgetStatus,
+      ] = await Promise.all([
+        getDataFlow(),
+        listRoles(),
+        getBudgets(),
+        getRetention(),
+        getFourEyes(),
+        getBackupStatus(),
+        getInstanceBudget(),
+      ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
       budgets = Object.fromEntries(
         aliases.map((alias) => [alias, (roleBudgets.roles ?? {})[alias]?.toString() ?? '']),
       );
+      instanceBudget = instanceBudgetStatus;
+      instanceBudgetValue = instanceBudgetStatus.monthly_budget_usd.toString();
       retention = retentionStatus;
       fourEyes = fourEyesStatus;
       backup = backupStatus;
@@ -88,6 +103,7 @@
     try {
       await setDataFlow(policy);
       fourEyes = await setFourEyes(fourEyes.enabled);
+      instanceBudget = await setInstanceBudget(Number(instanceBudgetValue));
       const values: Record<string, number> = {};
       for (const [alias, value] of Object.entries(budgets)) {
         if (value !== '') values[alias] = Number(value);
@@ -103,9 +119,14 @@
   }
 </script>
 
-<h1>{tr('admin.settings')}</h1>
+<header class="page-head">
+  <h1>{tr('admin.settings')}</h1>
+  <p class="hint">{tr('admin.settings_intro')}</p>
+</header>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
+
+<h2 class="section-heading">{tr('admin.policies')}</h2>
 
 <form onsubmit={save}>
   <section class="panel">
@@ -142,6 +163,26 @@
 
   <section class="panel">
     <h2>{tr('admin.budgets')}</h2>
+    <label class="block instance-budget">
+      <span>{tr('admin.instance_budget')}</span>
+      <input
+        type="number"
+        min="1"
+        step="0.01"
+        required
+        bind:value={instanceBudgetValue}
+      />
+    </label>
+    {#if instanceBudget}
+      <p class="hint">
+        {tr('admin.budget_spent', {
+          spent: instanceBudget.spent_usd.toFixed(2),
+          remaining: instanceBudget.remaining_usd.toFixed(2),
+        })}
+      </p>
+    {/if}
+    <p class="hint">{tr('admin.instance_budget_hint')}</p>
+    <h3>{tr('admin.role_budgets')}</h3>
     <div class="budgets">
       {#each aliases as alias}
         <label>
@@ -153,8 +194,15 @@
     <p class="hint">{tr('admin.budgets_hint')}</p>
   </section>
 
-  <button type="submit" disabled={busy}>{tr('admin.save')}</button>
+  <div class="form-actions">
+    <p class="hint" id="save-scope">{tr('admin.save_scope')}</p>
+    <button type="submit" disabled={busy} aria-describedby="save-scope">
+      {busy ? tr('admin.saving') : tr('admin.save_policies')}
+    </button>
+  </div>
 </form>
+
+<h2 class="section-heading">{tr('admin.operations')}</h2>
 
 <section class="panel">
   <h2>{tr('admin.retention')}</h2>
@@ -221,6 +269,22 @@
 </section>
 
 <style>
+  .page-head {
+    margin: 0 0 1rem;
+  }
+  h1 {
+    font-size: 1.6rem;
+    line-height: 1.2;
+    margin: 0 0 0.35rem;
+  }
+  .section-heading {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fs-muted);
+    margin: 0.4rem 0 0.7rem;
+  }
   .panel {
     background: var(--fs-surface);
     border-radius: var(--fs-radius);
@@ -231,6 +295,10 @@
   h2 {
     margin: 0 0 0.9rem;
     font-size: 1rem;
+  }
+  h3 {
+    margin: 0.6rem 0 0.6rem;
+    font-size: 0.92rem;
   }
   .check {
     display: flex;
@@ -244,6 +312,21 @@
     max-width: 18rem;
     font-size: 0.85rem;
     margin-bottom: 0.75rem;
+  }
+  .instance-budget {
+    max-width: 18rem;
+    margin-bottom: 0.3rem;
+  }
+  .form-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin: 0 0 1.6rem;
+  }
+  .form-actions .hint {
+    margin: 0;
+    max-width: 42rem;
   }
   .budgets {
     display: grid;

@@ -19,6 +19,8 @@ from app.contracts.api import (
     DataFlowPolicy,
     FourEyesRequest,
     FourEyesStatus,
+    InstanceBudgetRequest,
+    InstanceBudgetStatus,
     MethodologySummary,
     ModelCreate,
     ModelInfo,
@@ -62,6 +64,7 @@ from app.rendering.sample import sample_result
 from app.services import (
     backup_status,
     four_eyes,
+    instance_budget,
     methodology_overrides,
     persona_overrides,
     publisher_overrides,
@@ -533,6 +536,32 @@ async def moderation_test(
         flagged=result.flagged,
         categories=list(result.categories),
     )
+
+
+@router.get("/instance-budget", response_model=InstanceBudgetStatus)
+async def get_instance_budget(principal: ConfigManage, session: SessionDep) -> InstanceBudgetStatus:
+    try:
+        status = await instance_budget.get_instance_budget(session)
+    except instance_budget.InstanceBudgetError as exc:
+        raise AppError(503, "setup_required", str(exc)) from exc
+    return InstanceBudgetStatus(**status.__dict__)
+
+
+@router.put("/instance-budget", response_model=InstanceBudgetStatus)
+async def set_instance_budget(
+    body: InstanceBudgetRequest,
+    principal: ConfigManage,
+    session: SessionDep,
+) -> InstanceBudgetStatus:
+    try:
+        status = await instance_budget.set_instance_budget(
+            session,
+            monthly_budget_usd=body.monthly_budget_usd,
+            actor_id=principal.user_id,
+        )
+    except instance_budget.InstanceBudgetError as exc:
+        raise AppError(503, "setup_required", str(exc)) from exc
+    return InstanceBudgetStatus(**status.__dict__)
 
 
 @router.get("/budgets", response_model=RoleBudgets)

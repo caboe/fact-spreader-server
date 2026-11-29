@@ -202,10 +202,11 @@ make spend                # month-to-date spend and remaining instance budget
 ```
 
 Retention is a scheduled operator job; it does not delete results, only old contexts and
-job events. The admin **Data flow and budgets** page also shows the due counts and last
-run, and can start a dry run or a real run; a run started there is audited under the
-operator's user id. Budgets are enforced before every model call; an exhausted budget
-fails closed.
+job events. The admin **Policies, retention and budgets** page also shows the due counts
+and last run, and can start a dry run or a real run; a run started there is audited under
+the operator's user id. The same page edits the **instance monthly budget** and the role
+ceilings; role and user limits can only tighten the instance ceiling. Budgets are enforced
+before every model call; an exhausted budget fails closed.
 
 ## Upgrade
 

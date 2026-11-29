@@ -1339,3 +1339,13 @@ class UserUpdateRequest(RequestModel):
     max_file_bytes: int | None = None
     max_batch_files: int | None = None
     is_active: bool | None = None
+
+
+class InstanceBudgetStatus(ApiModel):
+    monthly_budget_usd: float
+    spent_usd: float
+    remaining_usd: float
+
+
+class InstanceBudgetRequest(RequestModel):
+    monthly_budget_usd: float = Field(gt=0, le=1_000_000)

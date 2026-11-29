@@ -305,6 +305,7 @@ export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type BackupStatus = components['schemas']['BackupStatus'];
 export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
+export type InstanceBudgetStatus = components['schemas']['InstanceBudgetStatus'];
 export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
@@ -372,6 +373,17 @@ export async function setDataFlow(policy: DataFlowPolicy): Promise<DataFlowPolic
 
 export async function getBudgets(): Promise<RoleBudgets> {
   return request('/v1/config/budgets');
+}
+
+export async function getInstanceBudget(): Promise<InstanceBudgetStatus> {
+  return request('/v1/config/instance-budget');
+}
+
+export async function setInstanceBudget(monthlyBudgetUsd: number): Promise<InstanceBudgetStatus> {
+  return request('/v1/config/instance-budget', {
+    method: 'PUT',
+    body: JSON.stringify({ monthly_budget_usd: monthlyBudgetUsd }),
+  });
 }
 
 export async function setBudgets(roles: Record<string, number>): Promise<RoleBudgets> {

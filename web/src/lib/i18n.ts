@@ -151,6 +151,19 @@ const en: Catalog = {
   'admin.roles': 'Role assignments',
   'admin.usage': 'Usage',
   'admin.settings': 'Policies, retention and budgets',
+  'admin.settings_intro':
+    'Instance-wide policies and ceilings. They apply to every user; role and user limits can only tighten them.',
+  'admin.policies': 'Policies and budgets',
+  'admin.operations': 'Operations',
+  'admin.instance_budget': 'Instance monthly budget (USD)',
+  'admin.instance_budget_hint':
+    'Outer monthly ceiling for all model calls. Role and user limits can only tighten it.',
+  'admin.budget_spent': 'Spent this month: {spent} USD · remaining {remaining} USD.',
+  'admin.role_budgets': 'Role ceilings (USD)',
+  'admin.save_scope':
+    'Saves the data-flow policy, four-eyes approval, instance budget and role ceilings.',
+  'admin.save_policies': 'Save policies and budgets',
+  'admin.saving': 'Saving…',
   'admin.retention': 'Data retention',
   'admin.retention_hint':
     'The next run redacts old context metadata and deletes old job events, terminal jobs and usage detail after they have been rolled up. A dry run reports the same counts without changing anything.',
@@ -257,7 +270,7 @@ const en: Catalog = {
   'admin.backup_never': 'No backup has been recorded yet.',
   'admin.backup_hint':
     'Backups and restore tests run on the host with make backup and make backup-test. The app only records the last successful dump; it never reads the backup files.',
-  'admin.budgets': 'Monthly role budgets (USD)',
+  'admin.budgets': 'Budgets (USD)',
   'admin.budgets_hint': 'Leave empty for no role ceiling. The instance and user ceilings still apply.',
   'admin.saved': 'Saved.',
   'admin.reindex_hint': 'Approved documents on this instance: {count}. A re-index deletes the current LightRAG entries and rebuilds them from the approved documents.',
@@ -748,6 +761,19 @@ const de: Catalog = {
   'admin.roles': 'Rollenzuweisung',
   'admin.usage': 'Nutzung',
   'admin.settings': 'Richtlinien, Aufbewahrung und Budgets',
+  'admin.settings_intro':
+    'Einstellungen für die gesamte Instanz. Sie gelten für alle Nutzer; Rollen- und Nutzerlimits können sie nur verschärfen.',
+  'admin.policies': 'Richtlinien und Budgets',
+  'admin.operations': 'Betrieb',
+  'admin.instance_budget': 'Monatsbudget der Instanz (USD)',
+  'admin.instance_budget_hint':
+    'Äußere Monatsobergrenze für alle Modellaufrufe. Rollen- und Nutzerlimits können sie nur verschärfen.',
+  'admin.budget_spent': 'Diesen Monat verbraucht: {spent} USD · verbleibend {remaining} USD.',
+  'admin.role_budgets': 'Rollengrenzen (USD)',
+  'admin.save_scope':
+    'Speichert Datenfluss-Richtlinie, Vier-Augen-Freigabe, Instanzbudget und Rollengrenzen.',
+  'admin.save_policies': 'Richtlinien und Budgets speichern',
+  'admin.saving': 'Wird gespeichert…',
   'admin.retention': 'Datenaufbewahrung',
   'admin.retention_hint':
     'Der nächste Lauf redigiert alte Kontext-Metadaten und löscht alte Job-Events, beendete Jobs und Nutzungsdetails, nachdem sie aggregiert wurden. Ein Probelauf meldet dieselben Zahlen, ohne etwas zu ändern.',
@@ -854,7 +880,7 @@ const de: Catalog = {
   'admin.backup_never': 'Noch keine Sicherung aufgezeichnet.',
   'admin.backup_hint':
     'Sicherungen und Wiederherstellungstests laufen auf dem Host mit make backup und make backup-test. Die Anwendung zeichnet nur den letzten erfolgreichen Dump auf; sie liest die Sicherungsdateien nie.',
-  'admin.budgets': 'Monatliche Rollen-Budgets (USD)',
+  'admin.budgets': 'Budgets (USD)',
   'admin.budgets_hint': 'Leer lassen für kein Rollenlimit. Instanz- und Nutzerlimits gelten weiterhin.',
   'admin.saved': 'Gespeichert.',
   'admin.reindex_hint': 'Freigegebene Dokumente auf dieser Instanz: {count}. Eine Neuindexierung löscht die aktuellen LightRAG-Einträge und baut sie aus den freigegebenen Dokumenten neu auf.',
@@ -1347,6 +1373,19 @@ const fr: Catalog = {
   'admin.roles': 'Attribution des rôles',
   'admin.usage': 'Utilisation',
   'admin.settings': 'Politiques, conservation et budgets',
+  'admin.settings_intro':
+    'Réglages valables pour toute l’instance. Ils s’appliquent à tous les utilisateurs ; les limites de rôle et d’utilisateur ne peuvent que les resserrer.',
+  'admin.policies': 'Politiques et budgets',
+  'admin.operations': 'Exploitation',
+  'admin.instance_budget': 'Budget mensuel de l’instance (USD)',
+  'admin.instance_budget_hint':
+    'Plafond mensuel global pour tous les appels de modèle. Les limites de rôle et d’utilisateur ne peuvent que le resserrer.',
+  'admin.budget_spent': 'Dépensé ce mois : {spent} USD · restant {remaining} USD.',
+  'admin.role_budgets': 'Plafonds par rôle (USD)',
+  'admin.save_scope':
+    'Enregistre la politique de flux, la validation à quatre yeux, le budget de l’instance et les plafonds par rôle.',
+  'admin.save_policies': 'Enregistrer les politiques et budgets',
+  'admin.saving': 'Enregistrement…',
   'admin.retention': 'Conservation des données',
   'admin.retention_hint':
     'La prochaine exécution masque les anciennes métadonnées de contexte et supprime les anciens événements de tâche, les tâches terminées et le détail d’usage après agrégation. Une simulation affiche les mêmes comptes sans rien modifier.',
@@ -1454,7 +1493,7 @@ const fr: Catalog = {
   'admin.backup_never': 'Aucune sauvegarde enregistrée.',
   'admin.backup_hint':
     'Les sauvegardes et les tests de restauration s’exécutent sur l’hôte avec make backup et make backup-test. L’application ne conserve que la dernière sauvegarde réussie ; elle ne lit jamais les fichiers.',
-  'admin.budgets': 'Budgets mensuels par rôle (USD)',
+  'admin.budgets': 'Budgets (USD)',
   'admin.budgets_hint': 'Laisser vide pour aucun plafond de rôle. Les plafonds d’instance et d’utilisateur s’appliquent toujours.',
   'admin.saved': 'Enregistré.',
   'admin.reindex_hint': 'Documents approuvés sur cette instance : {count}. Une réindexation supprime les entrées LightRAG actuelles et les reconstruit depuis les documents approuvés.',
@@ -1947,6 +1986,19 @@ const es: Catalog = {
   'admin.roles': 'Asignación de roles',
   'admin.usage': 'Uso',
   'admin.settings': 'Políticas, conservación y presupuestos',
+  'admin.settings_intro':
+    'Ajustes para toda la instancia. Se aplican a todos los usuarios; los límites de rol y usuario solo pueden restringirlos.',
+  'admin.policies': 'Políticas y presupuestos',
+  'admin.operations': 'Operación',
+  'admin.instance_budget': 'Presupuesto mensual de la instancia (USD)',
+  'admin.instance_budget_hint':
+    'Límite mensual global para todas las llamadas al modelo. Los límites de rol y usuario solo pueden restringirlo.',
+  'admin.budget_spent': 'Gastado este mes: {spent} USD · restante {remaining} USD.',
+  'admin.role_budgets': 'Límites por rol (USD)',
+  'admin.save_scope':
+    'Guarda la política de flujo, la aprobación de cuatro ojos, el presupuesto de la instancia y los límites por rol.',
+  'admin.save_policies': 'Guardar políticas y presupuestos',
+  'admin.saving': 'Guardando…',
   'admin.retention': 'Conservación de datos',
   'admin.retention_hint':
     'La próxima ejecución redacta metadatos de contexto antiguos y elimina eventos de trabajo antiguos, trabajos terminados y el detalle de uso después de agregarlo. Una simulación muestra los mismos recuentos sin cambiar nada.',
@@ -2054,7 +2106,7 @@ const es: Catalog = {
   'admin.backup_never': 'Aún no se ha registrado ninguna copia.',
   'admin.backup_hint':
     'Las copias y las pruebas de restauración se ejecutan en el host con make backup y make backup-test. La aplicación solo registra la última copia correcta; nunca lee los archivos.',
-  'admin.budgets': 'Presupuestos mensuales por rol (USD)',
+  'admin.budgets': 'Budgets (USD)',
   'admin.budgets_hint': 'Dejar vacío para sin límite de rol. Los límites de instancia y usuario siguen aplicándose.',
   'admin.saved': 'Guardado.',
   'admin.reindex_hint': 'Documentos aprobados en esta instancia: {count}. Una reindexación elimina las entradas actuales de LightRAG y las reconstruye desde los documentos aprobados.',

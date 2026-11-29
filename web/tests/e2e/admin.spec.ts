@@ -120,6 +120,8 @@ const USERS = {
   ],
 };
 
+const INSTANCE_BUDGET = { monthly_budget_usd: 15, spent_usd: 1.25, remaining_usd: 13.75 };
+
 const BACKUP = {
   last_backup_at: '2026-11-29T13:37:36Z',
   documents: 661,
@@ -198,6 +200,26 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/v1/config/budgets', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ roles: {} }) }),
   );
+  await page.route('**/v1/config/instance-budget', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as { monthly_budget_usd: number };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          monthly_budget_usd: body.monthly_budget_usd,
+          spent_usd: INSTANCE_BUDGET.spent_usd,
+          remaining_usd: body.monthly_budget_usd - INSTANCE_BUDGET.spent_usd,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(INSTANCE_BUDGET),
+    });
+  });
   await page.route('**/v1/config/backup', (route) =>
     route.fulfill({
       status: 200,
@@ -306,6 +328,8 @@ test('settings expose the data-flow policy and re-index stays disabled until con
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Data-flow policy' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Data retention' })).toBeVisible();
+  await expect(page.getByLabel('Instance monthly budget (USD)')).toHaveValue('15');
+  await expect(page.getByText('Spent this month: 1.25 USD')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Four-eyes approval' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Backups' })).toBeVisible();
   await expect(page.getByText('661 documents')).toBeVisible();
@@ -317,7 +341,7 @@ test('settings expose the data-flow policy and re-index stays disabled until con
   );
   await expect(fourEyes).not.toBeChecked();
   await fourEyes.check();
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
   await expect(page.getByText('Saved.')).toBeVisible();
   await expect(page.getByText('Currently set on this instance.')).toBeVisible();
   await page.getByRole('button', { name: 'Dry run' }).click();

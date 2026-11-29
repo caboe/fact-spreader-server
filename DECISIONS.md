@@ -1602,3 +1602,21 @@ usage accounting still apply through the gateway.
 a result that changes with the corpus), a deterministic preview without the render model
 (would not show the persona's actual output), and editing the sample in the UI (turns a
 preview into a second content store).
+
+## D91 — The instance budget is editable in admin settings
+
+**What:** `GET/PUT /v1/config/instance-budget` reads and updates
+`instance.monthly_budget_usd`, returning month-to-date spend and remaining headroom. A
+change is audited as `instance_budget_changed` with the previous and new value. The admin
+settings page puts the field above the role ceilings and labels the save action with its
+full scope.
+
+**Why:** the instance ceiling could only be set during the setup wizard. An operator who
+needs to raise or lower it after launch had no supported path, and the role fields looked
+like the whole budget when they are only inner ceilings. Editing it next to the role
+ceilings makes the hierarchy visible, and the audit names who changed a spend control.
+
+**Rejected:** sending operators through the setup wizard again (it is a first-run flow),
+folding the instance value into the role-budget endpoint (different scope, different audit
+event and different validation), and auto-saving on blur (a budget change is a deliberate
+policy change and needs the explicit save).
