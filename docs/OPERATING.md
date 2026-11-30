@@ -56,6 +56,12 @@ Caddy does not write access logs by default. Backend logs are structured JSON wi
 ids and contain no claim text, prompts or provider secrets. `/metrics` is not exposed; the
 edge returns `404`, and `/internal/*` is never proxied.
 
+`make stack-smoke` is the Phase 1 acceptance, and its canonical claim is calibrated against
+`tests/fixtures/corpus`. Run it against a disposable stack seeded with `make seed-fixtures`,
+not against a production stack holding a different corpus: retrieval legitimately returns
+other passages there, so a different verdict is not a regression. Use the evaluation set
+and `docs/EVALUATION.md` to measure a production corpus.
+
 ## Handbook
 
 Every instance serves the user handbook at <https://localhost:8443/handbook/>. It is built

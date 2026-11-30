@@ -1,4 +1,9 @@
-"""Live Phase 1 smoke test against the running compose stack.
+"""Live Phase 1 smoke test against a fixture-seeded compose stack.
+
+The canonical misleading claim is calibrated against ``tests/fixtures/corpus``. A stack
+that holds the imported dpa corpus instead retrieves different passages, so its verdict is
+not comparable with this acceptance. Run the tool against a disposable stack seeded with
+``make seed-fixtures``, never against a production corpus.
 
 It uses the real API, real moderation, real LightRAG and a real provider. Run with an
 approved budget only; it is not part of the regular test suite.
