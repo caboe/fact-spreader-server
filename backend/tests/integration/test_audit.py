@@ -89,3 +89,52 @@ async def test_audit_entries_are_filtered_paginated_and_redacted(app: Any, clien
 
     limited = await client.get("/v1/config/audit?limit=500")
     assert limited.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_audit_export_is_filtered_and_csv_safe(app: Any, client: Any) -> None:
+    now = utcnow()
+    async with app.state.db.session_factory() as session:
+        session.add(
+            AuditLog(
+                id=new_id("aud"),
+                actor_id="usr_admin",
+                actor_type="user",
+                action="document_rejected",
+                object_type="document",
+                object_id="=doc_formula",
+                detail={"reason": "=1+1", "secret": "nope"},
+                created_at=now,
+            )
+        )
+        await session.commit()
+
+    csv_response = await client.get("/v1/config/audit/export?format=csv&limit=10")
+    assert csv_response.status_code == 200, csv_response.text
+    assert csv_response.headers["content-type"].startswith("text/csv")
+    assert "attachment; filename=" in csv_response.headers["content-disposition"]
+    text = csv_response.text
+    assert "created_at,action,actor_id,actor_type,object_type,object_id,detail" in text
+    assert "document_rejected" in text
+    assert "'=doc_formula" in text
+    assert "nope" not in text
+
+    json_response = await client.get("/v1/config/audit/export?format=json&limit=10")
+    assert json_response.status_code == 200, json_response.text
+    payload = json_response.json()
+    assert payload["total"] == 1
+    assert payload["truncated"] is False
+    assert payload["items"][0]["detail"]["reason"] == "=1+1"
+    assert "secret" not in payload["items"][0]["detail"]
+
+    recent = (now - timedelta(minutes=1)).isoformat()
+    filtered = await client.get(
+        "/v1/config/audit",
+        params={"since": recent, "action": "document_rejected"},
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["total"] == 1
+
+    capped = await client.get("/v1/config/audit/export?format=json&limit=1")
+    assert capped.status_code == 200
+    assert capped.headers["x-fs-export-truncated"] == "false"

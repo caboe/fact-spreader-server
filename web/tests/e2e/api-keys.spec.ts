@@ -22,6 +22,9 @@ function key(overrides: Record<string, unknown> = {}) {
     text_chars: null,
     max_file_bytes: null,
     max_batch_files: null,
+    llm_budget_usd: null,
+    spent_usd: 0,
+    remaining_usd: null,
     created_at: '2026-11-20T10:00:00Z',
     last_used_at: null,
     expires_at: null,
@@ -46,6 +49,8 @@ test('a member creates a key once and revokes it', async ({ page }) => {
         key_prefix: 'fc_live_new',
         requests_per_day: 25,
         llm_budget_usd: 2.5,
+        spent_usd: 0.5,
+        remaining_usd: 2,
       });
       keys = [created, ...keys];
       await route.fulfill({

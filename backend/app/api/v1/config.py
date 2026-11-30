@@ -6,10 +6,13 @@ assignment endpoint and the model list use the same rule from ``services.capabil
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -224,6 +227,88 @@ async def list_audit(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> AuditPage:
+    filters = _audit_filters(action, actor_id, object_type, since, until)
+    total, rows = await _audit_rows(session, filters, limit=limit, offset=offset)
+    return AuditPage(
+        items=[_audit_entry(row) for row in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/audit/export")
+async def export_audit(
+    principal: ConfigManage,
+    session: SessionDep,
+    format: Literal["csv", "json"] = "csv",
+    action: str | None = None,
+    actor_id: str | None = None,
+    object_type: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = Query(5000, ge=1, le=10_000),
+) -> Response:
+    filters = _audit_filters(action, actor_id, object_type, since, until)
+    total, rows = await _audit_rows(session, filters, limit=limit, offset=0)
+    truncated = total > len(rows)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    headers = {
+        "Content-Disposition": f'attachment; filename="audit-{stamp}.{format}"',
+        "X-FS-Export-Truncated": "true" if truncated else "false",
+    }
+    if format == "json":
+        payload = {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "total": total,
+            "truncated": truncated,
+            "items": [_audit_entry(row).model_dump(mode="json") for row in rows],
+        }
+        return Response(
+            content=json.dumps(payload, ensure_ascii=False),
+            media_type="application/json",
+            headers=headers,
+        )
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "created_at",
+            "action",
+            "actor_id",
+            "actor_type",
+            "object_type",
+            "object_id",
+            "detail",
+        ]
+    )
+    for row in rows:
+        entry = _audit_entry(row)
+        writer.writerow(
+            [
+                entry.created_at.isoformat(),
+                _csv_safe(entry.action),
+                _csv_safe(entry.actor_id or ""),
+                _csv_safe(entry.actor_type),
+                _csv_safe(entry.object_type or ""),
+                _csv_safe(entry.object_id or ""),
+                _csv_safe(json.dumps(entry.detail, ensure_ascii=False)),
+            ]
+        )
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers=headers,
+    )
+
+
+def _audit_filters(
+    action: str | None,
+    actor_id: str | None,
+    object_type: str | None,
+    since: datetime | None,
+    until: datetime | None,
+) -> list[Any]:
     filters = []
     if action:
         filters.append(AuditLog.action.contains(action, autoescape=True))
@@ -235,6 +320,12 @@ async def list_audit(
         filters.append(AuditLog.created_at >= _aware(since))
     if until is not None:
         filters.append(AuditLog.created_at <= _aware(until))
+    return filters
+
+
+async def _audit_rows(
+    session: SessionDep, filters: list[Any], *, limit: int, offset: int
+) -> tuple[int, list[AuditLog]]:
     total = (await session.execute(select(func.count(AuditLog.id)).where(*filters))).scalar_one()
     rows = (
         (
@@ -249,24 +340,25 @@ async def list_audit(
         .scalars()
         .all()
     )
-    return AuditPage(
-        items=[
-            AuditEntry(
-                id=row.id,
-                actor_id=row.actor_id,
-                actor_type=row.actor_type,
-                action=row.action,
-                object_type=row.object_type,
-                object_id=row.object_id,
-                detail=_audit_detail(dict(row.detail or {})),
-                created_at=row.created_at,
-            )
-            for row in rows
-        ],
-        total=int(total),
-        limit=limit,
-        offset=offset,
+    return int(total), list(rows)
+
+
+def _audit_entry(row: AuditLog) -> AuditEntry:
+    return AuditEntry(
+        id=row.id,
+        actor_id=row.actor_id,
+        actor_type=row.actor_type,
+        action=row.action,
+        object_type=row.object_type,
+        object_id=row.object_id,
+        detail=_audit_detail(dict(row.detail or {})),
+        created_at=row.created_at,
     )
+
+
+def _csv_safe(value: str) -> str:
+    # Spreadsheet formula injection: a leading =, +, - or @ is prefixed with a quote.
+    return "'" + value if value[:1] in {"=", "+", "-", "@"} else value
 
 
 def _aware(value: datetime) -> datetime:

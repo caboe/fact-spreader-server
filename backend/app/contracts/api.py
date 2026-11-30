@@ -868,6 +868,8 @@ class ApiKeyInfo(ApiModel):
     max_file_bytes: int | None = None
     max_batch_files: int | None = None
     llm_budget_usd: float | None = None
+    spent_usd: float = 0.0
+    remaining_usd: float | None = None
     created_at: datetime
     last_used_at: datetime | None = None
     expires_at: datetime | None = None

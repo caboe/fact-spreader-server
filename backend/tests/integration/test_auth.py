@@ -222,12 +222,46 @@ async def test_api_keys_are_shown_once_scoped_to_the_owner_and_revocable(app: An
         assert body["key"]["requests_per_day"] == 25
         assert body["key"]["llm_budget_usd"] == 2.5
 
+        from decimal import Decimal
+
+        from app.core.ids import new_id, utcnow
+        from app.db.models import UsageEvent, User
+        from sqlalchemy import select as sql_select
+
+        async with app.state.db.session_factory() as session:
+            user = (
+                await session.execute(sql_select(User).where(User.email == "admin@test.invalid"))
+            ).scalar_one()
+            session.add(
+                UsageEvent(
+                    id=new_id("evt"),
+                    request_id=None,
+                    user_id=user.id,
+                    api_key_id=key_id,
+                    consumer="pipeline",
+                    role="fs-chat",
+                    provider="deepseek",
+                    model="deepseek-chat",
+                    tokens_in=100,
+                    tokens_out=10,
+                    cost_usd=Decimal("0.5"),
+                    cost_estimated=False,
+                    latency_ms=10,
+                    status=200,
+                    data_classes=[],
+                    created_at=utcnow(),
+                )
+            )
+            await session.commit()
+
         listed = await browser.get("/api/api-keys")
         assert listed.status_code == 200, listed.text
         rows = listed.json()
         assert [row["id"] for row in rows] == [key_id]
         assert "token" not in rows[0]
         assert "key_hash" not in rows[0]
+        assert rows[0]["spent_usd"] == 0.5
+        assert rows[0]["remaining_usd"] == 2.0
 
         past = await browser.post(
             "/api/api-keys",

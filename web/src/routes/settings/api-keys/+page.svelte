@@ -224,7 +224,15 @@
             <code>{key.key_prefix}…</code>
             <span>{tr('apiKeys.created_at', { date: formatDate(key.created_at) })}</span>
             {#if key.llm_budget_usd != null}
-              <span>{tr('apiKeys.budget_value', { amount: key.llm_budget_usd.toFixed(2) })}</span>
+              <span class:exhausted={key.remaining_usd != null && key.remaining_usd <= 0}>
+                {tr('apiKeys.budget_usage', {
+                  spent: key.spent_usd.toFixed(2),
+                  budget: key.llm_budget_usd.toFixed(2),
+                  remaining: Math.max(0, key.remaining_usd ?? 0).toFixed(2),
+                })}
+              </span>
+            {:else}
+              <span>{tr('apiKeys.spent_value', { amount: key.spent_usd.toFixed(2) })}</span>
             {/if}
             <span>{tr('apiKeys.last_used', { date: formatDate(key.last_used_at) })}</span>
             <span>{tr('apiKeys.expires', { date: formatDate(key.expires_at) })}</span>
@@ -361,6 +369,10 @@
     flex-wrap: wrap;
     font-size: 0.85rem;
     color: var(--fs-muted);
+  }
+  .exhausted {
+    color: var(--fs-false);
+    font-weight: 700;
   }
   .permissions {
     font-size: 0.85rem;

@@ -8,6 +8,8 @@
   let action = $state('');
   let actorId = $state('');
   let objectType = $state('');
+  let since = $state('');
+  let until = $state('');
   let loading = $state(false);
   let error = $state('');
 
@@ -24,6 +26,8 @@
         action: action.trim() || undefined,
         actor_id: actorId.trim() || undefined,
         object_type: objectType.trim() || undefined,
+        since: since ? `${since}T00:00:00Z` : undefined,
+        until: until ? `${until}T23:59:59Z` : undefined,
         limit: data.limit,
         offset,
       });
@@ -41,6 +45,31 @@
 
   function detailText(entry: AuditEntry): string {
     return Object.keys(entry.detail ?? {}).length === 0 ? '—' : JSON.stringify(entry.detail);
+  }
+
+  async function exportAudit(format: 'csv' | 'json'): Promise<void> {
+    const query = new URLSearchParams();
+    if (action.trim()) query.set('action', action.trim());
+    if (actorId.trim()) query.set('actor_id', actorId.trim());
+    if (objectType.trim()) query.set('object_type', objectType.trim());
+    if (since) query.set('since', `${since}T00:00:00Z`);
+    if (until) query.set('until', `${until}T23:59:59Z`);
+    query.set('format', format);
+    query.set('limit', '10000');
+    const response = await fetch(`/v1/config/audit/export?${query.toString()}`, {
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      error = tr('common.error');
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `audit-${new Date().toISOString().slice(0, 10)}.${format}`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 </script>
 
@@ -61,7 +90,21 @@
     <span>{tr('admin.audit_object_type')}</span>
     <input type="text" bind:value={objectType} placeholder="document" />
   </label>
+  <label class="field">
+    <span>{tr('admin.audit_since')}</span>
+    <input type="date" bind:value={since} />
+  </label>
+  <label class="field">
+    <span>{tr('admin.audit_until')}</span>
+    <input type="date" bind:value={until} />
+  </label>
   <button type="submit" disabled={loading}>{tr('admin.audit_filter')}</button>
+  <button type="button" class="ghost" onclick={() => exportAudit('csv')} disabled={loading}>
+    {tr('admin.audit_export_csv')}
+  </button>
+  <button type="button" class="ghost" onclick={() => exportAudit('json')} disabled={loading}>
+    {tr('admin.audit_export_json')}
+  </button>
 </form>
 
 <section class="panel">
@@ -165,6 +208,11 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+  }
+  button.ghost {
+    background: transparent;
+    border: 1px solid var(--fs-border);
+    color: var(--fs-text);
   }
   button:disabled {
     opacity: 0.55;

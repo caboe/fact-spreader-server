@@ -387,6 +387,8 @@ export async function listAudit(params: {
   action?: string;
   actor_id?: string;
   object_type?: string;
+  since?: string;
+  until?: string;
   limit?: number;
   offset?: number;
 }): Promise<AuditPage> {

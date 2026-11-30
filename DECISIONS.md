@@ -1724,3 +1724,34 @@ the request and would bypass it), estimating key spend from user spend (cannot s
 keys of the same user), and adding a second usage table (the existing event already has an
 `api_key_id` column). Corpus indexing stays under the LightRAG service identity and is not
 charged to a submitting key; it is instance work, not a call made for that key.
+
+## D98 — The API-key list shows attributed spend and remaining headroom
+
+**What:** `ApiKeyInfo` gains `spent_usd` and `remaining_usd`. `GET /api/api-keys` sums
+`UsageEvent.cost_usd` for the signed-in user's keys in the current UTC month in one grouped
+query. The key page shows spend/budget/remaining and marks an exhausted key red.
+
+**Why:** the key budget was configurable but invisible after creation. The gateway already
+attributes every call to `api_key_id`, so the list can show the number that matters without
+a new table or a per-key request. Keeping the sum grouped avoids N+1 queries for a user with
+several keys.
+
+**Rejected:** storing a spend counter on the key row (it would need a write per call and
+drift from the usage events), and showing only the configured budget (an operator cannot
+tell whether a key is close to stopping).
+
+## D99 — Audit export is filtered, bounded and CSV-safe
+
+**What:** `GET /v1/config/audit/export` reuses the audit filters and the redaction helper,
+returns CSV or JSON with at most 10,000 rows, sets `Content-Disposition` and
+`X-FS-Export-Truncated`, and prefixes CSV cells that start with `=`, `+`, `-` or `@` with a
+single quote. The admin page adds date filters and the two download buttons.
+
+**Why:** operators need the audit trail outside the page, but an unbounded export could take
+the database down and an unescaped cell could execute as a spreadsheet formula. Redaction is
+shared with the list endpoint, so the export cannot become a leak. JSON is included for
+machine processing; CSV for review.
+
+**Rejected:** reusing the JSON list response as the only export (no spreadsheet path),
+streaming an unbounded cursor (a forgotten export can exhaust the connection), and
+writing a separate export query (it would drift from the list filters).

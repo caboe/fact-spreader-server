@@ -27,7 +27,8 @@ Users create their own API keys from the account menu under **API keys**. The pa
 full `fc_live_…` token once, lists only the user's keys, and supports immediate revocation.
 A key may carry an optional **monthly LLM budget**; it can only tighten the user and instance
 ceilings. The gateway attributes calls to the key and returns `429 budget_exceeded` when the
-key's attributed spend reaches it. Corpus indexing runs under the service's LightRAG
+key's attributed spend reaches it. The key list shows month-to-date spend, remaining
+headroom and a red exhausted state, so the budget is visible without opening usage. Corpus indexing runs under the service's LightRAG
 identity and is not charged to a key. `make cli` / `app.cli create-api-key` remains the
 bootstrap and automation path; it prints the same token once. Key management requires a
 browser session and completed TOTP where the account needs it, so an API key cannot create a
@@ -142,7 +143,10 @@ re-indexes, retention runs, four-eyes and budget changes, API-key events and set
 by action, actor or object type; the table pages through the newest entries first. Detail
 keys that look like secrets (`password`, `secret`, `token`, `hash`, bare `key`) are removed
 before the response; document content is never part of an audit row. Rows follow the audit
-retention period (one year) from PROTOCOL §15.
+retention period (one year) from PROTOCOL §15. Date filters narrow the table; **Export CSV**
+and **Export JSON** download the same filtered rows (at most 10,000), with a
+`X-FS-Export-Truncated` header if the result was capped. CSV cells that would start with
+`=`, `+`, `-` or `@` are prefixed with a quote to prevent spreadsheet formula injection.
 
 ## Backup and restore
 

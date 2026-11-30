@@ -12,14 +12,14 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import ApiKeyCreate, ApiKeyCreated, ApiKeyInfo
 from app.contracts.enums import PERMISSIONS
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
-from app.db.models import ApiKey, AuditLog, User
+from app.db.models import ApiKey, AuditLog, UsageEvent, User
 from app.db.session import get_session
 from app.services.auth import API_KEY_LIMIT_FIELDS, Principal, create_api_key, current_principal
 
@@ -42,7 +42,8 @@ async def session_principal(principal: CurrentPrincipal) -> Principal:
 SessionPrincipal = Annotated[Principal, Depends(session_principal)]
 
 
-def _info(row: ApiKey) -> ApiKeyInfo:
+def _info(row: ApiKey, spent_usd: float = 0.0) -> ApiKeyInfo:
+    spent = round(float(spent_usd), 6)
     return ApiKeyInfo(
         id=row.id,
         name=row.name,
@@ -53,6 +54,10 @@ def _info(row: ApiKey) -> ApiKeyInfo:
         max_file_bytes=row.max_file_bytes,
         max_batch_files=row.max_batch_files,
         llm_budget_usd=(float(row.llm_budget_usd) if row.llm_budget_usd is not None else None),
+        spent_usd=spent,
+        remaining_usd=(
+            round(float(row.llm_budget_usd) - spent, 6) if row.llm_budget_usd is not None else None
+        ),
         created_at=row.created_at,
         last_used_at=row.last_used_at,
         expires_at=row.expires_at,
@@ -76,7 +81,21 @@ async def list_api_keys(
         .scalars()
         .all()
     )
-    return [_info(row) for row in rows]
+    now = utcnow()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    spent_rows = (
+        await session.execute(
+            select(UsageEvent.api_key_id, func.coalesce(func.sum(UsageEvent.cost_usd), 0))
+            .where(
+                UsageEvent.user_id == principal.user_id,
+                UsageEvent.created_at >= month_start,
+                UsageEvent.api_key_id.isnot(None),
+            )
+            .group_by(UsageEvent.api_key_id)
+        )
+    ).all()
+    spent = {str(key_id): float(value) for key_id, value in spent_rows}
+    return [_info(row, spent.get(row.id, 0.0)) for row in rows]
 
 
 @router.post("", status_code=201, response_model=ApiKeyCreated)
