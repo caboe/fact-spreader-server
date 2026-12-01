@@ -44,6 +44,7 @@ a check on `/`.
 
 ```bash
 make verify            # lint, types, unit + integration, migrations, OpenAPI, compose, web, site
+make release-check     # VERSION, tag, OpenAPI, changelog and Compose images agree
 make site-check        # handbook typecheck, build, link check, public composition
 make stack-smoke       # one real canonical check, no-evidence case and moderation block
 make eval-recorded     # offline labelled evaluation
@@ -57,6 +58,13 @@ Operating details are in [`docs/OPERATING.md`](docs/OPERATING.md), security in
 [`docs/EVALUATION.md`](docs/EVALUATION.md). The user handbook is in
 [`handbook/`](handbook/README.md); [`site/`](site/) builds it as a static site, and every
 instance serves the same build at `/handbook/`.
+
+## Releases
+
+`VERSION` is the only source of the release number. A release is an annotated `vX.Y.Z` tag
+on `main`; `.github/workflows/release.yml` re-runs the gates, publishes the images to GHCR
+and creates the GitHub release from [`CHANGELOG.md`](CHANGELOG.md). The checklist, the
+versioning rules and the upgrade notes are in [`docs/RELEASING.md`](docs/RELEASING.md).
 
 Phase 1 is a vertical slice: a text claim goes through the public API, a Postgres-backed
 worker, stock LightRAG, the internal LLM gateway, a real model, the pure gate, and comes

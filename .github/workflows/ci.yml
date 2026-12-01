@@ -27,7 +27,17 @@ jobs:
             site/pnpm-lock.yaml
       - name: Install
         run: make install
+      - name: Release version mirrors
+        run: make release-check
       - name: Verify
+        env:
+          # compose-check parses the stack and needs values for the required variables.
+          # Tests never start a service with these placeholders.
+          POSTGRES_PASSWORD: ci-verify
+          LIGHTRAG_DB_PASSWORD: ci-verify
+          LIGHTRAG_API_KEY: ci-verify
+          LIGHTRAG_INTERNAL_KEY: ci-verify
+          INTERNAL_LLM_KEY: ci-verify
         run: make verify
       - name: Web build
         run: cd web && pnpm build

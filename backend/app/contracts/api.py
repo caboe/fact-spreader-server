@@ -21,6 +21,7 @@ from app.contracts.enums import (
     TurnType,
     Verdict,
 )
+from app.version import __version__
 
 SourceGrade = Literal["A", "B", "C", "D"]
 RawRetrievalMode = Literal["mix", "local", "global", "hybrid", "naive"]
@@ -220,7 +221,7 @@ class ModerationInfo(ApiModel):
 
 
 class PipelineInfo(ApiModel):
-    software_version: str = "0.1.0"
+    software_version: str = __version__
     pipeline_version: str = "1"
     corpus_version: str
     config_hash: str
@@ -372,7 +373,7 @@ class InstanceInfo(ApiModel):
     organization: str | None = None
     contact: str | None = None
     protocol_version: str = "fcp/1"
-    software_version: str = "0.1.0"
+    software_version: str = __version__
     setup_complete: bool
     capabilities: list[str] = Field(default_factory=list)
     corpus_version: str

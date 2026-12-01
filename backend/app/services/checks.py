@@ -43,6 +43,7 @@ from app.services.moderation import ModerationService
 from app.services.personas import PersonaConfigError, PersonaRegistry
 from app.services.publishers import PublisherRegistry
 from app.services.templates import fallback_warning
+from app.version import __version__
 
 
 async def get_instance(session: AsyncSession) -> Instance:
@@ -59,7 +60,7 @@ def pipeline_info(
     instance: Instance,
 ) -> PipelineInfo:
     return PipelineInfo(
-        software_version="0.1.0",
+        software_version=__version__,
         pipeline_version="1",
         corpus_version=instance.corpus_version,
         config_hash=config_hash(settings, publishers, methodology),

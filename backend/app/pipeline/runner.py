@@ -71,6 +71,7 @@ from app.services.templates import (
     refusal_text,
     unsupported_language_notice,
 )
+from app.version import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -731,7 +732,7 @@ class CheckPipeline:
 
     def _pipeline_info(self) -> PipelineInfo:
         return PipelineInfo(
-            software_version="0.1.0",
+            software_version=__version__,
             pipeline_version=PIPELINE_VERSION,
             corpus_version=self.instance.corpus_version,
             config_hash=config_hash(self.settings, self.publishers, self.methodology),

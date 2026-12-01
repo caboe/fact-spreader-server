@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes
+the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
+
+## [0.1.0] - 2026-12-01
+
+First accepted release, covering phases 1–9. The public API is `fcp/1` and additive;
+breaking changes need `/v2` or a new media type (`PROTOCOL.md` §16).
+
+### Added
+
+- Claim checks over the approved corpus: extraction with spans, retrieval, verification,
+  audit of omissions and framing, a deterministic gate and overall verdict, citations and
+  a rendered report. The verdict and the evidence set come from validated structured
+  output, never from free text.
+- Research with a cited, consistency-checked summary, targeted re-retrieval,
+  contradiction and staleness handling, corpus gaps, and fast mode over a pgvector cache.
+  Checked streaming sends the substance first and a checked narrative second.
+- Document submission by file, URL and batch, editorial review, approval, worker indexing,
+  withdrawal and duplicate linking; only explicitly approved documents reach LightRAG.
+- Operator console: first-run wizard with mandatory TOTP for privileged permissions, user,
+  key and role budgets, provider/model registry with encrypted keys, persona, publisher and
+  methodology overrides, usage views and CSV audit export, retention aggregates.
+- SvelteKit SPA in four languages, accessible check/report/archive/claim/chat flows, a PWA,
+  the device-token connect flow for the browser extension, and the Caddy edge that serves
+  the SPA and the handbook build.
+- Offline and live evaluation runners with a labelled 25-case claim set and committed
+  predictions, the Schemathesis read-only contract run, SSRF and upload tests, backup and
+  clean-start acceptance, and the operating, security and extension handbook.
+
+### Known limitations
+
+- The real-browser extension test is deferred until the extension exists; the device-token
+  connect flow is tested against the API and Playwright.
+- Docling layout and OCR for scanned PDFs are a recorded follow-up, not part of this
+  release.
+- API-key, retention, four-eyes and backup settings UI is deferred where the backend
+  surface does not exist yet; the API and CLI cover those operations.
+- Images are published for `linux/amd64` only.
+
+[0.1.0]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.1.0

@@ -47,6 +47,7 @@ from app.services.persona_overrides import effective_personas
 from app.services.personas import PersonaRegistry
 from app.services.publisher_overrides import effective_publishers
 from app.services.publishers import PublisherRegistry
+from app.version import __version__
 
 logger = logging.getLogger("app.main")
 
@@ -93,7 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Fact Spreader",
-        version="0.1.0",
+        version=__version__,
         description=(
             "Fact-check and research service over an editorially approved corpus. "
             "Phase 1 exposes the check pipeline, jobs and the internal LLM gateway."

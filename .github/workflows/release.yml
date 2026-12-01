@@ -1,0 +1,164 @@
+name: Release
+
+# A v* tag publishes the images and the GitHub release for exactly that commit. `VERSION`
+# is the only source of the release number; the tag must be v + VERSION (docs/RELEASING.md).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.26"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10.18.3"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            site/pnpm-lock.yaml
+      - name: Install
+        run: make install
+      - name: Check the tag, its version and the tree
+        run: make release-check RELEASE_CHECK_FLAGS="--require-tag --require-clean"
+      - name: Require the tag on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Verify
+        env:
+          # compose-check parses the stack and needs values for the required variables.
+          # Tests never start a service with these placeholders.
+          POSTGRES_PASSWORD: ci-release-check
+          LIGHTRAG_DB_PASSWORD: ci-release-check
+          LIGHTRAG_API_KEY: ci-release-check
+          LIGHTRAG_INTERNAL_KEY: ci-release-check
+          INTERNAL_LLM_KEY: ci-release-check
+        run: make verify
+      - name: Recorded evaluation
+        run: make eval-recorded
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prepare coordinates
+        id: release
+        run: |
+          version="$(cat VERSION)"
+          test "$GITHUB_REF_NAME" = "v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.release.outputs.image }}/backend:${{ steps.release.outputs.version }}
+            ${{ steps.release.outputs.image }}/backend:${{ steps.release.outputs.version }}-${{ steps.release.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push edge
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/caddy/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.release.outputs.image }}/edge:${{ steps.release.outputs.version }}
+            ${{ steps.release.outputs.image }}/edge:${{ steps.release.outputs.version }}-${{ steps.release.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha,scope=edge
+          cache-to: type=gha,mode=max,scope=edge
+      - name: Build and push Postgres
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/postgres
+          file: deploy/postgres/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.release.outputs.image }}/postgres-age-pgvector:16
+            ${{ steps.release.outputs.image }}/postgres-age-pgvector:16-${{ steps.release.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          cache-from: type=gha,scope=postgres
+          cache-to: type=gha,mode=max,scope=postgres
+      - name: Extract release notes
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          version = os.environ["VERSION"]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          start = re.search(rf"^## \[{re.escape(version)}\].*$", text, re.MULTILINE)
+          if start is None:
+              raise SystemExit(f"CHANGELOG.md has no section '## [{version}]'")
+          rest = text[start.end():]
+          end = re.search(r"^## \[", rest, re.MULTILINE)
+          section = rest[: end.start()] if end else rest
+          # Drop trailing link-reference definitions; the release body needs only prose.
+          section = re.split(r"^\[[^\]]+\]:", section, maxsplit=1, flags=re.MULTILINE)[0]
+          pathlib.Path("release-notes.md").write_text(section.strip() + "\n", encoding="utf-8")
+          PY
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "Fact Spreader ${{ steps.release.outputs.version }}" \
+              --notes-file release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --title "Fact Spreader ${{ steps.release.outputs.version }}" \
+              --notes-file release-notes.md
+          fi

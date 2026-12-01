@@ -22,7 +22,10 @@ EVAL_API_KEY_FILE ?= .local/eval-api-key
 	openapi openapi-check compose-check web-install web-check web-e2e site-install site-check \
 	verify stack-up \
 	stack-down stack-logs bootstrap seed-fixtures stack-smoke spend clean \
-	eval-check eval-recorded eval-live backup backup-test clean-start-test schemathesis
+	eval-check eval-recorded eval-live backup backup-test clean-start-test schemathesis \
+	release-check
+
+RELEASE_CHECK_FLAGS ?=
 
 install:
 	mkdir -p $(UV_CACHE_DIR) $(BUILDX_CONFIG)
@@ -59,6 +62,12 @@ openapi:
 
 openapi-check:
 	cd $(BACKEND) && uv run python -m app.tools.export_openapi --check
+
+# VERSION is the release source; the check compares it with the packaging metadata, the
+# OpenAPI document, the changelog and the Compose images. The release workflow adds
+# RELEASE_CHECK_FLAGS="--require-tag --require-clean" (docs/RELEASING.md).
+release-check:
+	cd $(BACKEND) && uv run python -m app.tools.check_release $(RELEASE_CHECK_FLAGS)
 
 compose-check:
 	$(COMPOSE) config -q

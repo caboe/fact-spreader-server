@@ -199,6 +199,7 @@ make bootstrap            # instance, admin, providers/models, smoke API key
 make seed-fixtures        # explicitly approve and index the synthetic crime fixtures
 make stack-smoke          # live canonical, no-evidence and moderation-block checks
 make verify               # fmt/lint/typecheck, unit + integration, migrations, OpenAPI, compose
+make release-check        # VERSION, tag, OpenAPI, changelog and Compose images agree
 make test-integration     # Testcontainers Postgres; fake model and retrieval
 make migrate-check        # Alembic up/down/up + drift check on a disposable Postgres
 make openapi-check        # generated docs/openapi.json is current

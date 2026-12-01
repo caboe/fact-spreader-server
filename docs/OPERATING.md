@@ -273,6 +273,27 @@ make stack-up
 
 Then use the wizard. A clean start is the acceptance path in `docs/PHASE_9_REPORT.md`.
 
+## Releases and upgrades
+
+A release is a `vX.Y.Z` tag; the images are published to GHCR as
+`ghcr.io/<owner>/<repo>/{backend,edge}` and `postgres-age-pgvector`. Compose uses those
+coordinates and `APP_VERSION` selects the release, so a deployment can run the tagged build
+instead of a local one:
+
+```bash
+make backup                          # the dump is the rollback
+APP_VERSION=0.1.0 docker compose pull   # released images from GHCR
+APP_VERSION=0.1.0 docker compose up -d  # recreates; the entrypoint migrates
+curl -k https://localhost:8443/healthz
+```
+
+`make stack-up` builds from the checkout and is the development path; it would tag local
+code with the release number. The backend entrypoint applies `alembic upgrade head`, so the
+backup is taken before the upgrade, never after. `docs/RELEASING.md` has the release
+checklist, the changelog rule and the two changes that need an explicit step (a corpus
+model change needs a re-index; publisher and methodology list changes are versioned with
+the release).
+
 ## Parallel work in Git worktrees
 
 Use a worktree for an isolated checkout, but keep **one** live stack: the one started from
@@ -280,8 +301,8 @@ the main checkout. `docker-compose.yml` fixes the project name (`fact-spreader`)
 ports, the named volumes and the image tags, so a stack started from a worktree is not a
 second stack — it is the same project with a different build. Its backend entrypoint runs
 `alembic upgrade head` against the shared volume, `make stack-down` stops the instance you
-are using, and a rebuild retags `factspreader/backend:0.1.0`, so the next start of the main
-stack silently runs the worktree's code.
+are using, and a rebuild retags `ghcr.io/caboe/fact-spreader-server/backend:$APP_VERSION`,
+so the next start of the main stack silently runs the worktree's code.
 
 Set up the worktree with the untracked secret file and its own dependencies:
 

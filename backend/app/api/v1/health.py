@@ -11,13 +11,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.db.models import ModelRecord
+from app.version import __version__
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/healthz")
 async def healthz() -> dict[str, str]:
-    return {"status": "ok", "service": "fact-spreader", "version": "0.1.0"}
+    return {"status": "ok", "service": "fact-spreader", "version": __version__}
 
 
 @router.get("/readyz")

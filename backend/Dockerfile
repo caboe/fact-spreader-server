@@ -25,6 +25,9 @@ ARG UV_HTTP_TIMEOUT=600
 RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
     UV_HTTP_TIMEOUT=$UV_HTTP_TIMEOUT uv sync --frozen --no-dev --no-install-project
 
+# The release version is read from this file at runtime (app/version.py). It is copied
+# after the dependency layer so a version bump does not rebuild the wheels.
+COPY VERSION /VERSION
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 COPY backend/app ./app
@@ -36,6 +39,7 @@ RUN chmod -R a+rX /methodology /tests/fixtures/corpus /PERSONAS.md
 
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
     && chmod 0644 pyproject.toml alembic.ini \
+    && chmod 0444 /VERSION \
     && chmod -R a+rX app alembic
 
 USER app

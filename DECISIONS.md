@@ -1797,8 +1797,8 @@ the change is applied there and the images are rebuilt. The split is in
 named volumes and the two image tags. A stack started from a worktree is therefore not a
 second instance: it recreates the same containers against the same volume, lets the backend
 entrypoint run `alembic upgrade head` on the shared database, and retags
-`factspreader/backend:0.1.0` so the next start of the main stack runs worktree code with no
-visible change. A genuine second instance needs the project name, every published port and
+`ghcr.io/caboe/fact-spreader-server/backend:$APP_VERSION` so the next start of the main
+stack runs worktree code with no visible change. A genuine second instance needs the project name, every published port and
 both image tags parameterized, and then carries its own empty corpus with its own
 bootstrap, which makes "what ran" and "what ships" two different things.
 
@@ -1808,3 +1808,28 @@ serializing all work on one checkout (the unit, integration and migration suites
 isolate themselves through Testcontainers, so worktrees are safe for everything except live
 evidence); and deriving the Compose project name from the directory (every worktree would
 become an instance with an empty database, silently hiding the main corpus).
+
+## D102 — `VERSION` and a checked tag are the release identity
+
+**What:** the repository-root `VERSION` file holds the release number; the backend reads it
+at runtime and records it as `software_version`, the FastAPI document version and the
+`/healthz` version. `backend/pyproject.toml`, both `package.json` files, the committed
+OpenAPI document, the Compose `APP_VERSION` defaults and the changelog mirror it, and
+`make release-check` fails when any mirror disagrees. A release is an annotated `vX.Y.Z` tag
+on `main`; `.github/workflows/release.yml` re-runs `make verify`, publishes the backend and
+edge images to GHCR as `VERSION` and `VERSION-<shortsha>` plus the Postgres base as `16` and
+`16-VERSION`, and creates the GitHub release from the matching `CHANGELOG.md` section.
+`docs/RELEASING.md` holds the checklist and the upgrade notes.
+
+**Why:** `software_version` was a literal in three places, so any release would have kept
+claiming `0.1.0` in every result and in `/healthz` — a provenance lie in a system whose
+§16 promises the software version per result. A tag alone is also not deployable: the stack
+built local `factspreader/*` names that nobody could pull. Compose now names the GHCR
+coordinates the workflow publishes, so a pinned `APP_VERSION` runs exactly the tagged
+build.
+
+**Rejected:** `setuptools_scm` (a build-time dependency and Git inside the image, while the
+project is deliberately not installed into the image); Docker Hub (a second account and
+namespace, where GHCR is tied to the repository and its token); a moving `latest` tag
+(contradicts the pinned-image rule, D2); and bumping only `pyproject.toml` (the frontend
+manifests and the generated contract would silently drift).

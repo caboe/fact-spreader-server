@@ -2,12 +2,16 @@ name: fact-spreader
 
 # The edge (Caddy + static SPA), API, worker, LightRAG, Postgres and Redis.
 # Everything bindable is bound to loopback only; the internal network carries the rest.
+#
+# Application images carry the GHCR coordinates the release workflow publishes; a local
+# `make stack-up` builds and tags the same names. APP_VERSION selects the release (it must
+# match VERSION), GHCR_REPOSITORY a fork. See docs/RELEASING.md.
 
 services:
   postgres:
     build:
       context: ./deploy/postgres
-    image: factspreader/postgres-age-pgvector:16
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/postgres-age-pgvector:16
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-factspreader}
@@ -45,7 +49,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: factspreader/backend:0.1.0
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     env_file:
       - .env
@@ -115,7 +119,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: factspreader/backend:0.1.0
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     # Two workers were benchmarked at about 1.5x the one-worker indexing throughput; the
     # worker still claims one job at a time, so this is the process-level parallelism.
@@ -150,7 +154,7 @@ services:
     build:
       context: .
       dockerfile: deploy/caddy/Dockerfile
-    image: factspreader/edge:0.1.0
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/edge:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8443:443"
