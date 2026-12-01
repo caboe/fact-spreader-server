@@ -1782,3 +1782,29 @@ stored bytes an operator may still need), reusing reject for duplicates (reject 
 editorial decision and does not remove the row from the batch or the queue), and requiring
 a reason for delete (the action has no editorial meaning; the audit row records the
 fingerprint of what was removed).
+
+## D101 — A Git worktree gets its own checkout, not its own stack
+
+**What:** Parallel work happens in Git worktrees, but there is one live Compose project,
+started from the main checkout. `make verify` runs inside a worktree; everything that
+addresses the shared project or its fixed loopback ports — `stack-up`, `stack-down`,
+`bootstrap`, `seed-fixtures`, `stack-smoke`, `spend`, `retention`, `backup`,
+`schemathesis`, `eval-live` and the end-to-end run — runs only from the main checkout, after
+the change is applied there and the images are rebuilt. The split is in
+`docs/OPERATING.md` and referenced from `AGENTS.md`.
+
+**Why:** `docker-compose.yml` fixes the project name `fact-spreader`, every host port, the
+named volumes and the two image tags. A stack started from a worktree is therefore not a
+second instance: it recreates the same containers against the same volume, lets the backend
+entrypoint run `alembic upgrade head` on the shared database, and retags
+`factspreader/backend:0.1.0` so the next start of the main stack runs worktree code with no
+visible change. A genuine second instance needs the project name, every published port and
+both image tags parameterized, and then carries its own empty corpus with its own
+bootstrap, which makes "what ran" and "what ships" two different things.
+
+**Rejected:** a stack per worktree as the default (needs the parameterization above, a
+duplicated corpus and first-run cost, and two answers to which code produced a report);
+serializing all work on one checkout (the unit, integration and migration suites already
+isolate themselves through Testcontainers, so worktrees are safe for everything except live
+evidence); and deriving the Compose project name from the directory (every worktree would
+become an instance with an empty database, silently hiding the main corpus).

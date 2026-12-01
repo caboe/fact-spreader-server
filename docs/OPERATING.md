@@ -272,3 +272,49 @@ make stack-up
 ```
 
 Then use the wizard. A clean start is the acceptance path in `docs/PHASE_9_REPORT.md`.
+
+## Parallel work in Git worktrees
+
+Use a worktree for an isolated checkout, but keep **one** live stack: the one started from
+the main checkout. `docker-compose.yml` fixes the project name (`fact-spreader`), the host
+ports, the named volumes and the image tags, so a stack started from a worktree is not a
+second stack — it is the same project with a different build. Its backend entrypoint runs
+`alembic upgrade head` against the shared volume, `make stack-down` stops the instance you
+are using, and a rebuild retags `factspreader/backend:0.1.0`, so the next start of the main
+stack silently runs the worktree's code.
+
+Set up the worktree with the untracked secret file and its own dependencies:
+
+```bash
+cp <main-checkout>/.env .env    # Compose needs it; never commit it
+make install                    # backend/.venv, web and site node_modules
+```
+
+`make verify` then runs entirely inside the worktree. The unit and integration suites start
+their own disposable Postgres through Testcontainers, the model and retrieval boundaries are
+the deterministic fakes, and `migrate-check` uses a second throwaway container. No stack is
+involved, so several worktrees can run it at the same time.
+
+Run these targets only from the main checkout, because they act on the shared project or
+its fixed loopback ports: `make stack-up`, `stack-down`, `bootstrap`, `seed-fixtures`,
+`stack-smoke`, `spend`, `retention`, `backup`, `schemathesis` and `eval-live`.
+`make backup-test` and `make clean-start-test` are safe from a worktree: both create their
+own Compose project with their own ports and volumes.
+
+Live end-to-end evidence follows the same rule as the stack. Apply or merge the change into
+the main checkout, rebuild with `make stack-up`, then run `make web-e2e` and
+`make stack-smoke` there. Playwright proxies through a Vite dev server on a fixed port with
+`reuseExistingServer`, so never start two end-to-end runs at once, not even from one
+checkout: the second run silently tests the first one's code.
+
+A second live instance is only justified for a throwaway experiment. Start it as its own
+Compose project with an override for every published port, the way
+`scripts/clean-start-test.sh` does, and give it empty volumes. Both stacks still share the
+image tags, so build first and start the second stack with `--no-build`; otherwise the next
+`make stack-up` in the main checkout replaces its code.
+
+A worktree needs its own `backend/.venv`, `web/node_modules`, `site/node_modules` and
+`.local` caches, roughly 1.5–2 GB. Remove it once the change is delivered instead of keeping
+several around. If the worktree tool creates the delivery commit itself, amend it with
+`git commit -s --amend --no-edit`: every commit in this repository carries a
+`Signed-off-by` trailer.

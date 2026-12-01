@@ -115,7 +115,11 @@ wrong there is summarised in §10 of the redesign notes.
    as OpenAPI. The web UI and the extension use a client generated from it, so a shape
    mismatch fails the type check, not the user.
 7. **Boring, tested code over clever abstractions.** Record trade-offs in `DECISIONS.md`.
-8. **The handbook travels with the change.** A change that alters user-visible behaviour,
+8. **One live stack.** Parallel work happens in Git worktrees, but the stack, its
+   migrations and the image tags belong to the main checkout. Which targets are safe in a
+   worktree and which live end-to-end evidence needs is in `docs/OPERATING.md`
+   (DECISIONS.md D101).
+9. **The handbook travels with the change.** A change that alters user-visible behaviour,
    labels, limits, verdict semantics, warning text or an operator workflow updates the
    affected page under `handbook/content/` in the same commit. Nothing generates the
    handbook from the app: `site-check` proves that the site builds and its links resolve,
