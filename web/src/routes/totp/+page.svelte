@@ -80,9 +80,13 @@
         <label>
           <span>{tr('totp.code')}</span>
           <input
+            id="totp"
+            name="totp"
             type="text"
             inputmode="numeric"
             autocomplete="one-time-code"
+            spellcheck="false"
+            autocapitalize="off"
             bind:value={code}
             required
           />

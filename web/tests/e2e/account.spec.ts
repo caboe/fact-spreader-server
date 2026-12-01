@@ -30,6 +30,23 @@ test('the header shows a sign-in link and no settings when signed out', async ({
   await expect(header.getByLabel('Language')).toHaveCount(0);
 });
 
+test('the login form exposes the TOTP field for password-manager autofill', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'unauthenticated', message: 'Sign in.' } }),
+    }),
+  );
+
+  await page.goto('/login');
+
+  const field = page.getByLabel('TOTP code (if enabled)');
+  await expect(field).toHaveAttribute('autocomplete', 'one-time-code');
+  await expect(field).toHaveAttribute('name', 'totp');
+  await expect(field).toHaveAttribute('id', 'totp');
+});
+
 test('the account menu holds language, theme and sign-out when signed in', async ({ page }) => {
   let signedOut = false;
   await page.route('**/api/auth/session', (route) =>
