@@ -59,8 +59,10 @@ edge returns `404`, and `/internal/*` is never proxied.
 `make stack-smoke` is the Phase 1 acceptance, and its canonical claim is calibrated against
 `tests/fixtures/corpus`. Run it against a disposable stack seeded with `make seed-fixtures`,
 not against a production stack holding a different corpus: retrieval legitimately returns
-other passages there, so a different verdict is not a regression. Use the evaluation set
-and `docs/EVALUATION.md` to measure a production corpus.
+other passages there, so a different verdict is not a regression. The tool refuses a stack
+with more than 40 approved documents before any model call; `--allow-other-corpus` overrides
+the guard for an explicit experiment. Use the evaluation set and `docs/EVALUATION.md` to
+measure a production corpus.
 
 ## Handbook
 

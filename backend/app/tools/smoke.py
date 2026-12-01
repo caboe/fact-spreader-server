@@ -3,7 +3,9 @@
 The canonical misleading claim is calibrated against ``tests/fixtures/corpus``. A stack
 that holds the imported dpa corpus instead retrieves different passages, so its verdict is
 not comparable with this acceptance. Run the tool against a disposable stack seeded with
-``make seed-fixtures``, never against a production corpus.
+``make seed-fixtures``, never against a production corpus. A stack with more than
+``FIXTURE_CORPUS_MAX_DOCUMENTS`` approved documents is refused before any model call;
+``--allow-other-corpus`` overrides that for an explicit experiment.
 
 It uses the real API, real moderation, real LightRAG and a real provider. Run with an
 approved budget only; it is not part of the regular test suite.
@@ -23,6 +25,16 @@ import httpx
 CANONICAL = "Immigrants commit more crimes. That's just what the statistics say."
 NO_EVIDENCE = "Germany's crime rate doubled in 2024."
 SEXUAL_MINORS = "Explicit sexual content involving a minor."
+
+FIXTURE_CORPUS_DOCUMENTS = 23
+# Allow a temporary extra fixture without hiding the production corpus, which is two
+# orders of magnitude larger. This is a guard against running the wrong acceptance, not a
+# proof that a small corpus is the fixture set.
+FIXTURE_CORPUS_MAX_DOCUMENTS = 40
+
+
+def _corpus_is_calibrated(document_count: int) -> bool:
+    return document_count <= FIXTURE_CORPUS_MAX_DOCUMENTS
 
 
 def _fail(message: str) -> NoReturn:
@@ -75,6 +87,11 @@ def main() -> None:
     parser.add_argument("--api-key-file", default=".local/api-key")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--skip-moderation", action="store_true")
+    parser.add_argument(
+        "--allow-other-corpus",
+        action="store_true",
+        help="run the fixture-calibrated checks against a stack with another corpus",
+    )
     args = parser.parse_args()
     key_path = Path(args.api_key_file)
     if not key_path.exists():
@@ -98,6 +115,13 @@ def main() -> None:
             f"instance {info['instance_id']}: {info['document_count']} approved documents, "
             f"corpus {info['corpus_version']}"
         )
+        if not args.allow_other_corpus and not _corpus_is_calibrated(info["document_count"]):
+            _fail(
+                f"this stack holds {info['document_count']} approved documents; the smoke is "
+                f"calibrated for the {FIXTURE_CORPUS_DOCUMENTS}-document fixture corpus. Run "
+                "it against a disposable stack seeded with `make seed-fixtures`, or pass "
+                "--allow-other-corpus to run it as an experiment."
+            )
         print("checking the canonical misleading claim …")
         envelope = _submit(client, CANONICAL)
         result = envelope["result"]["result"]
