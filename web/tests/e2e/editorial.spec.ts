@@ -98,6 +98,52 @@ const STALLED_DOC = document({
   warnings: [],
 });
 
+const DUPLICATE_DOC = document({
+  id: 'doc_6',
+  title: 'Housing costs and inflation (copy)',
+  state: 'duplicate',
+  warnings: [
+    { code: 'duplicate_suspected', message: 'A near-duplicate of doc_9 exists.' },
+  ],
+  duplicate_of: 'doc_9',
+});
+
+const DUPLICATE_TARGET = document({
+  id: 'doc_9',
+  title: 'Housing costs and inflation',
+  state: 'approved',
+  source_quality: 'A',
+  warnings: [],
+  duplicate_of: null,
+});
+
+/** Routes for the duplicate pair; the returned list records DELETE calls. */
+async function mockDuplicateApi(page: Page): Promise<string[]> {
+  const deleted: string[] = [];
+  for (const id of ['doc_6', 'doc_9']) {
+    await page.route(new RegExp(`/v1/documents/${id}/content$`), (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/markdown',
+        body: '# Housing report\n\nRent prices rose faster than incomes.',
+      }),
+    );
+    await page.route(new RegExp(`/v1/documents/${id}$`), async (route) => {
+      if (route.request().method() === 'DELETE') {
+        deleted.push(route.request().url());
+        await route.fulfill({ status: 204, body: '' });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(id === 'doc_9' ? DUPLICATE_TARGET : DUPLICATE_DOC),
+      });
+    });
+  }
+  return deleted;
+}
+
 const INDEXING_STATUS = {
   active: [
     {
@@ -476,6 +522,63 @@ test('an editor approves all selected documents with one source quality', async 
   await expect(page.getByRole('status').filter({ hasText: '2 documents approved.' })).toBeVisible();
   expect(calls.approvals).toHaveLength(2);
   expect(calls.approvals[0]).toContain('"source_quality":"B"');
+});
+
+test('a duplicate links to its original and can be deleted', async ({ page }) => {
+  await mockApi(page, [DUPLICATE_DOC], {
+    counts: {
+      ready: 0,
+      warnings: 0,
+      duplicates: 1,
+      approved: 1,
+      indexing: 0,
+      indexed: 0,
+      failed: 0,
+    },
+  });
+  const deleted = await mockDuplicateApi(page);
+  await page.goto('/editorial');
+
+  await page.getByRole('button', { name: /Housing costs and inflation \(copy\)/ }).click();
+  const duplicate = page.locator('.duplicate');
+  await expect(duplicate.getByRole('heading', { name: 'Suspected duplicate' })).toBeVisible();
+  await expect(duplicate.getByText(DUPLICATE_TARGET.title)).toBeVisible();
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+
+  await duplicate.getByRole('button', { name: 'Open suspected duplicate' }).click();
+  await expect(
+    page.locator('.detail').getByRole('heading', { name: DUPLICATE_TARGET.title }),
+  ).toBeVisible();
+  await expect(page.locator('.detail')).toContainText('Approved');
+
+  await page.getByRole('button', { name: /Housing costs and inflation \(copy\)/ }).click();
+  const dialogs: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Delete this duplicate' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Document deleted.' }),
+  ).toBeVisible();
+  expect(dialogs[0]).toContain('Housing costs and inflation (copy)');
+  expect(deleted).toHaveLength(1);
+  expect(deleted[0]).toContain('/v1/documents/doc_6');
+});
+
+test('a document deep link opens the suspected duplicate target', async ({ page }) => {
+  await mockApi(page, [DUPLICATE_DOC]);
+  await mockDuplicateApi(page);
+  await page.goto('/editorial?document=doc_9');
+  await expect(
+    page.locator('.detail').getByRole('heading', { name: DUPLICATE_TARGET.title }),
+  ).toBeVisible();
+  await expect(page.locator('.detail')).toContainText('Approved');
 });
 
 test('the editorial queue has wide, dark and narrow captures', async ({ page }) => {

@@ -1254,6 +1254,103 @@ async def test_documents_are_submitted_reviewed_indexed_withdrawn_and_deduplicat
     assert fake_lightrag.deleted == ["doc-lightrag-0"]
 
 
+def _document_body(title: str, text: str) -> dict[str, Any]:
+    return {
+        "input": {"type": "text", "text": text},
+        "metadata": {
+            "title": title,
+            "publisher": "Federal Criminal Police Office (BKA)",
+            "authors": ["Fixture"],
+            "publication_date": "2025-06-01",
+            "license": "dl-de/by-2-0",
+            "redistribution": "full_text",
+            "domain_tags": ["housing"],
+            "language": "en",
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_duplicate_is_linked_and_deletable_until_it_enters_the_corpus(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A duplicate shows where it came from and can be removed while it is not citable.
+
+    Regression: the editorial queue only showed a warning with an opaque ``duplicate_of``
+    id and a duplicate could not be removed at all, so redundant rows stayed in the queue.
+    """
+    from app.db.models import AuditLog
+
+    original = await client.post(
+        "/v1/documents", json=_document_body("Housing report", "Rents rose.")
+    )
+    assert original.status_code == 202, original.text
+    original_id = original.json()["document"]["id"]
+
+    duplicate = await client.post(
+        "/v1/documents", json=_document_body("Housing report (copy)", "Rents rose.")
+    )
+    assert duplicate.status_code == 202, duplicate.text
+    duplicate_payload = duplicate.json()
+    duplicate_id = duplicate_payload["document"]["id"]
+    assert duplicate_payload["document"]["state"] == "duplicate"
+    assert duplicate_payload["duplicate_of"] == original_id
+    detail = await client.get(f"/v1/documents/{duplicate_id}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["duplicate_of"] == original_id
+
+    deleted = await client.delete(f"/v1/documents/{duplicate_id}")
+    assert deleted.status_code == 204, deleted.text
+    assert (await client.get(f"/v1/documents/{duplicate_id}")).status_code == 404
+    queue = await client.get("/v1/review/queue", params={"state": "duplicate"})
+    assert queue.status_code == 200, queue.text
+    assert all(item["id"] != duplicate_id for item in queue.json()["data"])
+    assert queue.json()["counts"]["duplicates"] == 0
+
+    # A deleted submission no longer holds its content hash: the same text can be
+    # submitted again and is not rejected as a duplicate of the deleted row.
+    unique = await client.post(
+        "/v1/documents", json=_document_body("Vacancy report", "Vacancy fell.")
+    )
+    unique_id = unique.json()["document"]["id"]
+    assert (await client.delete(f"/v1/documents/{unique_id}")).status_code == 204
+    resubmitted = await client.post(
+        "/v1/documents", json=_document_body("Vacancy report", "Vacancy fell.")
+    )
+    assert resubmitted.status_code == 202, resubmitted.text
+    assert resubmitted.json()["document"]["state"] == "ready"
+    assert resubmitted.json()["duplicate_of"] is None
+
+    # An approved document is citable (or about to be): deleting it would hide the row
+    # while LightRAG kept the content. It must be withdrawn instead.
+    approved = await client.post(
+        f"/v1/documents/{original_id}/approve",
+        json={
+            "license_confirmed": True,
+            "redistribution": "full_text",
+            "source_quality": "B",
+        },
+    )
+    assert approved.status_code == 200, approved.text
+    refused = await client.delete(f"/v1/documents/{original_id}")
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "invalid_state"
+
+    assert (await client.delete("/v1/documents/doc_missing")).status_code == 404
+
+    async with app.state.db.session_factory() as session:
+        audits = (
+            (await session.execute(select(AuditLog).where(AuditLog.action == "document_deleted")))
+            .scalars()
+            .all()
+        )
+    by_object = {entry.object_id: entry for entry in audits}
+    assert set(by_object) == {duplicate_id, unique_id}
+    assert by_object[duplicate_id].detail["duplicate_of"] == original_id
+    assert by_object[duplicate_id].detail["state"] == "duplicate"
+    assert by_object[unique_id].detail["duplicate_of"] is None
+
+
 @pytest.mark.asyncio
 async def test_review_queue_ready_filter_includes_parsed_documents(
     app: Any, client: httpx.AsyncClient
@@ -1965,11 +2062,23 @@ async def test_batch_upload_sanitises_zip_and_reports_per_file_states(
     assert any(item["code"] == "zip_sanitized" for item in batch["warnings"])
     assert len(batch["files"]) == 3
 
+    ready_id = next(item["document_id"] for item in batch["files"] if item["state"] == "ready")
+    # Every duplicate points at the file that already holds the content, so the batch
+    # screen can jump to the original instead of showing an opaque state.
+    duplicate_files = [item for item in batch["files"] if item["state"] == "duplicate"]
+    assert len(duplicate_files) == 2
+    assert {item["duplicate_of"] for item in duplicate_files} == {ready_id}
+    assert next(item for item in batch["files"] if item["state"] == "ready")["duplicate_of"] is None
+
     detail = await client.get(f"/v1/documents/batches/{batch['id']}")
     assert detail.status_code == 200
     assert detail.json()["batch"]["counts"]["total"] == 3
+    assert {
+        item["duplicate_of"]
+        for item in detail.json()["batch"]["files"]
+        if item["state"] == "duplicate"
+    } == {ready_id}
 
-    ready_id = next(item["document_id"] for item in batch["files"] if item["state"] == "ready")
     async with app.state.db.session_factory() as session:
         version = (
             await session.execute(

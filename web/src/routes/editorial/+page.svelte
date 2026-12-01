@@ -7,6 +7,7 @@
     type EditorGap,
     approveDocument,
     bulkUpdateDocumentQuality,
+    deleteDocument,
     getDocument,
     getDocumentContent,
     getIndexingStatus,
@@ -41,6 +42,8 @@
   let selectedIds = $state<string[]>([]);
   let detail = $state<DocumentInfo | null>(null);
   let content = $state('');
+  let duplicateTarget = $state<DocumentInfo | null>(null);
+  let duplicateTargetMissing = $state(false);
   let figureDraft = $state<Record<string, string>>({});
   let contradictions = $state<EditorContradiction[]>([]);
   let gaps = $state<EditorGap[]>([]);
@@ -58,6 +61,18 @@
   let withdrawReason = $state('');
 
   const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
+  // Mirrors the server rule: a submission that never entered the corpus may be deleted;
+  // from approval on the document can be citable and must be withdrawn instead.
+  const DELETABLE_STATES = [
+    'received',
+    'parsing',
+    'parsed',
+    'warning',
+    'ready',
+    'duplicate',
+    'failed',
+    'rejected',
+  ];
   const COUNT_FILTERS: Record<string, string> = {
     ready: 'ready',
     warnings: 'warning',
@@ -68,6 +83,7 @@
   const canReview = $derived(
     Boolean($session?.user.permissions.includes('documents:review')),
   );
+  const canDelete = $derived(detail !== null && DELETABLE_STATES.includes(detail.state));
   const allVisibleSelected = $derived(
     queue.length > 0 && queue.every((document) => selectedIds.includes(document.id)),
   );
@@ -105,6 +121,8 @@
   onMount(async () => {
     await Promise.all([loadQueue(), loadContradictions(), loadGaps()]);
     await loadIndexing();
+    const requested = new URLSearchParams(window.location.search).get('document');
+    if (requested) await openDocumentById(requested);
     progressTimer = setInterval(() => {
       if ((counts.approved ?? 0) + (counts.indexing ?? 0) > 0) void loadProgress();
     }, 5000);
@@ -209,6 +227,8 @@
   async function selectDocument(document: DocumentInfo): Promise<void> {
     detail = document;
     content = '';
+    duplicateTarget = null;
+    duplicateTargetMissing = false;
     figureDraft = Object.fromEntries(
       (document.figures ?? []).map((figure) => [figure.id, figure.description ?? '']),
     );
@@ -224,8 +244,63 @@
       ]);
       detail = fresh;
       content = text;
+      if (fresh.duplicate_of) await loadDuplicateTarget(fresh.duplicate_of);
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
+    }
+  }
+
+  /** Open a document by id, e.g. the target of a batch's "open duplicate" link. */
+  async function openDocumentById(id: string): Promise<void> {
+    try {
+      await selectDocument(await getDocument(id));
+      scrollDetailIntoView();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    }
+  }
+
+  async function loadDuplicateTarget(id: string): Promise<void> {
+    try {
+      duplicateTarget = await getDocument(id);
+    } catch {
+      duplicateTarget = null;
+      duplicateTargetMissing = true;
+    }
+  }
+
+  async function openDuplicate(): Promise<void> {
+    if (!duplicateTarget) return;
+    error = '';
+    notice = '';
+    await selectDocument(duplicateTarget);
+    scrollDetailIntoView();
+  }
+
+  function scrollDetailIntoView(): void {
+    document
+      .getElementById('editorial-detail')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function removeDocument(): Promise<void> {
+    if (!detail || !canDelete) return;
+    if (!window.confirm(tr('editorial.delete_confirm', { title: detail.title }))) return;
+    busy = 'delete';
+    error = '';
+    notice = '';
+    try {
+      await deleteDocument(detail.id);
+      detail = null;
+      content = '';
+      duplicateTarget = null;
+      duplicateTargetMissing = false;
+      notice = tr('editorial.deleted_ok');
+      await loadQueue();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      busy = '';
     }
   }
 
@@ -774,8 +849,7 @@
           {/each}
         </ul>
       </section>
-
-      <section class="detail" aria-label={tr('editorial.detail')}>
+      <section id="editorial-detail" class="detail" aria-label={tr('editorial.detail')}>
         {#if !detail}
           <p class="muted">{tr('editorial.select_hint')}</p>
         {:else}
@@ -785,6 +859,41 @@
               {detail.publisher} · {stateLabel(detail.state)} · {tr('editorial.version')} {detail.version}
             </p>
           </header>
+
+          {#if detail.duplicate_of}
+            <div class="duplicate">
+              <h3>{tr('editorial.duplicate_title')}</h3>
+              <p class="meta">{tr('editorial.duplicate_hint')}</p>
+              {#if duplicateTarget}
+                <p>
+                  {duplicateTarget.title} · {duplicateTarget.publisher} ·
+                  {stateLabel(duplicateTarget.state)}
+                </p>
+              {:else if duplicateTargetMissing}
+                <p class="muted">
+                  {tr('editorial.duplicate_missing', { id: detail.duplicate_of })}
+                </p>
+              {:else}
+                <p class="muted">{detail.duplicate_of}</p>
+              {/if}
+              <div class="duplicate-actions">
+                {#if duplicateTarget}
+                  <button type="button" class="ghost" onclick={openDuplicate}
+                    >{tr('editorial.duplicate_open')}</button
+                  >
+                {/if}
+                {#if canDelete}
+                  <button
+                    type="button"
+                    class="danger"
+                    onclick={removeDocument}
+                    disabled={busy === 'delete'}
+                    >{tr('editorial.delete_duplicate')}</button
+                  >
+                {/if}
+              </div>
+            </div>
+          {/if}
 
           <dl>
             <dt>{tr('editorial.language')}</dt><dd>{detail.language}</dd>
@@ -909,6 +1018,20 @@
                 disabled={busy === 'withdraw' || !withdrawReason.trim()}
                 >{tr('editorial.withdraw')}</button
               >
+            </div>
+          {/if}
+
+          {#if canDelete && detail.state !== 'duplicate'}
+            <div class="actions danger-zone">
+              <p class="muted small">{tr('editorial.delete_hint')}</p>
+              <button
+                type="button"
+                class="danger"
+                onclick={removeDocument}
+                disabled={busy === 'delete'}
+              >
+                {tr('editorial.delete_document')}
+              </button>
             </div>
           {/if}
         {/if}
@@ -1341,6 +1464,31 @@
     margin: 0.8rem 0;
     color: var(--fs-text);
   }
+  .duplicate {
+    background: var(--fs-accent-soft);
+    border-radius: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    margin: 0.8rem 0;
+    display: grid;
+    gap: 0.35rem;
+    justify-items: start;
+  }
+  .duplicate h3 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .duplicate p {
+    margin: 0;
+  }
+  .duplicate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .danger-zone {
+    border-top: 1px solid var(--fs-border);
+    padding-top: 0.8rem;
+  }
   .figures,
   .content-block {
     margin-top: 1rem;
@@ -1391,6 +1539,7 @@
     font: inherit;
   }
   .actions button,
+  .duplicate-actions button,
   .list-head button,
   .approve-controls button {
     justify-self: start;

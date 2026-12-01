@@ -55,6 +55,7 @@ from app.services.documents import (
     _record_recheck_summary,
     apply_source_quality,
     create_document,
+    document_is_deletable,
     document_to_api,
     enqueue_rechecks_for_document,
     index_job_is_aborted,
@@ -657,6 +658,50 @@ async def withdraw_document(
     )
     await session.commit()
     return await _api(session, document, principal)
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+async def delete_document(
+    document_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Soft-delete a submission that has not entered the corpus (PROTOCOL §8.9).
+
+    The normal case is a detected duplicate: the original stays, the redundant row goes.
+    Once approval has started the indexing pipeline the row may be citable, so it is
+    refused here and must be withdrawn instead. The row is kept with ``deleted = true``
+    so the audit trail and the stored original bytes survive, and its content hash no
+    longer blocks a later submission of the same content.
+    """
+    document = await _load(session, document_id)
+    if not document_is_deletable(document):
+        raise AppError(
+            409,
+            "invalid_state",
+            "The document has entered the corpus. Withdraw it instead of deleting it.",
+        )
+    now = utcnow()
+    previous_state = document.state
+    document.deleted = True
+    document.updated_at = now
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=principal.user_id,
+            actor_type="user",
+            action="document_deleted",
+            object_type="document",
+            object_id=document.id,
+            detail={
+                "state": previous_state,
+                "duplicate_of": document.duplicate_of,
+                "batch_id": document.batch_id,
+            },
+            created_at=now,
+        )
+    )
+    await session.commit()
 
 
 @router.put("/documents/{document_id}/figures/{figure_id}", response_model=DocumentInfo)

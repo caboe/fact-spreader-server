@@ -339,8 +339,10 @@ not `[E §3a]`.
 
 **Review and approval.** The editor sees the parsed text, the metadata, the figures and
 figure descriptions, warnings, duplicate candidates and the source grade. Actions:
-approve, approve with metadata corrections, reject with a reason, withdraw later. Approval
-records who and when; only explicitly approved documents enter LightRAG. Approved
+approve, approve with metadata corrections, reject with a reason, withdraw later. A
+document that has not entered the corpus — a detected duplicate, for example — can be
+deleted; a link from a duplicate opens the document that already holds the content.
+Approval records who and when; only explicitly approved documents enter LightRAG. Approved
 documents count as true for checks `[E §3a]`.
 
 **Versioning and provenance.** Every document has a stable ID and a version. A change

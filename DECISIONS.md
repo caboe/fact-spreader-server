@@ -1755,3 +1755,30 @@ machine processing; CSV for review.
 **Rejected:** reusing the JSON list response as the only export (no spreadsheet path),
 streaming an unbounded cursor (a forgotten export can exhaust the connection), and
 writing a separate export query (it would drift from the list filters).
+
+## D100 — A duplicate links to its original and a pre-corpus submission can be deleted
+
+**What:** `BatchFile` carries `duplicate_of`, the editorial detail pane shows the suspected
+duplicate (title, publisher, state) at the top with "open" and — while the duplicate has not
+entered the corpus — "delete this duplicate" actions, and the batch table links a
+duplicate row to `/editorial?document=<id>`. `DELETE /v1/documents/{id}` (`documents:review`)
+soft-deletes a document that never entered the corpus: allowed in `received`, `parsing`,
+`parsed`, `warning`, `ready`, `duplicate`, `failed` and `rejected`; `approved`, `indexing`,
+`indexed` and `withdrawn` return `409 invalid_state` and must be withdrawn. The endpoint
+writes a `document_deleted` audit row with the previous state, `duplicate_of` and `batch_id`.
+
+**Why:** a detected duplicate was a dead end: the queue showed the opaque warning "A
+near-duplicate of doc_… exists", the batch screen showed only a state badge, and the row
+could not be rejected (reject only accepts ready/warning/parsed/approved), so duplicates
+accumulated forever. Deleting before approval is safe because nothing was indexed; after
+approval the document may already be citable, so the existing withdraw path — which removes
+the LightRAG source and triggers re-checks — is the only correct removal. A soft delete
+keeps the stored original bytes and the audit trail and frees the content hash, because
+duplicate detection already filters `deleted = false`.
+
+**Rejected:** allowing delete in every state (would hide rows that LightRAG still serves
+and break the provenance of past results), a hard row delete (loses the audit trail and the
+stored bytes an operator may still need), reusing reject for duplicates (reject is an
+editorial decision and does not remove the row from the batch or the queue), and requiring
+a reason for delete (the action has no editorial meaning; the audit row records the
+fingerprint of what was removed).

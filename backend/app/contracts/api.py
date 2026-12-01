@@ -1236,6 +1236,9 @@ class BatchFile(ApiModel):
     filename: str
     state: str
     warnings: list[DocumentWarning] = Field(default_factory=list)
+    # Set for a file the batch recognises as a duplicate, so the UI can jump to the
+    # document that already holds the content (PROTOCOL §8.9).
+    duplicate_of: str | None = None
 
 
 class BatchInfo(ApiModel):

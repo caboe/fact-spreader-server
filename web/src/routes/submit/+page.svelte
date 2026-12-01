@@ -5,6 +5,7 @@
     type BatchEstimateResponse,
     type BatchInfo,
     approveBatch,
+    deleteDocument,
     estimateBatch,
     getBatch,
     rejectBatch,
@@ -296,6 +297,30 @@
     }
   }
 
+  /** The editorial queue opens a document with `?document=`, so a duplicate can jump there. */
+  function duplicateHref(duplicateOf: string): string {
+    return `/editorial?document=${encodeURIComponent(duplicateOf)}`;
+  }
+
+  async function removeDuplicate(documentId: string, filename: string): Promise<void> {
+    if (!batch) return;
+    if (!window.confirm(tr('batch.delete_duplicate_confirm', { name: filename }))) return;
+    const batchId = batch.id;
+    busy = documentId;
+    error = '';
+    notice = '';
+    try {
+      await deleteDocument(documentId);
+      selectedIds = selectedIds.filter((id) => id !== documentId);
+      notice = tr('batch.deleted_duplicate');
+      await loadBatch(batchId);
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      busy = '';
+    }
+  }
+
   function reset(): void {
     localStorage.removeItem(STORAGE_KEY);
     stopPolling();
@@ -381,6 +406,18 @@
                   class="ghost"
                   onclick={() => retry(file.document_id)}
                   disabled={busy === file.document_id}>{tr('batch.retry')}</button
+                >
+              {:else if file.state === 'duplicate' && canReview}
+                {#if file.duplicate_of}
+                  <a class="duplicate-link" href={duplicateHref(file.duplicate_of)}
+                    >{tr('batch.open_duplicate')}</a
+                  >
+                {/if}
+                <button
+                  type="button"
+                  class="ghost"
+                  onclick={() => removeDuplicate(file.document_id, file.filename)}
+                  disabled={busy === file.document_id}>{tr('batch.delete_duplicate')}</button
                 >
               {/if}
             </td>
@@ -655,6 +692,12 @@
   }
   .right {
     text-align: right;
+    white-space: nowrap;
+  }
+  .duplicate-link {
+    color: var(--fs-accent);
+    font-weight: 600;
+    margin-right: 0.55rem;
   }
   .badge {
     display: inline-block;

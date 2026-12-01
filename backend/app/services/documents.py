@@ -528,6 +528,18 @@ async def create_document(
     )
 
 
+# A document that never entered the corpus can be removed outright. Approval starts the
+# indexing pipeline, so from `approved` on the row may be citable: deleting it would hide
+# the row while LightRAG kept serving the content and past results kept their provenance.
+# Such a document must be withdrawn instead (PROTOCOL §8.5, §8.9).
+_CORPUS_DOCUMENT_STATES = frozenset({"approved", "indexing", "indexed", "withdrawn"})
+
+
+def document_is_deletable(document: Document) -> bool:
+    """True when a submission has not entered the corpus and may be soft-deleted."""
+    return not document.deleted and document.state not in _CORPUS_DOCUMENT_STATES
+
+
 def apply_source_quality(
     document: Document,
     grade: str,

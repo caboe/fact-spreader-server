@@ -21,7 +21,11 @@ test. The wizard is the supported path; `make bootstrap` remains the CI/automati
 creates the instance, admin, providers/models and a smoke API key without the wizard.
 
 Then submit a first document (`/submit`), approve it in `/editorial`, wait for indexing and
-run a check on `/`. The check must cite only approved documents.
+run a check on `/`. The check must cite only approved documents. A duplicate the queue
+detects links to the document that already holds the content; while it has not entered the
+corpus it can be deleted from the batch table or the editorial detail pane. An approved
+document must be withdrawn instead, so LightRAG and the provenance of past results stay
+consistent.
 
 Users create their own API keys from the account menu under **API keys**. The page shows the
 full `fc_live_…` token once, lists only the user's keys, and supports immediate revocation.

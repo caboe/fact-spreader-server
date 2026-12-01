@@ -14,7 +14,28 @@ const SESSION = {
   totp_setup_required: false,
 };
 
-const BATCH = {
+interface BatchFixtureFile {
+  document_id: string;
+  filename: string;
+  state: string;
+  warnings: { code: string; message: string }[];
+  duplicate_of?: string | null;
+}
+
+interface BatchFixture {
+  id: string;
+  state: string;
+  counts: { total: number; ready: number; warning: number; duplicate: number; failed: number };
+  estimated_usd: number;
+  actual_usd: number;
+  budget_remaining_usd: number;
+  files: BatchFixtureFile[];
+  warnings: { code: string; message: string }[];
+  created_at: string;
+  updated_at: string;
+}
+
+const BATCH: BatchFixture = {
   id: 'bch_test',
   state: 'processing',
   counts: { total: 2, ready: 1, warning: 0, duplicate: 0, failed: 1 },
@@ -40,7 +61,32 @@ const BATCH = {
   updated_at: '2026-11-17T10:00:00Z',
 };
 
-async function mockApi(page: Page): Promise<{ submitted: boolean }> {
+const DUPLICATE_BATCH = {
+  ...BATCH,
+  state: 'review',
+  counts: { total: 2, ready: 1, warning: 0, duplicate: 1, failed: 0 },
+  files: [
+    {
+      document_id: 'doc_original',
+      filename: 'report.md',
+      state: 'ready',
+      warnings: [],
+      duplicate_of: null,
+    },
+    {
+      document_id: 'doc_dup',
+      filename: 'report-copy.md',
+      state: 'duplicate',
+      warnings: [{ code: 'duplicate_suspected', message: 'A near-duplicate of doc_original exists.' }],
+      duplicate_of: 'doc_original',
+    },
+  ],
+};
+
+async function mockApi(
+  page: Page,
+  batch: BatchFixture = BATCH,
+): Promise<{ submitted: boolean }> {
   const state = { submitted: false };
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
@@ -67,11 +113,11 @@ async function mockApi(page: Page): Promise<{ submitted: boolean }> {
       await route.fulfill({
         status: 202,
         contentType: 'application/json',
-        body: JSON.stringify({ batch: BATCH }),
+        body: JSON.stringify({ batch }),
       });
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ batch: BATCH }) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ batch }) });
   });
   await page.route('**/v1/documents/batches/bch_test**', async (route) => {
     const url = route.request().url();
@@ -94,7 +140,7 @@ async function mockApi(page: Page): Promise<{ submitted: boolean }> {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ batch: BATCH }),
+      body: JSON.stringify({ batch }),
     });
   });
   return state;
@@ -132,6 +178,36 @@ test('a batch shows the estimate, the budget block and per-file states', async (
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('a duplicate batch file links to the original and can be deleted', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fs-batch', 'bch_test'));
+  await mockApi(page, DUPLICATE_BATCH);
+  const deleted: string[] = [];
+  await page.route(/\/v1\/documents\/doc_dup$/, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      deleted.push(route.request().url());
+      await route.fulfill({ status: 204, body: '' });
+      return;
+    }
+    await route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
+  });
+
+  await page.goto('/submit');
+  await expect(page.getByRole('heading', { name: /Batch bch_test/ })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Open duplicate' }),
+  ).toHaveAttribute('href', '/editorial?document=doc_original');
+
+  page.on('dialog', async (dialog) => {
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Duplicate deleted.' }),
+  ).toBeVisible();
+  expect(deleted).toHaveLength(1);
+  expect(deleted[0]).toContain('/v1/documents/doc_dup');
 });
 
 test('the batch screen has wide, dark and narrow captures', async ({ page }) => {

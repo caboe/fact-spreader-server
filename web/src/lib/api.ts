@@ -607,6 +607,11 @@ export async function withdrawDocument(id: string, reason: string): Promise<Docu
   });
 }
 
+/** Delete a submission that has not entered the corpus (a duplicate, for example). */
+export async function deleteDocument(id: string): Promise<void> {
+  return request(`/v1/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 export async function updateFigure(
   documentId: string,
   figureId: string,

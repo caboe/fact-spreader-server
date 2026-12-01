@@ -44,7 +44,7 @@ carries a subset of its owner's permissions and never more.
 | `claims:recheck` | editor | re-check a claim, gap-driven re-checks |
 | `search:use` | all users | research mode |
 | `documents:submit` | reporter, editor | document upload/URL/batch |
-| `documents:review` | editor | review queue, approve, reject, withdraw, doc content, corpus gap list |
+| `documents:review` | editor | review queue, approve, reject, withdraw, delete pre-corpus submissions, doc content, corpus gap list |
 | `quality:read` | QS, auditor | submitter identities, raw context data, delete archive entries, flagged users |
 | `config:manage` | operator | providers, models, data flow, budgets, re-index, settings |
 | `methodology:manage` | methodology | checklists, patterns, domains, publishers, personas, language support |
@@ -74,6 +74,7 @@ carries a subset of its owner's permissions and never more.
 | Archive re-check/delete | `POST /v1/claims/{id}/recheck`, `DELETE /v1/claims/{id}` | bearer/session | `claims:recheck` / `quality:read` |
 | Documents | `/v1/documents…`, `/v1/documents/batches…` | bearer/session | `documents:submit` / `documents:review` by action |
 | Review queue | `GET /v1/review/queue` | bearer/session | `documents:review` |
+| Delete document | `DELETE /v1/documents/{id}` | bearer/session | `documents:review` |
 | Indexing status | `GET /v1/review/indexing` | bearer/session | `documents:review` |
 | Restart indexing | `POST /v1/documents/{id}/restart-index` | bearer/session | `documents:review` |
 | Editor lists | `GET /v1/editor/contradictions`, `GET /v1/editor/gaps` | bearer/session | `documents:review` (methodology also for contradictions) |
@@ -1448,6 +1449,7 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 | `POST /v1/documents/{id}/reject` | `documents:review` | `{"reason": "…"}` | state `rejected`; never indexed |
 | `POST /v1/documents/{id}/withdraw` | `documents:review` | `{"reason": "…"}` | removes from LightRAG, marks withdrawn, triggers re-checks for affected claims |
 | `POST /v1/documents/{id}/reparse` | `documents:review` | – | reparses the stored original into a new version; state returns to `ready`/`warning`; approval is cleared |
+| `DELETE /v1/documents/{id}` | `documents:review` | – | soft-deletes a submission that has not entered the corpus (`received` … `ready`, `duplicate`, `failed`, `rejected`); `204` |
 | `PUT /v1/documents/{id}/figures/{figure_id}` | `documents:review` | `{"description": "…"}` | editor correction; `editor_checked = true` |
 
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
@@ -1470,6 +1472,13 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
   approval metadata is cleared.
 - `POST /v1/documents/{id}/reindex` is not public; re-indexing is an operator action in
   `/api`.
+- `DELETE /v1/documents/{id}` removes a submission that never entered the corpus, most
+  often a detected duplicate. `approved`, `indexing`, `indexed` and `withdrawn` documents
+  return `409 invalid_state` and must be withdrawn instead, so the corpus and the
+  provenance of past results stay consistent. The row is soft-deleted: it disappears from
+  the review queue and the batch, its content hash stops matching new submissions, and an
+  audit row `document_deleted` records the previous state and `duplicate_of`. The stored
+  original bytes and the version history remain for the audit trail.
 
 ### 8.6 Review queue
 
@@ -1540,6 +1549,9 @@ Response `202`:
 - Every file is a document; one failure does not fail the batch. Duplicates are detected
   within the batch and against the corpus. A ZIP that needed sanitising gets the warning
   `zip_sanitized`.
+- Each `files` entry is `{"document_id", "filename", "state", "warnings", "duplicate_of"}`.
+  For a `duplicate` file `duplicate_of` names the document that already holds the content,
+  so the UI can open it; for any other state it is `null`.
 - Cost estimate rules: pages, figures and vision calls are estimated before processing; the
   batch does not start if the estimate exceeds the remaining budget, unless the caller has
   the budget and confirms with `"accept_estimate": true` (still bounded by the actual
@@ -1575,7 +1587,10 @@ intended for the editorial list's select-all/quality header.
 - Duplicate key: `content_hash` first; then `(origin_instance_id, origin_document_id)`;
   then a normalized title/date/publisher heuristic marked as *suspected*.
 - A suspected duplicate is a warning; a hash duplicate is a hard `duplicate` state for new
-  submissions of the same content.
+  submissions of the same content. Both `POST /v1/documents` and a batch file expose
+  `duplicate_of`, so the editorial UI can open the document that already holds the
+  content. The duplicate itself never enters the corpus and may be deleted with
+  `DELETE /v1/documents/{id}`; deleting it frees the content hash for a later submission.
 - Document identity is stable across versions. A reparse always appends a new version and
   clears approval; the old version remains immutable. A new version of an already approved
   document requires withdrawing the old version first. The v1 UI does not offer in-place

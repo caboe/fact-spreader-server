@@ -203,6 +203,7 @@ async def batch_to_api(
                 filename=(version.file_path if version and version.file_path else document.title),
                 state=document.state,
                 warnings=info.warnings,
+                duplicate_of=document.duplicate_of,
             )
         )
     counts = await batch_counts(session, batch.id)
