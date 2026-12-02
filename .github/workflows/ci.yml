@@ -10,7 +10,21 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      # `secrets` is not available in a job-level `if`; the live smoke is gated on this
+      # output instead, which a step may compute.
+      provider: ${{ steps.provider.outputs.present }}
     steps:
+      - name: Detect the provider key
+        id: provider
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          if [ -n "$DEEPSEEK_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
@@ -54,7 +68,7 @@ jobs:
           if-no-files-found: error
 
   live-smoke:
-    if: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+    if: needs.verify.outputs.provider == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: verify
