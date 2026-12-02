@@ -52,7 +52,10 @@ services:
     image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     env_file:
-      - .env
+      # Optional for `docker compose config` (CI has no secrets file). The required
+      # variables below still make a missing .env fail at `up`.
+      - path: .env
+        required: false
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
@@ -127,7 +130,10 @@ services:
       replicas: 2
     command: ["python", "-m", "app.worker"]
     env_file:
-      - .env
+      # Optional for `docker compose config` (CI has no secrets file). The required
+      # variables below still make a missing .env fail at `up`.
+      - path: .env
+        required: false
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
