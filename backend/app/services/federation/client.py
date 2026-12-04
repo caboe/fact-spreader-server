@@ -1,0 +1,119 @@
+"""Outbound federation client: signed GETs against a peer (PROTOCOL §17.3 to §17.4).
+
+Every call is signed with this instance's active key. The transport is injectable so the
+two-instance harness can route requests between two ASGI apps without opening a socket.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+
+from app.core.config import Settings
+from app.db.models import FederationPeer, InstanceSigningKey
+from app.services.federation.identity import decrypt_private_key
+from app.services.federation.signature import new_nonce, sign_headers
+
+
+class FederationClientError(Exception):
+    def __init__(
+        self,
+        code: str,
+        detail: str,
+        *,
+        status: int | None = None,
+        retryable: bool = False,
+    ) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.status = status
+        self.retryable = retryable
+
+
+class FederationClient:
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        instance_id: str,
+        key_row: InstanceSigningKey,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._settings = settings
+        self._keyid = f"{instance_id}/{key_row.kid}"
+        self._private_key = decrypt_private_key(settings, key_row)
+        self._transport = transport
+        self._timeout = httpx.Timeout(
+            settings.federation_request_timeout_seconds, connect=10.0, read=30.0
+        )
+
+    def _headers(self, url: str) -> dict[str, str]:
+        return sign_headers(
+            "GET",
+            url,
+            private_key=self._private_key,
+            keyid=self._keyid,
+            nonce=new_nonce(),
+        )
+
+    async def _get(
+        self, peer: FederationPeer, path: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        url = f"{peer.base_url.rstrip('/')}{path}"
+        if params:
+            query = urlencode({key: value for key, value in params.items() if value is not None})
+            url = f"{url}?{query}"
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                transport=self._transport,
+                follow_redirects=False,
+            ) as client:
+                response = await client.get(url, headers=self._headers(url))
+        except httpx.HTTPError as exc:
+            raise FederationClientError(
+                "peer_unavailable",
+                f"The peer could not be reached: {type(exc).__name__}",
+                retryable=True,
+            ) from exc
+        if response.status_code == 200:
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise FederationClientError(
+                    "peer_unavailable", "The peer answered with invalid JSON.", retryable=True
+                ) from exc
+            if not isinstance(payload, dict):
+                raise FederationClientError(
+                    "peer_unavailable", "The peer answered with an invalid object."
+                )
+            return payload
+        code = "peer_unavailable"
+        detail = f"The peer answered {response.status_code}."
+        try:
+            problem = response.json()
+            if isinstance(problem, dict):
+                code = str(problem.get("code") or code)
+                detail = str(problem.get("detail") or detail)
+        except ValueError:
+            pass
+        retryable = response.status_code >= 500 or response.status_code == 429
+        raise FederationClientError(code, detail, status=response.status_code, retryable=retryable)
+
+    async def manifest(self, peer: FederationPeer) -> dict[str, Any]:
+        return await self._get(peer, "/v1/federation/manifest")
+
+    async def changes(
+        self, peer: FederationPeer, *, cursor: str | None, limit: int
+    ) -> dict[str, Any]:
+        return await self._get(
+            peer,
+            "/v1/federation/changes",
+            {"cursor": cursor, "limit": limit},
+        )
+
+    async def document(self, peer: FederationPeer, document_id: str) -> dict[str, Any]:
+        return await self._get(peer, f"/v1/federation/documents/{document_id}")

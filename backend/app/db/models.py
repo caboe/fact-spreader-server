@@ -13,6 +13,7 @@ from typing import Any
 
 from pgvector.sqlalchemy import Vector  # type: ignore[import-untyped]
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -225,6 +226,18 @@ class Document(Base):
     redistribution: Mapped[str] = mapped_column(String(40), default="metadata_only")
     origin_instance_id: Mapped[str] = mapped_column(String(64))
     origin_document_id: Mapped[str] = mapped_column(String(64))
+    # The origin's version of an imported document. NULL for a local document; the v2
+    # migration backfills it from ``version`` (PROTOCOL §17.10).
+    origin_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The peer that delivered an imported document. NULL for a local one and the marker
+    # that an imported document is never re-exported (PROTOCOL §17.4).
+    via_instance_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # How the document was approved: ``editor`` or ``peer_adoption`` (PROTOCOL §3.10).
+    approval_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The peer's approval time, shown before the local approval exists.
+    peer_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The peer's generated description, stored as JSONB so it never becomes document text.
+    peer_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     content_hash: Mapped[str] = mapped_column(String(80))
     state: Mapped[str] = mapped_column(String(30), default="received", index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
@@ -517,3 +530,83 @@ class AuditLog(Base):
     object_id: Mapped[str | None] = mapped_column(String(64))
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class InstanceSigningKey(Base):
+    """The instance's Ed25519 identity, published in ``GET /v1/instance`` (PROTOCOL §17.2).
+
+    The private key is encrypted with the provider-key key, so a database dump without
+    ``APP_SECRET_KEY`` cannot impersonate the instance.
+    """
+
+    __tablename__ = "instance_signing_keys"
+
+    kid: Mapped[str] = mapped_column(String(64), primary_key=True)
+    public_key: Mapped[str] = mapped_column(String(200))
+    private_key_encrypted: Mapped[bytes] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FederationPeer(Base):
+    """One registered peer and the two directional flags (PROTOCOL §17.1)."""
+
+    __tablename__ = "federation_peers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    base_url: Mapped[str] = mapped_column(String(500), unique=True)
+    instance_id: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    trust_cap: Mapped[str] = mapped_column(String(1), default="B")
+    approval_mode: Mapped[str] = mapped_column(String(20), default="review")
+    pull: Mapped[bool] = mapped_column(Boolean, default=False)
+    serve: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    blocked_reason: Mapped[str | None] = mapped_column(String(80))
+    # Opaque cursor issued by the peer; only the peer can interpret it.
+    last_cursor: Mapped[str | None] = mapped_column(Text)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FederationPeerKey(Base):
+    """A peer's published signing key, kept including retired keys for audit."""
+
+    __tablename__ = "federation_peer_keys"
+    __table_args__ = (UniqueConstraint("peer_id", "kid", name="uq_federation_peer_key"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    peer_id: Mapped[str] = mapped_column(
+        ForeignKey("federation_peers.id", ondelete="CASCADE"), index=True
+    )
+    kid: Mapped[str] = mapped_column(String(64))
+    public_key: Mapped[str] = mapped_column(String(200))
+    fingerprint: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentChange(Base):
+    """Append-only export change log (PROTOCOL §17.4).
+
+    ``seq`` is a BIGSERIAL; writes take a transaction-scoped advisory lock so the insert
+    order equals the commit order and a cursor can never skip a committed change. Rows are
+    never pruned and never updated.
+    """
+
+    __tablename__ = "document_changes"
+
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(30))
+    license: Mapped[str | None] = mapped_column(String(200))
+    redistribution: Mapped[str] = mapped_column(String(40), default="metadata_only")
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

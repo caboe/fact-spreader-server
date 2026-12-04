@@ -90,6 +90,7 @@ PERMISSIONS: tuple[str, ...] = (
     "config:manage",
     "methodology:manage",
     "users:manage",
+    "federation:manage",
     "usage:read",
     "devices:manage",
 )

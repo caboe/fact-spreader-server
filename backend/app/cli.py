@@ -50,6 +50,7 @@ from app.llm.aliases import (
 )
 from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.auth import all_permissions, create_api_key
+from app.services.federation.identity import ensure_instance_key
 from app.services.providers import upsert_model, upsert_provider
 from app.services.publishers import PublisherMatch, PublisherRegistry
 from app.services.retention import run_retention
@@ -232,6 +233,7 @@ async def bootstrap(settings: Settings, *, print_api_key: bool) -> int:
                 _key_row, api_key = await create_api_key(
                     session, user=admin, name="smoke", permissions=all_permissions()
                 )
+            await ensure_instance_key(session, settings)
             await session.commit()
     finally:
         await database.dispose()

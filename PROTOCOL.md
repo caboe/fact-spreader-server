@@ -708,7 +708,8 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `data_flow_restricted`, `budget_low`, `preliminary_result`, `full_result_follows`,
 `duplicate_suspected`, `license_missing`, `low_source_grade`, `parse_warning`,
 `zip_sanitized`, `summary_consistency_failed`, `partial_batch`, `peer_unavailable` (v2),
-`federation_excerpt_fallback`, `federation_version_conflict`, `summary_unavailable` (v2).
+`federation_excerpt_fallback` (v2), `federation_version_conflict` (v2),
+`federation_no_content` (v2), `summary_unavailable` (v2).
 
 Unknown warning codes must be ignored by clients.
 
@@ -2031,7 +2032,9 @@ otherwise `403 export_disabled`. Responses are `application/json`.
 
 `GET /v1/federation/changes?cursor=<opaque>&limit=<n>` — the change feed. With no cursor
 the walk starts at the first change; later calls continue from `next_cursor`.
-`next_cursor` is `null` on the last page. Default limit 100, maximum 200.
+`next_cursor` is the position after the last row of the page and is `null` only when the
+page is empty, so a client that caught up keeps its position instead of re-walking the log.
+`has_more` is `false` when no row follows the page. Default limit 100, maximum 200.
 
 ```json
 {

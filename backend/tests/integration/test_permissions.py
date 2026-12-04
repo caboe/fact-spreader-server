@@ -234,6 +234,24 @@ async def test_revoked_api_key_stops_working_immediately(app: Any) -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_device_token_cannot_manage_federation(app: Any) -> None:
+    _user, token, _key = await _user_with_key(
+        app,
+        permissions=["federation:manage", "devices:manage"],
+        key_permissions=["federation:manage", "devices:manage"],
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/v1/devices",
+            json={"name": "greedy", "permissions": ["federation:manage"]},
+            headers=_auth(token),
+        )
+    assert response.status_code == 422
+    assert response.json()["code"] == "permission_escalation"
+
+
+@pytest.mark.asyncio
 async def test_a_device_token_defaults_to_claims_submit_and_dies_on_revocation(app: Any) -> None:
     _user, user_token, _key = await _user_with_key(
         app, roles=["user"], key_permissions=["devices:manage", "claims:submit"]

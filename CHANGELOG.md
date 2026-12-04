@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes
 the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
 
+## [Unreleased]
+
+### Added
+
+- Federation (v2) Phase 1: the instance Ed25519 identity published in `GET /v1/instance`,
+  signed peer registration and verification, the signed export surface (manifest, change
+  feed, document bundle), an append-only change log with HMAC cursors, and a
+  `federation_sync` job that imports `metadata_only` documents into the review queue.
+  `make federation-check` runs two instances against each other.
+
 ## [0.1.1] - 2026-12-04
 
 Documentation-only patch: no API, contract or schema change.

@@ -14,6 +14,7 @@ import contextlib
 import logging
 import os
 import signal
+import time
 from typing import Any
 
 from sqlalchemy import case, func, select
@@ -30,6 +31,11 @@ from app.pipeline.runner import PipelineError
 from app.retrieval.lightrag import LightRAGClient
 from app.services.checks import run_check_job
 from app.services.documents import run_document_index_job
+from app.services.federation.sync import (
+    FederationSyncError,
+    enqueue_due_syncs,
+    run_federation_sync_job,
+)
 from app.services.language import LanguageService
 from app.services.methodology_overrides import effective_methodology_for
 from app.services.persona_overrides import effective_personas
@@ -137,6 +143,12 @@ async def run_once(database: Database, settings: Settings, worker_id: str) -> bo
                 await session.commit()
                 logger.info("job_done", extra={"event": "job", "job_id": job.id})
                 return True
+            if job.kind == "federation_sync":
+                await run_federation_sync_job(session, settings=settings, transport=None, job=job)
+                await mark_job_done(session, job.id)
+                await session.commit()
+                logger.info("job_done", extra={"event": "job", "job_id": job.id})
+                return True
             if job.kind == "document_index":
                 await run_document_index_job(
                     session,
@@ -178,6 +190,17 @@ async def run_once(database: Database, settings: Settings, worker_id: str) -> bo
                     retryable=exc.retryable,
                 )
             logger.warning("job_failed", extra={"event": "job", "job_id": job.id})
+        except FederationSyncError as exc:
+            await session.rollback()
+            async with database.session_factory() as fail_session:
+                await fail_or_retry(
+                    fail_session,
+                    job.id,
+                    code=exc.code,
+                    detail=exc.detail,
+                    retryable=exc.retryable,
+                )
+            logger.warning("federation_sync_failed", extra={"event": "job", "job_id": job.id})
         except LLMError as exc:
             await session.rollback()
             async with database.session_factory() as fail_session:
@@ -218,8 +241,15 @@ async def main_async(poll_interval: float, once: bool) -> None:
 
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
+    last_schedule = 0.0
     try:
         while not stop.is_set():
+            now = time.monotonic()
+            if settings.federation_enabled and now - last_schedule >= 60:
+                last_schedule = now
+                async with database.session_factory() as schedule_session:
+                    await enqueue_due_syncs(schedule_session, settings)
+                    await schedule_session.commit()
             processed = await run_once(database, settings, worker_id)
             if once:
                 return

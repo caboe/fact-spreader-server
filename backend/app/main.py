@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from app.api.internal.llm import _InternalAuthError
 from app.api.internal.llm import router as internal_llm_router
@@ -23,6 +24,7 @@ from app.api.v1.config import router as config_router
 from app.api.v1.devices import router as devices_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.editor import router as editor_router
+from app.api.v1.federation import router as federation_export_router
 from app.api.v1.health import router as health_router
 from app.api.v1.instance import router as instance_router
 from app.api.v1.openai import OpenAIAuthError
@@ -33,13 +35,17 @@ from app.api.v1.usage import router as usage_router
 from app.api.v1.users import router as users_router
 from app.api.web.api_keys import router as api_keys_router
 from app.api.web.auth import router as auth_router
+from app.api.web.federation import router as federation_router
 from app.api.web.setup import router as setup_router
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, app_error_handler, problem
 from app.core.logging import RequestContextMiddleware, configure_logging
+from app.db.models import Instance
 from app.db.session import Database
 from app.llm.client import LLMClient
 from app.retrieval.lightrag import LightRAGClient
+from app.services.federation.identity import ensure_instance_key
+from app.services.federation.nonces import RedisNonceStore
 from app.services.language import LanguageService
 from app.services.methodology import Methodology
 from app.services.methodology_overrides import effective_methodology_for
@@ -65,6 +71,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.db = database
         app.state.redis = cache
+        # Federation replay protection fails closed if Redis is unavailable; tests replace
+        # this store and the transport.
+        app.state.federation_nonces = RedisNonceStore(cache)
+        app.state.federation_transport = None
+        async with database.session_factory() as key_session:
+            if (
+                await key_session.execute(select(Instance).limit(1))
+            ).scalar_one_or_none() is not None:
+                await ensure_instance_key(key_session, settings)
+                await key_session.commit()
         app.state.publisher_base = PublisherRegistry.from_path(settings.publisher_list_path)
         async with database.session_factory() as session:
             app.state.publishers = await effective_publishers(session, settings.publisher_list_path)
@@ -176,12 +192,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(devices_router)
     app.include_router(documents_router)
     app.include_router(editor_router)
+    app.include_router(federation_export_router)
     app.include_router(users_router)
     app.include_router(openai_router)
     app.include_router(research_router)
     app.include_router(retrieval_router)
     app.include_router(usage_router)
     app.include_router(api_keys_router)
+    app.include_router(federation_router)
     app.include_router(auth_router)
     app.include_router(setup_router)
 

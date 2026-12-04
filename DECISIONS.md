@@ -1931,3 +1931,51 @@ thing to the automatic approval the invariant forbids); always requiring individ
 (makes the mode pointless and duplicates work for a trusted peer); allowing `auto` while
 four-eyes is on (a standing policy cannot provide the second pair of eyes per document);
 applying `auto` to metadata-only bundles (nothing to approve and nothing to index).
+
+## D107 — The export change log is append-only with commit-ordered sequences and HMAC cursors
+
+**What:** every state change that affects export writes one row to `document_changes` in the
+same transaction as the document update, after taking a transaction-scoped advisory lock.
+`seq` is a `BIGSERIAL`; the lock is released at commit, so the insert order equals the commit
+order. The cursor is an opaque `{"instance_id", "seq"}` signed with a key derived from
+`APP_SECRET_KEY`; the receiver stores it and the server rejects a forged or foreign cursor as
+`400 invalid_cursor`. Rows are never pruned or updated. The migration seeds one row per
+existing exportable document.
+
+**Why:** a plain sequence assigned inside a transaction can commit out of order: a reader can
+observe seq 7 while seq 6 is still uncommitted, advance its cursor past 6, and never see that
+document. Serialising only the change-log insert keeps the hot path small while making "seq
+order equals commit order" true, which the ordering test asserts. An append-only log means a
+new peer can walk from the beginning and no cursor expires. Binding the cursor to the caller
+prevents one peer from reading another peer's position, and deriving the key from the
+deployment secret means a secret rotation starts a fresh, converging walk instead of leaking
+a permanent position.
+
+**Rejected:** `MAX(seq)` polling without a lock (commits out of order, silently skipped
+changes); pruning after N days with expiry (new peers miss documents; withdrawn documents have
+no tombstone); exposing the raw sequence as the cursor (enumerable and reusable across peers);
+storing a server-side sync position per peer instead of a cursor (the log is the contract, and
+a second receiver of the same peer must be able to catch up independently).
+
+## D108 — v2 is one additive migration, and a metadata-only import is provenance, not content
+
+**What:** the federation release adds five nullable document columns (`origin_version`,
+`via_instance_id`, `approval_method`, `peer_approved_at`, `peer_summary`) and four tables in
+one migration, backfills `origin_version = version`, and rewrites no document content. A
+`metadata_only` import creates a document row in state `received` with no `DocumentVersion`,
+a `federation_no_content` warning, and `409 no_content` on approval. The local
+`content_hash` for such an import is derived from the peer and origin identifiers, so it can
+never collide with a submitted document.
+
+**Why:** the v1 plan was honest that federation would need a schema change; hiding it would
+have made an upgrade surprise. Nullable columns mean an old row is still valid and a rolling
+backfill is unnecessary. A metadata-only document has nothing to index, so inventing an empty
+version would let the queue and the approval path pretend it had text; `received` plus the
+warning keeps the state machine truthful, and the distinct hash keeps duplicate detection from
+matching identifiers against real content.
+
+**Rejected:** claiming "no migration needed" (false; the change log and the origin fields are
+new); a separate `imported_documents` table (a second read path for every document query);
+storing metadata-only as an empty `DocumentVersion` (approval would index nothing and claim a
+hash that does not exist); hashing the title or empty string for the duplicate key (a real
+submission could match it).

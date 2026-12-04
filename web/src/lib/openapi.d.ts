@@ -147,6 +147,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/federation/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Peers */
+        get: operations["list_peers_api_federation_peers_get"];
+        put?: never;
+        /** Create Peer */
+        post: operations["create_peer_api_federation_peers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/federation/peers/{peer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Peer */
+        delete: operations["delete_peer_api_federation_peers__peer_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Peer */
+        patch: operations["update_peer_api_federation_peers__peer_id__patch"];
+        trace?: never;
+    };
+    "/api/federation/peers/{peer_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Peer */
+        post: operations["sync_peer_api_federation_peers__peer_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/federation/peers/{peer_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Peer Endpoint */
+        post: operations["verify_peer_endpoint_api_federation_peers__peer_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -1435,6 +1505,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/federation/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Changes */
+        get: operations["changes_v1_federation_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/federation/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Document Bundle */
+        get: operations["document_bundle_v1_federation_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/federation/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manifest */
+        get: operations["manifest_v1_federation_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/instance": {
         parameters: {
             query?: never;
@@ -2134,8 +2255,15 @@ export interface components {
             approved_at: string;
             /** Approved By */
             approved_by: string;
+            /**
+             * Method
+             * @default editor
+             */
+            method: string;
             /** Note */
             note?: string | null;
+            /** Peer Instance Id */
+            peer_instance_id?: string | null;
         };
         /** DocumentEstimate */
         DocumentEstimate: {
@@ -2246,6 +2374,11 @@ export interface components {
             origin_document_id: string;
             /** Origin Instance Id */
             origin_instance_id: string;
+            /** Origin Version */
+            origin_version?: number | null;
+            /** Peer Approved At */
+            peer_approved_at?: string | null;
+            peer_summary?: components["schemas"]["PeerSummary"] | null;
             /** Provenance Chain */
             provenance_chain?: {
                 [key: string]: unknown;
@@ -2288,6 +2421,8 @@ export interface components {
              * @default 1
              */
             version: number;
+            /** Via Instance Id */
+            via_instance_id?: string | null;
             /** Warnings */
             warnings?: components["schemas"]["DocumentWarning"][];
         };
@@ -2456,6 +2591,477 @@ export interface components {
             version: number;
             /** Warnings */
             warnings?: components["schemas"]["WarningInfo"][];
+        };
+        /** FederationBundle */
+        FederationBundle: {
+            approval: components["schemas"]["FederationBundleApproval"];
+            content: components["schemas"]["FederationContent"];
+            document: components["schemas"]["FederationDocument"];
+            /** Provenance Chain */
+            provenance_chain?: components["schemas"]["FederationProvenance"][];
+            summary?: components["schemas"]["FederationSummary"] | null;
+            /** Warnings */
+            warnings?: components["schemas"]["DocumentWarning"][];
+        };
+        /** FederationBundleApproval */
+        FederationBundleApproval: {
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /** Instance Id */
+            instance_id: string;
+            /** License Confirmed */
+            license_confirmed: boolean;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "editor" | "peer_adoption";
+            /** Redistribution */
+            redistribution: string;
+        };
+        /** FederationChange */
+        FederationChange: {
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+            /** Document Id */
+            document_id: string;
+            /** License */
+            license?: string | null;
+            /**
+             * Redistribution
+             * @default metadata_only
+             */
+            redistribution: string;
+            /** Seq */
+            seq: number;
+            /** State */
+            state: string;
+            /** Version */
+            version: number;
+        };
+        /** FederationChangesPage */
+        FederationChangesPage: {
+            /** Data */
+            data?: components["schemas"]["FederationChange"][];
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /** FederationContent */
+        FederationContent: {
+            /**
+             * Figures Omitted
+             * @default false
+             */
+            figures_omitted: boolean;
+            /** Markdown */
+            markdown?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "metadata_only" | "excerpt" | "full_text";
+            /** Sha256 */
+            sha256?: string | null;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /**
+         * FederationDocument
+         * @description A document as served to a peer: no submitter and no approver identity.
+         *
+         *     It mirrors ``DocumentInfo`` but omits the fields a peer must never receive; a smaller
+         *     export model is clearer than hiding fields at serialization time.
+         */
+        FederationDocument: {
+            approval?: components["schemas"]["FederationDocumentApproval"] | null;
+            /**
+             * Approval Preselected
+             * @default false
+             */
+            approval_preselected: boolean;
+            /** Authors */
+            authors?: string[];
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Content Type
+             * @default text/markdown
+             */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Curator Organization */
+            curator_organization?: string | null;
+            /** Dataset Id */
+            dataset_id?: string | null;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted: boolean;
+            /** Doi */
+            doi?: string | null;
+            /** Domain Tags */
+            domain_tags?: string[];
+            /** Duplicate Of */
+            duplicate_of?: string | null;
+            extraction?: components["schemas"]["ExtractionInfo"] | null;
+            /** Figures */
+            figures?: components["schemas"]["DocumentFigure"][];
+            /** Id */
+            id: string;
+            /** Language */
+            language: string;
+            /** License */
+            license?: string | null;
+            /** Origin Document Id */
+            origin_document_id: string;
+            /** Origin Instance Id */
+            origin_instance_id: string;
+            /** Origin Version */
+            origin_version?: number | null;
+            /** Peer Approved At */
+            peer_approved_at?: string | null;
+            peer_summary?: components["schemas"]["PeerSummary"] | null;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Publisher */
+            publisher: string;
+            /**
+             * Redistribution
+             * @default metadata_only
+             */
+            redistribution: string;
+            /**
+             * Size Bytes
+             * @default 0
+             */
+            size_bytes: number;
+            /** Source Quality */
+            source_quality: string;
+            /** Source Quality Basis */
+            source_quality_basis?: {
+                [key: string]: unknown;
+            };
+            /** State */
+            state: string;
+            /** Submitted By */
+            submitted_by?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Url */
+            url?: string | null;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Via Instance Id */
+            via_instance_id?: string | null;
+            /** Warnings */
+            warnings?: components["schemas"]["DocumentWarning"][];
+        };
+        /**
+         * FederationDocumentApproval
+         * @description The exported approval context; the approving person is never transferred.
+         */
+        FederationDocumentApproval: {
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            /**
+             * Method
+             * @default editor
+             * @enum {string}
+             */
+            method: "editor" | "peer_adoption";
+            /** Note */
+            note?: string | null;
+            /** Peer Instance Id */
+            peer_instance_id?: string | null;
+        };
+        /** FederationInfo */
+        FederationInfo: {
+            /** Keys */
+            keys?: components["schemas"]["FederationKeyInfo"][];
+            /** Protocol Version */
+            protocol_version: string;
+        };
+        /**
+         * FederationKeyInfo
+         * @description One published instance signing key (PROTOCOL §17.2).
+         */
+        FederationKeyInfo: {
+            /**
+             * Alg
+             * @default Ed25519
+             */
+            alg: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Kid */
+            kid: string;
+            /** Public Key */
+            public_key: string;
+            /** Retired At */
+            retired_at?: string | null;
+        };
+        /** FederationManifest */
+        FederationManifest: {
+            /** Corpus Version */
+            corpus_version: string;
+            /** Document Count */
+            document_count: number;
+            /** Instance Id */
+            instance_id: string;
+            policy: components["schemas"]["FederationManifestPolicy"];
+            /** Protocol Version */
+            protocol_version: string;
+        };
+        /** FederationManifestPolicy */
+        FederationManifestPolicy: {
+            /**
+             * Excerpt Max Chars
+             * @default 1500
+             */
+            excerpt_max_chars: number;
+            /**
+             * Excerpt Max Ratio
+             * @default 0.1
+             */
+            excerpt_max_ratio: number;
+            /**
+             * Max Page Size
+             * @default 200
+             */
+            max_page_size: number;
+            /**
+             * Rate Limit Per Minute
+             * @default 300
+             */
+            rate_limit_per_minute: number;
+            /**
+             * Summary Max Ratio
+             * @default 0.25
+             */
+            summary_max_ratio: number;
+            /**
+             * Summary Max Verbatim Chars
+             * @default 25
+             */
+            summary_max_verbatim_chars: number;
+            /**
+             * Summary Max Words
+             * @default 150
+             */
+            summary_max_words: number;
+        };
+        /** FederationPeerCreate */
+        FederationPeerCreate: {
+            /**
+             * Approval Mode
+             * @default review
+             * @enum {string}
+             */
+            approval_mode: "review" | "auto";
+            /** Base Url */
+            base_url: string;
+            /** Expected Fingerprint */
+            expected_fingerprint?: string | null;
+            /**
+             * Pull
+             * @default false
+             */
+            pull: boolean;
+            /**
+             * Serve
+             * @default false
+             */
+            serve: boolean;
+            /**
+             * Trust Cap
+             * @default B
+             * @enum {string}
+             */
+            trust_cap: "A" | "B" | "C" | "D";
+        };
+        /** FederationPeerInfo */
+        FederationPeerInfo: {
+            /**
+             * Approval Mode
+             * @default review
+             * @enum {string}
+             */
+            approval_mode: "review" | "auto";
+            /** Base Url */
+            base_url: string;
+            /** Blocked Reason */
+            blocked_reason?: string | null;
+            /**
+             * Consecutive Failures
+             * @default 0
+             */
+            consecutive_failures: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Cursor Position */
+            cursor_position?: number | null;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /** Id */
+            id: string;
+            /** Instance Id */
+            instance_id: string;
+            /** Keys */
+            keys?: components["schemas"]["FederationPeerKeyInfo"][];
+            /** Last Error */
+            last_error?: {
+                [key: string]: unknown;
+            } | null;
+            /** Last Sync At */
+            last_sync_at?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Pull
+             * @default false
+             */
+            pull: boolean;
+            /**
+             * Serve
+             * @default false
+             */
+            serve: boolean;
+            /**
+             * Status
+             * @default active
+             */
+            status: string;
+            /**
+             * Trust Cap
+             * @default B
+             * @enum {string}
+             */
+            trust_cap: "A" | "B" | "C" | "D";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** FederationPeerKeyInfo */
+        FederationPeerKeyInfo: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Kid */
+            kid: string;
+            /** Public Key */
+            public_key: string;
+            /** Retired At */
+            retired_at?: string | null;
+        };
+        /** FederationPeerList */
+        FederationPeerList: {
+            /** Data */
+            data?: components["schemas"]["FederationPeerInfo"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** FederationPeerUpdate */
+        FederationPeerUpdate: {
+            /** Approval Mode */
+            approval_mode?: ("review" | "auto") | null;
+            /** Note */
+            note?: string | null;
+            /** Pull */
+            pull?: boolean | null;
+            /** Serve */
+            serve?: boolean | null;
+            /** Trust Cap */
+            trust_cap?: ("A" | "B" | "C" | "D") | null;
+        };
+        /** FederationProvenance */
+        FederationProvenance: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Instance Id */
+            instance_id: string;
+        };
+        /** FederationSummary */
+        FederationSummary: {
+            /**
+             * Kind
+             * @default generated_summary
+             * @constant
+             */
+            kind: "generated_summary";
+            /** Language */
+            language: string;
+            /** Model Id */
+            model_id: string;
+            /** Text */
+            text: string;
+        };
+        /** FederationSyncAccepted */
+        FederationSyncAccepted: {
+            /**
+             * Coalesced
+             * @default false
+             */
+            coalesced: boolean;
+            /** Job Id */
+            job_id: string;
+            /**
+             * State
+             * @default queued
+             */
+            state: string;
         };
         /** FeedbackRequest */
         FeedbackRequest: {
@@ -2638,6 +3244,7 @@ export interface components {
             features?: {
                 [key: string]: boolean;
             };
+            federation?: components["schemas"]["FederationInfo"] | null;
             /** Instance Id */
             instance_id: string;
             /** Languages */
@@ -2955,6 +3562,23 @@ export interface components {
             mechanism?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * PeerSummary
+         * @description The peer's generated description of an imported document (PROTOCOL §3.10).
+         */
+        PeerSummary: {
+            /**
+             * Kind
+             * @default generated_summary
+             */
+            kind: string;
+            /** Language */
+            language?: string | null;
+            /** Model Id */
+            model_id?: string | null;
+            /** Text */
+            text: string;
         };
         /** PersonaInfo */
         PersonaInfo: {
@@ -5256,6 +5880,685 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_peers_api_federation_peers_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeerList"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_peer_api_federation_peers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationPeerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeerInfo"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_peer_api_federation_peers__peer_id__delete: {
+        parameters: {
+            query: {
+                reason: string;
+            };
+            header?: never;
+            path: {
+                peer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_peer_api_federation_peers__peer_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FederationPeerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeerInfo"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_peer_api_federation_peers__peer_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationSyncAccepted"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_peer_endpoint_api_federation_peers__peer_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                peer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationPeerInfo"];
                 };
             };
             /** @description Problem details */
@@ -15172,6 +16475,341 @@ export interface operations {
             };
         };
     };
+    changes_v1_federation_changes_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationChangesPage"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_bundle_v1_federation_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationBundle"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    manifest_v1_federation_manifest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederationManifest"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     instance_info_v1_instance_get: {
         parameters: {
             query?: never;
@@ -15626,6 +17264,7 @@ export interface operations {
                 source_quality?: string | null;
                 publisher?: string | null;
                 language?: string | null;
+                origin?: string | null;
                 published_from?: string | null;
                 published_to?: string | null;
                 limit?: number;

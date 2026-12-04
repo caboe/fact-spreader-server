@@ -113,6 +113,23 @@ class Settings(BaseSettings):
     image_max_pixels: int = 20_000_000
     rate_limit_per_minute: int = 60
     cors_extension_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # --- federation (v2, PROTOCOL §17) ------------------------------------------
+    # The instance key pair is always created; the export surface additionally needs a
+    # peer with `serve` on, so this flag only switches off the sync scheduler for an
+    # instance that must not make outbound calls.
+    federation_enabled: bool = True
+    federation_sync_interval_minutes: int = 15
+    federation_page_size: int = 100
+    federation_page_size_max: int = 200
+    federation_max_document_bytes: int = 10 * 1024 * 1024
+    federation_rate_limit_per_minute: int = 300
+    federation_request_timeout_seconds: float = 45.0
+    # Registration and sync require https. The test harness runs two ASGI apps over an
+    # injected transport on http; production refuses the override.
+    federation_allow_insecure_http: bool = False
+    # Exact CIDR allowlist for peers on a private network (PROTOCOL §17.5). Empty by
+    # default; this is an allowlist, not a bypass.
+    federation_allowed_private_cidrs: Annotated[list[str], NoDecode] = Field(default_factory=list)
     publisher_list_path: str = "../methodology/publishers.json"
     personas_path: str = "../PERSONAS.md"
     checklist_dir: str = "../methodology/checklists"
@@ -127,9 +144,21 @@ class Settings(BaseSettings):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
 
+    @field_validator("federation_allowed_private_cidrs", mode="before")
+    @classmethod
+    def _split_cidrs(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def allows_insecure_http(self) -> bool:
+        """Never accept plain http in production, whatever the flag says."""
+        return self.federation_allow_insecure_http and not self.is_production
 
     @property
     def secret_material(self) -> bytes:

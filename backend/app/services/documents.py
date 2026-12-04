@@ -28,6 +28,7 @@ from app.contracts.api import (
     ExtractionInfo,
     IndexingStatusItem,
     IndexingStatusResponse,
+    PeerSummary,
 )
 from app.contracts.enums import TurnType
 from app.core.config import Settings
@@ -274,12 +275,28 @@ def document_to_api(
             approved_at=document.approved_at,
             approved_by=document.approved_by if show_identity else "usr_redacted",
             note=document.notes,
+            method=document.approval_method or "editor",
+            peer_instance_id=document.via_instance_id,
         )
     figures = [
         DocumentFigure.model_validate(item)
         for item in (document.figures or [])
         if isinstance(item, dict)
     ]
+    # An imported document's chain is the peer that authored it; a local document's chain
+    # is its own approval. Multi-hop chains are refused at export (PROTOCOL §17.4).
+    provenance_chain: list[dict[str, Any]] = []
+    if document.via_instance_id is not None:
+        provenance_chain.append(
+            {
+                "instance_id": document.origin_instance_id,
+                "approved_at": document.peer_approved_at,
+            }
+        )
+    elif document.approved_at is not None:
+        provenance_chain.append(
+            {"instance_id": document.origin_instance_id, "approved_at": document.approved_at}
+        )
     return DocumentInfo(
         id=document.id,
         version=document.version,
@@ -300,11 +317,15 @@ def document_to_api(
         curator_organization=document.curator_organization,
         origin_instance_id=document.origin_instance_id,
         origin_document_id=document.origin_document_id,
-        provenance_chain=(
-            [{"instance_id": document.origin_instance_id, "approved_at": document.approved_at}]
-            if document.approved_at
-            else []
+        origin_version=document.origin_version,
+        via_instance_id=document.via_instance_id,
+        peer_approved_at=document.peer_approved_at if show_identity else None,
+        peer_summary=(
+            PeerSummary.model_validate(document.peer_summary)
+            if show_identity and document.peer_summary
+            else None
         ),
+        provenance_chain=provenance_chain,
         content_type=document.content_type,
         size_bytes=version.size_bytes if version else 0,
         state=document.state,
@@ -670,6 +691,7 @@ async def queue_review_counts(session: AsyncSession) -> dict[str, int]:
     ).all()
     counts = {str(state): int(count) for state, count in rows}
     return {
+        "received": counts.get("received", 0),
         "ready": counts.get("ready", 0) + counts.get("parsed", 0),
         "warnings": counts.get("warning", 0),
         "duplicates": counts.get("duplicate", 0),

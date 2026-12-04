@@ -367,6 +367,21 @@ class CheckRequest(RequestModel):
     domain_hint: list[str] = Field(default_factory=list)
 
 
+class FederationKeyInfo(ApiModel):
+    """One published instance signing key (PROTOCOL §17.2)."""
+
+    kid: str
+    alg: str = "Ed25519"
+    public_key: str
+    created_at: datetime
+    retired_at: datetime | None = None
+
+
+class FederationInfo(ApiModel):
+    protocol_version: str
+    keys: list[FederationKeyInfo] = Field(default_factory=list)
+
+
 class InstanceInfo(ApiModel):
     instance_id: str
     name: str
@@ -382,6 +397,7 @@ class InstanceInfo(ApiModel):
     supported_corpus_languages: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=list)
     features: dict[str, bool] = Field(default_factory=dict)
+    federation: FederationInfo | None = None
 
 
 class SetupStatus(ApiModel):
@@ -1063,10 +1079,23 @@ class DocumentFigure(ApiModel):
     image_url: str | None = None
 
 
+class PeerSummary(ApiModel):
+    """The peer's generated description of an imported document (PROTOCOL §3.10)."""
+
+    text: str
+    kind: str = "generated_summary"
+    language: str | None = None
+    model_id: str | None = None
+
+
 class DocumentApproval(ApiModel):
     approved_at: datetime
     approved_by: str
     note: str | None = None
+    # `editor` for a local approval, `peer_adoption` for an import approved by the peer's
+    # `approval_mode = auto` policy (D106).
+    method: str = "editor"
+    peer_instance_id: str | None = None
 
 
 class ExtractionInfo(ApiModel):
@@ -1101,6 +1130,11 @@ class DocumentInfo(ApiModel):
     curator_organization: str | None = None
     origin_instance_id: str
     origin_document_id: str
+    # NULL for a locally owned document; set by the federation import (PROTOCOL §3.10).
+    origin_version: int | None = None
+    via_instance_id: str | None = None
+    peer_approved_at: datetime | None = None
+    peer_summary: PeerSummary | None = None
     provenance_chain: list[dict[str, Any]] = Field(default_factory=list)
     content_type: str = "text/markdown"
     size_bytes: int = 0
@@ -1115,6 +1149,132 @@ class DocumentInfo(ApiModel):
     created_at: datetime
     updated_at: datetime
     deleted: bool = False
+
+
+class FederationDocumentApproval(ApiModel):
+    """The exported approval context; the approving person is never transferred."""
+
+    approved_at: datetime
+    note: str | None = None
+    method: Literal["editor", "peer_adoption"] = "editor"
+    peer_instance_id: str | None = None
+
+
+class FederationDocument(ApiModel):
+    """A document as served to a peer: no submitter and no approver identity.
+
+    It mirrors ``DocumentInfo`` but omits the fields a peer must never receive; a smaller
+    export model is clearer than hiding fields at serialization time.
+    """
+
+    id: str
+    version: int = 1
+    content_hash: str
+    title: str
+    publisher: str
+    authors: list[str] = Field(default_factory=list)
+    publication_date: date | None = None
+    url: str | None = None
+    doi: str | None = None
+    dataset_id: str | None = None
+    source_quality: str
+    source_quality_basis: dict[str, Any] = Field(default_factory=dict)
+    domain_tags: list[str] = Field(default_factory=list)
+    language: str
+    license: str | None = None
+    redistribution: str = "metadata_only"
+    curator_organization: str | None = None
+    origin_instance_id: str
+    origin_document_id: str
+    origin_version: int | None = None
+    via_instance_id: str | None = None
+    peer_approved_at: datetime | None = None
+    peer_summary: PeerSummary | None = None
+    content_type: str = "text/markdown"
+    size_bytes: int = 0
+    state: str
+    warnings: list[DocumentWarning] = Field(default_factory=list)
+    duplicate_of: str | None = None
+    submitted_by: str | None = None
+    approval: FederationDocumentApproval | None = None
+    figures: list[DocumentFigure] = Field(default_factory=list)
+    extraction: ExtractionInfo | None = None
+    approval_preselected: bool = False
+    created_at: datetime
+    updated_at: datetime
+    deleted: bool = False
+
+
+class FederationContent(ApiModel):
+    mode: Literal["metadata_only", "excerpt", "full_text"]
+    markdown: str | None = None
+    sha256: str | None = None
+    truncated: bool = False
+    figures_omitted: bool = False
+
+
+class FederationSummary(ApiModel):
+    text: str
+    kind: Literal["generated_summary"] = "generated_summary"
+    language: str
+    model_id: str
+
+
+class FederationBundleApproval(ApiModel):
+    instance_id: str
+    approved_at: datetime
+    method: Literal["editor", "peer_adoption"]
+    license_confirmed: bool
+    redistribution: str
+
+
+class FederationProvenance(ApiModel):
+    instance_id: str
+    approved_at: datetime | None = None
+
+
+class FederationBundle(ApiModel):
+    document: FederationDocument
+    content: FederationContent
+    summary: FederationSummary | None = None
+    approval: FederationBundleApproval
+    provenance_chain: list[FederationProvenance] = Field(default_factory=list)
+    warnings: list[DocumentWarning] = Field(default_factory=list)
+
+
+class FederationManifestPolicy(ApiModel):
+    summary_max_words: int = 150
+    summary_max_ratio: float = 0.25
+    summary_max_verbatim_chars: int = 25
+    excerpt_max_chars: int = 1500
+    excerpt_max_ratio: float = 0.10
+    max_page_size: int = 200
+    rate_limit_per_minute: int = 300
+
+
+class FederationManifest(ApiModel):
+    instance_id: str
+    protocol_version: str
+    corpus_version: str
+    document_count: int
+    policy: FederationManifestPolicy
+
+
+class FederationChange(ApiModel):
+    seq: int
+    document_id: str
+    version: int
+    state: str
+    license: str | None = None
+    redistribution: str = "metadata_only"
+    changed_at: datetime
+    deleted: bool = False
+
+
+class FederationChangesPage(ApiModel):
+    data: list[FederationChange] = Field(default_factory=list)
+    next_cursor: str | None = None
+    has_more: bool = False
 
 
 class DocumentMetadata(RequestModel):
@@ -1388,3 +1548,63 @@ class OpsStatus(ApiModel):
     aborted_indexing: int = 0
     budget_remaining_usd: float = 0.0
     budget_low: bool = False
+
+
+class FederationPeerKeyInfo(ApiModel):
+    kid: str
+    public_key: str
+    fingerprint: str
+    created_at: datetime
+    retired_at: datetime | None = None
+
+
+class FederationPeerInfo(ApiModel):
+    id: str
+    base_url: str
+    instance_id: str
+    name: str = ""
+    status: str = "active"
+    blocked_reason: str | None = None
+    trust_cap: SourceGrade = "B"
+    approval_mode: Literal["review", "auto"] = "review"
+    pull: bool = False
+    serve: bool = False
+    # The newest active key's fingerprint, for out-of-band confirmation.
+    fingerprint: str | None = None
+    keys: list[FederationPeerKeyInfo] = Field(default_factory=list)
+    last_sync_at: datetime | None = None
+    # The number of change rows already imported from this peer; null before the first sync.
+    cursor_position: int | None = None
+    consecutive_failures: int = 0
+    last_error: dict[str, Any] | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FederationPeerCreate(RequestModel):
+    base_url: str = Field(min_length=8, max_length=500)
+    trust_cap: SourceGrade = "B"
+    approval_mode: Literal["review", "auto"] = "review"
+    pull: bool = False
+    serve: bool = False
+    expected_fingerprint: str | None = Field(default=None, max_length=200)
+
+
+class FederationPeerUpdate(RequestModel):
+    trust_cap: SourceGrade | None = None
+    approval_mode: Literal["review", "auto"] | None = None
+    pull: bool | None = None
+    serve: bool | None = None
+    # A typed confirmation is required for a policy change (PROTOCOL §17.9).
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class FederationPeerList(ApiModel):
+    data: list[FederationPeerInfo] = Field(default_factory=list)
+    total: int = 0
+
+
+class FederationSyncAccepted(ApiModel):
+    job_id: str
+    state: str = "queued"
+    coalesced: bool = False

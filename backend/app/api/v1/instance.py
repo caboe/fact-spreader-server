@@ -1,19 +1,22 @@
-"""Public instance identity (PROTOCOL §3.1)."""
+"""Public instance identity (PROTOCOL §3.1, §17.2)."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
-from app.contracts.api import InstanceInfo
+from app.contracts.api import FederationInfo, FederationKeyInfo, InstanceInfo
 from app.core.errors import AppError
-from app.db.models import Document, Instance
+from app.db.models import Document, Instance, InstanceSigningKey
+from app.services.federation import FEDERATION_PROTOCOL_VERSION
+from app.services.federation.identity import ensure_instance_key
 
 router = APIRouter(tags=["instance"])
 
 
 @router.get("/v1/instance", response_model=InstanceInfo)
 async def instance_info(request: Request) -> InstanceInfo:
+    settings = request.app.state.settings
     async with request.app.state.db.session_factory() as session:
         instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
         if instance is None:
@@ -29,14 +32,36 @@ async def instance_info(request: Request) -> InstanceInfo:
                 )
             )
         ).scalar_one()
-    settings = request.app.state.settings
+        key_rows = list(
+            (
+                await session.execute(
+                    select(InstanceSigningKey).order_by(InstanceSigningKey.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not key_rows:
+            # A v1 database that never reached the startup hook (or a setup path that
+            # predates the key) gets its pair here; the advisory lock makes it idempotent.
+            await ensure_instance_key(session, settings)
+            await session.commit()
+            key_rows = list(
+                (
+                    await session.execute(
+                        select(InstanceSigningKey).order_by(InstanceSigningKey.created_at)
+                    )
+                )
+                .scalars()
+                .all()
+            )
     return InstanceInfo(
         instance_id=instance.id,
         name=instance.name,
         organization=instance.organization if instance.overview_public else None,
         contact=instance.contact if instance.overview_public else None,
         setup_complete=instance.setup_complete,
-        capabilities=["check"],
+        capabilities=["check", "federation"],
         corpus_version=instance.corpus_version,
         document_count=int(document_count),
         supported_response_languages=list(settings.supported_languages),
@@ -46,5 +71,18 @@ async def instance_info(request: Request) -> InstanceInfo:
             "fast_mode": True,
             "research_summary": True,
             "vision": settings.vision_enabled,
+            "federation": True,
         },
+        federation=FederationInfo(
+            protocol_version=FEDERATION_PROTOCOL_VERSION,
+            keys=[
+                FederationKeyInfo(
+                    kid=row.kid,
+                    public_key=row.public_key,
+                    created_at=row.created_at,
+                    retired_at=row.retired_at,
+                )
+                for row in key_rows
+            ],
+        ),
     )

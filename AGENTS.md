@@ -72,9 +72,11 @@ Three kinds of request share one API:
    output) were fixed. Final human acceptance was recorded on 2026-11-18; the real-browser
    extension test remains deferred until the extension exists. See `docs/PHASE_9_REPORT.md`.
 
-The v1 planning gate was satisfied before code was written. The v2 federation plan is
-drafted in `IMPLEMENT_V2.md` and `PROTOCOL.md` §17; it is not approved and no v2 code
-exists. At every `[human]` check, stop and ask; do not continue on your own.
+The v1 planning gate was satisfied before code was written. The v2 federation plan in
+`IMPLEMENT_V2.md` and `PROTOCOL.md` §17 was approved on 2026-12-04. Phase 1's agent checks
+are complete and its report is `docs/PHASE_V2_1_REPORT.md`; the `[human]` acceptance of the
+two-instance behaviour is open. At every `[human]` check, stop and ask; do not continue on
+your own.
 
 ## Where the truth lives
 
@@ -85,7 +87,7 @@ exists. At every `[human]` check, stop and ask; do not continue on your own.
 | `PROTOCOL.md` | Normative wire formats, endpoints and error shapes. It **wins** over `IMPLEMENT.md` and over code comments. |
 | `PERSONAS.md` | Runtime input, not documentation: parsed for the personas and the Shared Invariants. Editing it changes behaviour. |
 | `IMPLEMENT.md` | Approved v1 phase plan and "Done when" checks. Phases 1–9 are complete. |
-| `IMPLEMENT_V2.md` | The v2 federation plan (draft, awaiting human approval). |
+| `IMPLEMENT_V2.md` | The approved v2 federation phase plan. |
 | `DECISIONS.md` | One short entry per non-obvious decision: what, why, alternatives rejected. Decisions, not bug diaries. |
 | `methodology/` | Publisher grades, confounder checklists, argument patterns. Content that changes conclusions. |
 | `tests/eval/`, `tests/fixtures/corpus/` | Labelled evaluation sets and the synthetic CI corpus. The 25-case claim set and the 30-case moderation set are the Phase 9 baseline. |
@@ -205,6 +207,7 @@ make stack-smoke          # live canonical, no-evidence and moderation-block che
 make verify               # fmt/lint/typecheck, unit + integration, migrations, OpenAPI, compose
 make release-check        # VERSION, tag, OpenAPI, changelog and Compose images agree
 make test-integration     # Testcontainers Postgres; fake model and retrieval
+make federation-check     # two in-process instances: register, sign, sync, import
 make migrate-check        # Alembic up/down/up + drift check on a disposable Postgres
 make openapi-check        # generated docs/openapi.json is current
 make compose-check        # pinned images, no Docker socket, no host network

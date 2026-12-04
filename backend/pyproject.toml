@@ -55,6 +55,7 @@ pythonpath = ["."]
 markers = [
     "integration: uses Docker (Testcontainers) or a real service; not run by the unit gate",
     "live: calls a real model provider; explicit runs only",
+    "federation: the two-instance federation harness; runs in make federation-check",
 ]
 filterwarnings = [
     "error",

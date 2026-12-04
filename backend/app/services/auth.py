@@ -35,7 +35,14 @@ SESSION_HOURS = 12
 TOUCH_INTERVAL = timedelta(minutes=5)
 TOTP_ISSUER = "Fact Spreader"
 TOTP_REQUIRED_PERMISSIONS = frozenset(
-    {"config:manage", "methodology:manage", "users:manage", "documents:review", "quality:read"}
+    {
+        "config:manage",
+        "methodology:manage",
+        "users:manage",
+        "documents:review",
+        "quality:read",
+        "federation:manage",
+    }
 )
 
 
@@ -202,6 +209,38 @@ def require_permission(permission: str) -> Callable[..., Awaitable[Principal]]:
     return dependency
 
 
+def require_any_permission(primary: str, secondary: str) -> Callable[..., Awaitable[Principal]]:
+    """Allow either permission; used for the two-permission federation page.
+
+    The two literals stay in the closure so the permission matrix can read them.
+    """
+
+    async def dependency(
+        request: Request,
+        session: Annotated[AsyncSession, Depends(get_session)],
+    ) -> Principal:
+        principal = await authenticate(request, session)
+        granted = [name for name in (primary, secondary) if principal.has(name)]
+        if granted:
+            return principal
+        if (
+            principal.totp_pending
+            and {
+                primary,
+                secondary,
+            }
+            & TOTP_REQUIRED_PERMISSIONS
+        ):
+            raise AppError(
+                403,
+                "totp_setup_required",
+                "Enable TOTP before using this permission.",
+            )
+        raise permission_denied(f"The credential needs {primary} or {secondary}.")
+
+    return dependency
+
+
 async def current_principal(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
@@ -304,7 +343,13 @@ def make_password_hash(password: str) -> str:
 def user_is_privileged(principal: Principal) -> bool:
     return bool(
         principal.permissions
-        & {"config:manage", "users:manage", "documents:review", "quality:read"}
+        & {
+            "config:manage",
+            "users:manage",
+            "documents:review",
+            "quality:read",
+            "federation:manage",
+        }
     )
 
 

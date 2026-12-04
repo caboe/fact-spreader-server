@@ -6,9 +6,9 @@
 > `PROTOCOL.md` wins. Where this plan and `PURPOSE.md` disagree about behaviour, `PURPOSE.md`
 > wins.
 
-**Status:** revised 2026-12-04 after a full review; awaiting the human's final approval.
-Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is
-the explicit approval required by invariant 5 (D106). No v2 code exists.
+**Status:** approved 2026-12-04 after a full review; Phase 1 is in progress. Budget approved
+on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
+approval required by invariant 5 (D106).
 
 ---
 
@@ -239,15 +239,12 @@ Make the editorial path complete.
 
 ## 8. Approval
 
-Approved so far:
+Approved:
 
 1. ~~Live-model budget: USD 1.00, hard stop USD 2.00~~ (2026-12-04).
 2. ~~Per-peer approval mode `review`/`auto` is the explicit approval required by invariant
    5~~ (2026-12-04, D106).
+3. ~~This plan and the `PROTOCOL.md` §17 contract after the review~~ (2026-12-04).
 
-Still needed:
-
-3. Approval of this plan and the `PROTOCOL.md` §17 contract after the review.
-
-On approval, Phase 1 starts. At every `[human]` check the agent stops and asks; it does not
-continue into the next phase on its own.
+Phase 1 started on 2026-12-04. At every `[human]` check the agent stops and asks; it does
+not continue into the next phase on its own.

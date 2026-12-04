@@ -43,6 +43,13 @@ async def create_device(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DeviceCreated:
     requested = body.permissions or ["claims:submit"]
+    if "federation:manage" in requested:
+        # PROTOCOL §17.5: the extension never manages peers, so a device token may not.
+        raise AppError(
+            422,
+            "permission_escalation",
+            "A device token cannot manage federation.",
+        )
     if "devices:manage" in requested and "devices:manage" not in principal.permissions:
         raise permission_denied("A device token cannot exceed its owner.")
     if not set(requested) <= set(principal.permissions):

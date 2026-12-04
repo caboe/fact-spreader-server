@@ -39,6 +39,7 @@ from app.db.session import get_session
 from app.llm.aliases import FS_AUDIT, FS_CHAT, FS_EMBEDDING, FS_EXTRACT, FS_MODERATION, FS_VERIFY
 from app.llm.client import LLMClient
 from app.services.auth import TOTP_ISSUER, new_recovery_codes
+from app.services.federation.identity import ensure_instance_key
 from app.services.moderation import ModerationService
 from app.services.providers import probe_provider, upsert_model, upsert_provider
 
@@ -471,6 +472,7 @@ async def complete_setup(session: AsyncSession, settings: Settings) -> Instance:
     now = utcnow()
     instance.setup_complete = True
     instance.updated_at = now
+    await ensure_instance_key(session, settings)
     await _write_setting(session, "completed", {"completed_at": now.isoformat()}, now=now)
     session.add(
         AuditLog(

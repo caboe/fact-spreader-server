@@ -18,7 +18,8 @@ SITE := site
 API_KEY_FILE := .local/api-key
 EVAL_API_KEY_FILE ?= .local/eval-api-key
 
-.PHONY: install fmt fmt-check lint typecheck test test-integration migrate migrate-check \
+.PHONY: install fmt fmt-check lint typecheck test test-integration federation-check \
+	migrate migrate-check \
 	openapi openapi-check compose-check web-install web-check web-e2e site-install site-check \
 	verify stack-up \
 	stack-down stack-logs bootstrap seed-fixtures stack-smoke spend clean \
@@ -49,7 +50,12 @@ test:
 	cd $(BACKEND) && uv run pytest -m "not integration and not live"
 
 test-integration:
-	cd $(BACKEND) && uv run pytest -m "integration and not live"
+	cd $(BACKEND) && uv run pytest -m "integration and not federation and not live"
+
+# Two real application instances, two databases, signed pulls and an import. The harness
+# injects the transport, so it opens no socket and uses no model (IMPLEMENT_V2 §1).
+federation-check:
+	cd $(BACKEND) && uv run pytest -m federation -q
 
 migrate:
 	$(COMPOSE) exec -T backend alembic upgrade head
@@ -95,7 +101,7 @@ site-check:
 	cd $(SITE) && pnpm build:public
 	cd $(SITE) && pnpm check:links:public
 
-verify: fmt-check lint typecheck test test-integration migrate-check openapi-check compose-check web-check site-check
+verify: fmt-check lint typecheck test test-integration federation-check migrate-check openapi-check compose-check web-check site-check
 
 stack-up:
 	$(COMPOSE) up -d --build

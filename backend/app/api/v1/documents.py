@@ -72,6 +72,7 @@ from app.services.documents import (
 from app.services.documents import (
     latest_version as _latest_version,
 )
+from app.services.federation.changes import record_document_change
 from app.services.four_eyes import effective_four_eyes
 from app.services.image_input import extract_image_text, prepare_image
 from app.services.input_reader import (
@@ -531,6 +532,14 @@ async def approve_document(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DocumentInfo:
     document = await _load(session, document_id)
+    version = await latest_version(session, document)
+    if version is None or not version.content_md.strip():
+        # A metadata-only import is provenance, not a document: there is nothing to index.
+        raise AppError(
+            409,
+            "no_content",
+            "The document has no text to approve; it arrived as metadata only.",
+        )
     if document.state not in {"ready", "warning", "parsed"}:
         raise AppError(409, "invalid_state", "The document cannot be approved in this state.")
     if not body.license_confirmed:
@@ -551,6 +560,7 @@ async def approve_document(
     document.redistribution = body.redistribution
     document.notes = body.note
     document.updated_at = now
+    await record_document_change(session, document=document)
     job = JobRow(
         id=new_id("job"),
         kind="document_index",
@@ -590,7 +600,7 @@ async def reject_document(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DocumentInfo:
     document = await _load(session, document_id)
-    if document.state not in {"ready", "warning", "parsed", "approved"}:
+    if document.state not in {"received", "ready", "warning", "parsed", "approved"}:
         raise AppError(409, "invalid_state", "The document cannot be rejected in this state.")
     now = utcnow()
     document.state = "rejected"
@@ -632,6 +642,7 @@ async def withdraw_document(
     document.state = "withdrawn"
     document.notes = body.reason
     document.updated_at = utcnow()
+    await record_document_change(session, document=document, deleted=True)
     instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
     if instance is not None:
         await update_corpus_version(session, instance)
@@ -685,6 +696,8 @@ async def delete_document(
     previous_state = document.state
     document.deleted = True
     document.updated_at = now
+    if document.approved_at is not None:
+        await record_document_change(session, document=document, deleted=True)
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -814,6 +827,7 @@ async def review_queue(
     source_quality: str | None = None,
     publisher: str | None = None,
     language: str | None = None,
+    origin: str | None = None,
     published_from: date | None = None,
     published_to: date | None = None,
     limit: int = Query(default=100, ge=1, le=200),
@@ -828,7 +842,9 @@ async def review_queue(
     elif state:
         statement = statement.where(Document.state == state)
     else:
-        statement = statement.where(Document.state.in_(["ready", "warning", "parsed", "duplicate"]))
+        statement = statement.where(
+            Document.state.in_(["received", "ready", "warning", "parsed", "duplicate"])
+        )
     if q:
         needle = f"%{q.strip()}%"
         statement = statement.where(
@@ -838,6 +854,10 @@ async def review_queue(
                 Document.url.ilike(needle),
             )
         )
+    if origin == "imported":
+        statement = statement.where(Document.via_instance_id.is_not(None))
+    elif origin == "local":
+        statement = statement.where(Document.via_instance_id.is_(None))
     if source_quality:
         grade = source_quality.upper()
         if grade not in {"A", "B", "C", "D"}:
@@ -1210,6 +1230,7 @@ async def approve_batch(
         document.state = "approved"
         document.approved_by = principal.user_id
         document.approved_at = now
+        await record_document_change(session, document=document)
         document.redistribution = body.redistribution
         document.notes = body.note
         document.updated_at = now
