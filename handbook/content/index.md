@@ -44,6 +44,9 @@ has approved and indexed. Fact Spreader does not search the open web for evidenc
 
 ## If you are operating an instance
 
-The handbook covers the user-facing workflows first. Operator topics, such as the setup
-wizard, providers and models, budgets, retention and backup, are documented in the
-repository under `docs/` and will be added to this handbook as a separate section.
+- [Install on a Linux server](./operating/install-linux/) covers a production deployment
+  with Docker Compose, a public hostname, HTTPS and the first-run setup wizard.
+
+The remaining operator topics, such as providers and models, budgets, retention and
+backup, are documented in the repository under `docs/` until their handbook pages are
+added.

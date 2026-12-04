@@ -28,7 +28,8 @@ The handbook serves two audiences:
 | Operators | `content/operating/` | setup, providers, budgets, retention, backup, security |
 
 Operator pages live under `content/operating/` so the sidebar can group them without a
-second taxonomy. The first release covers the user pages; operator pages are derived from
+second taxonomy. The first release covered the user pages. The first operator page,
+`operating/install-linux.md`, is in place; the remaining operator pages are derived from
 `docs/OPERATING.md` and `docs/SECURITY.md` and follow the same rules.
 
 ## Page contract
@@ -87,6 +88,11 @@ If a change under `web/src/` leaves every handbook page untouched, say why in th
 handbook, runs the link checker, then composes and checks the public tree. `make verify`
 includes it. The link checker runs on the built HTML, so it catches missing pages and
 broken links between pages even when the Markdown looks fine.
+
+The running application serves the handbook from the Caddy edge image, not from the
+checkout. After changing a page, rebuild the edge and recreate the container (`make
+stack-up`, or `docker compose build caddy` followed by `docker compose up -d --no-build
+caddy`); restarting the old container only reruns the previous image.
 
 The public build additionally composes the product landing page and the handbook into one
 static tree:

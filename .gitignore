@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Per-deployment Compose override; see handbook/content/operating/install-linux.md
+docker-compose.override.yml
 
 # Python
 __pycache__/

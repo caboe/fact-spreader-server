@@ -41,6 +41,12 @@ export default defineConfig({
             { label: 'API keys', slug: 'api-keys' },
           ],
         },
+        {
+          label: 'Operating Fact Spreader',
+          items: [
+            { label: 'Install on a Linux server', slug: 'operating/install-linux' },
+          ],
+        },
       ],
     }),
   ],

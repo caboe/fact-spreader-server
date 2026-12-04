@@ -72,10 +72,14 @@ measure a production corpus.
 
 Every instance serves the user handbook at <https://localhost:8443/handbook/>. It is built
 from the same commit as the application and bundled into the Caddy image, so help works
-without internet access. The pages carry `X-Robots-Tag: noindex`, and unknown handbook
-paths return the handbook's own 404 page. The source is `handbook/`, the build is in
-`site/`, and `make site-check` verifies it. The public site is the same handbook plus a
-landing page; `.github/workflows/site.yml` deploys it when GitHub Pages is enabled.
+without internet access. A change under `handbook/content/` does not reach a running
+instance by itself: rebuild the edge and recreate its container (`make stack-up`, or
+`docker compose build caddy` followed by `docker compose up -d --no-build caddy`).
+Restarting the existing container is not enough, because the handbook is copied into the
+image at build time. The pages carry `X-Robots-Tag: noindex`, and unknown handbook paths
+return the handbook's own 404 page. The source is `handbook/`, the build is in `site/`, and
+`make site-check` verifies it. The public site is the same handbook plus a landing page;
+`.github/workflows/site.yml` deploys it when GitHub Pages is enabled.
 
 ## Indexing concurrency
 
@@ -105,10 +109,18 @@ path.
 ## HTTPS
 
 The bundled Caddyfile uses `tls internal` for developer machines. For a real deployment,
-change the site address in `deploy/caddy/Caddyfile` to the public hostname and remove the
-`tls internal` line; Caddy obtains a Let's Encrypt certificate automatically. Keep the
-`/internal` and `/metrics` blocks. The SPA, `/api`, `/v1` and server-sent events are all
-served by the same edge; do not expose the backend port publicly.
+change the site address in the Caddyfile you deploy (the shipped file is
+`deploy/caddy/Caddyfile`; the handbook copies it to `/etc/fact-spreader/Caddyfile`) to the
+public hostname and remove the `tls internal` line; Caddy obtains a Let's Encrypt
+certificate automatically. An IP-only instance is possible: a public IP needs Let's
+Encrypt's short-lived profile (the only profile that issues IP certificates), while a
+private IP uses Caddy's internal CA and browsers warn. Keep the `/internal` and `/metrics`
+blocks. The SPA, `/api`, `/v1` and server-sent events are all served by the same edge; do
+not expose the backend port publicly. Keep a `localhost:443` site block that answers
+`/healthz`, or the shipped container healthcheck marks the edge unhealthy, and mount
+Caddy's `/data` and `/config` directories so certificates survive container replacement.
+The handbook's [Install on a Linux server](../handbook/content/operating/install-linux.md)
+page has the complete production procedure.
 
 ## Extraction quality flags
 

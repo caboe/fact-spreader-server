@@ -1,0 +1,420 @@
+---
+title: Install on a Linux server
+description: Install a released Fact Spreader instance on a Linux server with Docker Compose, HTTPS and the first-run setup wizard.
+---
+
+This page installs a released Fact Spreader instance on a Linux server. It runs the same
+Compose stack as a development machine, but with a public address (a domain name or an IP
+address), a real TLS certificate and a pinned release instead of a local build.
+
+The operating-system commands below are for Debian and Ubuntu. The Docker and Compose
+commands are the same on other Linux distributions.
+
+## Before you start
+
+- An x86-64 (`amd64`) Linux server; the published images are built for that architecture. A
+  small corpus runs on 2 vCPU and 4 GB RAM; add RAM and disk as the corpus grows.
+- A DNS name whose `A` record (and `AAAA` record, if you use IPv6) points at the server.
+  Create the record before the first start: Caddy requests the certificate when it starts.
+  A DNS name is recommended: it gives a longer-lived certificate and survives a change of
+  the server's address. An IP-only setup is possible; a public IP needs the short-lived
+  ACME profile, and a private IP makes browsers warn. See
+  [Without a domain name](#without-a-domain-name).
+- Ports 80 and 443 reachable from the internet, and no other web server using them. Port 80
+  is used for the redirect to HTTPS and for certificate validation.
+- Outbound HTTPS from the server to your chat model provider.
+- An OpenAI-compatible chat endpoint and an OpenAI-compatible embedding endpoint. The stack
+  does not include a model provider. If the embedding service runs on the same host, make
+  it reachable from the Docker containers, not only from the host's loopback interface.
+- A correct system clock. TOTP enrolment fails when the server clock is off; check it with
+  `timedatectl`.
+
+## Install Docker
+
+Use Docker's convenience script, then enable the service and give your account access to
+the Docker socket:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git make
+curl -fsSL https://get.docker.com | sudo sh
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+```
+
+Log out and back in so the group change applies, then check both commands:
+
+```bash
+docker version
+docker compose version
+```
+
+The Compose override below uses `!override`, which needs Compose 2.24.4 or newer. If your
+distribution ships an older plugin, upgrade it before you continue.
+
+## Get the release
+
+Install into `/opt/fact-spreader` and check out a release tag, not `main`:
+
+```bash
+sudo mkdir -p /opt/fact-spreader
+sudo chown "$USER":"$USER" /opt/fact-spreader
+git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
+cd /opt/fact-spreader
+git checkout v0.1.0
+```
+
+Replace `0.1.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+
+The application images are published to GHCR. If the packages are private, log in first
+with a token that has `read:packages`:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+## Create the environment file
+
+```bash
+cd /opt/fact-spreader
+cp .env.example .env
+chmod 600 .env
+```
+
+Generate the secrets and paste them into `.env`:
+
+```bash
+python3 - <<'PY'
+import secrets
+for name in (
+    "APP_SECRET_KEY",
+    "POSTGRES_PASSWORD",
+    "LIGHTRAG_DB_PASSWORD",
+    "LIGHTRAG_API_KEY",
+    "INTERNAL_LLM_KEY",
+    "LIGHTRAG_INTERNAL_KEY",
+    "SETUP_TOKEN",
+):
+    print(f"{name}={secrets.token_urlsafe(48)}")
+PY
+```
+
+Set these values in `.env`:
+
+| Variable | Value |
+| --- | --- |
+| `APP_ENV` | `production`; this marks the session cookie `Secure` |
+| `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
+| `APP_VERSION` | the release you deploy, for example `0.1.0`; add this line |
+| `APP_SECRET_KEY` | a generated secret |
+| `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
+| `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
+| `SETUP_TOKEN` | a generated secret; you enter it in the setup wizard |
+| `MONTHLY_BUDGET_USD` | the instance budget you want to allow |
+
+Set `APP_SECRET_KEY` once and keep it. It encrypts the provider keys stored in the
+database; changing it later makes those keys unreadable.
+
+The provider keys in `.env.example` (`DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, and the
+`PROVIDER_*` values) are for the `make bootstrap` path. The setup wizard stores provider
+keys encrypted in the database, so you normally configure providers in the wizard instead.
+
+## Configure the public edge
+
+The shipped Caddyfile is a development edge: it serves `localhost` with an internal
+certificate and the stack publishes it on `127.0.0.1:8443`. For production, change the site
+address and publish the standard HTTP ports.
+
+Copy the shipped Caddyfile out of the checkout (the directory you cloned, `/opt/fact-spreader`
+if you followed the commands above), so updates can replace the checkout without touching
+your configuration:
+
+```bash
+sudo mkdir -p /etc/fact-spreader
+sudo cp deploy/caddy/Caddyfile /etc/fact-spreader/Caddyfile
+sudo chown "$USER":"$USER" /etc/fact-spreader/Caddyfile
+```
+
+Open `/etc/fact-spreader/Caddyfile` and make three changes.
+
+1. Add an email address to the global options block. Caddy uses it for certificate
+   notifications:
+
+   ```text
+   {
+   	admin off
+   	email admin@example.org
+   }
+   ```
+
+2. Replace the `localhost:443` site address with your hostname (or IP address), and remove
+   the `tls internal` line. Leave every handler in the block unchanged:
+
+   ```text
+   # before
+   localhost:443 {
+   	tls internal
+   ```
+
+   ```text
+   # after
+   facts.example.org {
+   ```
+
+   Caddy obtains and renews a Let's Encrypt certificate for that name automatically.
+
+3. Add a small localhost block at the end, after the main block. The shipped container
+   healthcheck requests `https://localhost:443/healthz`; without this block the request
+   matches no site and the edge reports unhealthy.
+
+   ```text
+   localhost:443 {
+   	tls internal
+   	respond /healthz 200
+   }
+   ```
+
+   The public hostname still serves the real `/healthz` through the backend.
+
+### Without a domain name
+
+Caddy accepts an IP address as a site address. The Caddyfile is a line-based configuration,
+not JSON, and a bare IP is valid. Replace only the site address:
+
+```text
+# before
+facts.example.org {
+
+# after
+203.0.113.10 {
+```
+
+The application itself has no hostname requirement: it uses relative URLs, the session
+cookie has no `Domain` attribute, and the API is called on the same origin, so checks and
+the admin pages work over an IP. The certificate is the part that depends on the address.
+
+**A public IP address.** Let's Encrypt issues certificates for IP addresses only under its
+[shortlived profile](https://letsencrypt.org/docs/profiles/#shortlived), and Caddy does not
+select that profile automatically. Add a `tls` block to the IP site:
+
+```text
+203.0.113.10 {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	encode zstd gzip
+	# the same handlers as the hostname block
+}
+```
+
+That certificate is valid for about six days, and Caddy renews it in the background. Keep
+ports 80 and 443 reachable, keep the `caddy-data` volume, and do not leave the edge stopped
+long enough for the certificate to expire. The IP is a valid Caddyfile site address; no
+domain name and no JSON configuration are involved.
+
+**A private IP address.** For a private or loopback address (for example `10.x`,
+`172.16-31.x`, `192.168.x` or `127.x`), Caddy uses its internal CA and every browser shows
+a certificate warning. That is workable for a LAN instance if you install Caddy's root
+certificate on every client:
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+```
+
+A public IP that cannot complete the ACME challenge does not fall back to the internal CA;
+fix ports 80 and 443 or the `shortlived` block instead. For a publicly reachable instance,
+use a DNS name or the shortlived profile. A warning is not only cosmetic: the browser
+extension and the PWA also need a trusted certificate, so do not rely on users clicking
+through it.
+
+If you use an IP:
+
+1. Put the IP address in the site block, as above. Do not add a scheme or a port.
+2. Set `PUBLIC_BASE_URL=https://203.0.113.10` in `.env`.
+3. Keep the `localhost:443` healthcheck block.
+4. Open `https://203.0.113.10/setup`.
+
+The Caddyfile is baked into the edge image and mounted into the container from
+`/etc/fact-spreader/Caddyfile`. Mounting it means you can edit the configuration on the
+server without rebuilding the released image.
+
+Create `docker-compose.override.yml` in the root of the checkout — the directory you
+cloned in [Get the release](#get-the-release), `/opt/fact-spreader` if you followed the
+commands above. Compose merges a file with that name automatically when you run
+`docker compose` from that directory:
+
+```bash
+cat > docker-compose.override.yml <<'YAML'
+services:
+  caddy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/fact-spreader/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
+YAML
+```
+
+The two named volumes keep certificates and Caddy state across container replacement. Keep
+this file on the server and out of Git. On Fedora or RHEL with SELinux enabled, add `,Z` to
+the Caddyfile mount (`/etc/fact-spreader/Caddyfile:/etc/caddy/Caddyfile:ro,Z`).
+
+Outside the server, only ports 80 and 443 are reachable. Postgres, Redis, the backend and
+LightRAG stay bound to the host's loopback interface, and the edge returns `404` for
+`/internal/*` and `/metrics`. Do not change those bindings to `0.0.0.0`.
+
+If the server has a firewall, allow SSH and the two web ports, and keep the internal ports
+closed:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+Docker publishes container ports directly, so the firewall is not what keeps the internal
+services private; their `127.0.0.1` bindings in Compose are.
+
+## Start the stack
+
+```bash
+cd /opt/fact-spreader
+docker compose config --quiet
+docker compose pull
+docker compose up -d --no-build
+docker compose ps
+```
+
+`APP_VERSION` in `.env` selects the release. `--no-build` makes the start fail instead of
+silently building local code if an image is missing.
+
+The backend entrypoint applies the database migrations on start. The first certificate
+request can take a minute. Check the instance:
+
+```bash
+curl -fsS https://facts.example.org/healthz
+curl -fsS https://facts.example.org/readyz
+docker compose logs -f --tail=100 caddy backend
+```
+
+`/healthz` reports the running version. `/readyz` succeeds only when the dependencies are
+ready.
+
+## Complete the setup wizard
+
+Open `https://facts.example.org/setup` and enter the `SETUP_TOKEN` from `.env`. The wizard
+walks through:
+
+1. the admin account,
+2. TOTP enrolment,
+3. organization name, contact and instance budget,
+4. the provider test, once with use `chat` and once with use `embedding`,
+5. model assignments, including the embedding model and its dimension,
+6. a moderation test.
+
+The wizard is the supported first-run path. It refuses to run again once setup is complete,
+so the setup token cannot be used to claim the instance later.
+
+For the embedding provider, use the endpoint as seen from the backend container. If Ollama
+runs on the same host, expose it to the Docker bridge and use
+`http://host.docker.internal:11434/v1` with model `bge-m3` and 1024 dimensions. Keep the
+Ollama port closed at the firewall. The embedding model and its dimension are fixed for a
+corpus; changing either is an explicit re-index, not a settings change.
+
+## Check that the instance works
+
+After setup:
+
+1. Open `https://facts.example.org/` and sign in as the admin.
+2. Submit a document at `/submit`.
+3. Approve it in `/editorial`.
+4. Wait until indexing finishes.
+5. Run a check on `/`. Its evidence must cite the approved document.
+
+The instance serves its own handbook at `https://facts.example.org/handbook/`, so help works
+without internet access.
+
+## Day-two operations
+
+Run a backup before every change and copy it off the server:
+
+```bash
+cd /opt/fact-spreader
+make backup
+```
+
+The dump contains the authored state: documents, their original bytes where retained,
+users, settings and usage. LightRAG is derived and can be rebuilt from approved documents.
+Keep `backups/` out of Git and copy it to durable storage.
+
+Retention redacts old contexts and rolls usage into monthly aggregates:
+
+```bash
+make retention
+```
+
+Both jobs are safe to schedule. A cron entry for the user in the `docker` group looks like
+this:
+
+```text
+15 3 * * * cd /opt/fact-spreader && /usr/bin/make backup >> "$HOME/fact-spreader-backup.log" 2>&1
+30 3 * * * cd /opt/fact-spreader && /usr/bin/make retention >> "$HOME/fact-spreader-retention.log" 2>&1
+```
+
+### Update a release
+
+Back up first. The dump is the rollback; the schema migrates forward and has no automatic
+downgrade.
+
+```bash
+cd /opt/fact-spreader
+make backup
+git fetch --tags
+git checkout v0.1.1
+# set APP_VERSION=0.1.1 in .env
+docker compose pull
+docker compose up -d --no-build
+docker compose restart caddy
+docker compose ps
+curl -fsS https://facts.example.org/healthz
+```
+
+The restart of `caddy` applies a changed Caddyfile. When the release changes the edge image
+tag, Compose recreates the container anyway. If a release also changes
+`deploy/caddy/Caddyfile`, compare it with your copy in `/etc/fact-spreader/Caddyfile` and
+merge the change before you restart the edge.
+
+### Inspect and stop
+
+```bash
+docker compose ps
+docker compose logs -f --tail=200 backend worker caddy
+docker compose stop
+```
+
+`docker compose down` keeps the named volumes. `docker compose down -v` deletes the
+database, Redis and LightRAG volumes; there is no confirmation prompt.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The edge is `unhealthy` | The localhost `/healthz` block is missing or the Caddyfile did not reload. Run `docker compose logs caddy`, then `docker compose restart caddy`. |
+| No certificate for the hostname | The DNS record does not point at the server, port 80 or 443 is blocked, or another web server owns the port. Fix it, then `docker compose restart caddy`. Repeated failed requests can hit Let's Encrypt rate limits. |
+| The browser warns about the certificate on an IP-only instance | A public IP is missing the `profile shortlived` ACME block. A private IP uses Caddy's internal CA; install `caddy-root.crt` on the client or use a DNS name. |
+| Certificate lost after a container change | The `caddy-data` volume is missing from `docker-compose.override.yml`. |
+| `setup_token_not_configured` | `SETUP_TOKEN` is empty. Set it and run `docker compose up -d --force-recreate backend`. |
+| The browser shows `502` | The backend is not healthy. Run `docker compose ps` and `docker compose logs backend`. |
+| `docker compose` denies access | The user is not in the `docker` group, or the session predates the group change. Log out and back in. |
+| Compose rejects `!override` | The Compose plugin is older than 2.24.4. Upgrade it. |
+| Image pull is denied | The GHCR packages are private and `docker login ghcr.io` has not been done. |
+| Provider or embedding checks fail in the wizard | The endpoint is unreachable from inside the backend container. Test the URL from the container, not just from the host. |
