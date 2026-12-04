@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -26,6 +26,8 @@ from app.db.models import (
     Document,
     DocumentVersion,
     FederationPeer,
+    FederationPeerKey,
+    InstanceSigningKey,
     Job,
     Passage,
     User,
@@ -42,8 +44,13 @@ from app.services.federation.identity import (
     generate_key_pair,
 )
 from app.services.federation.nonces import InMemoryNonceStore, RedisNonceStore
+from app.services.federation.ratelimit import InMemoryRateLimiter
 from app.services.federation.signature import sign_headers
-from app.services.federation.sync import enqueue_sync, run_federation_sync_job
+from app.services.federation.sync import (
+    FederationSyncError,
+    enqueue_sync,
+    run_federation_sync_job,
+)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
@@ -218,6 +225,7 @@ async def federation(postgres: str) -> AsyncIterator[FederationEnv]:
         routing = RoutingTransport(transports)
         for application in (app_a, app_b):
             application.state.federation_nonces = InMemoryNonceStore()
+            application.state.federation_rate_limiter = InMemoryRateLimiter()
             application.state.federation_transport = routing
         env = FederationEnv(
             a=Instance(A_HOST, settings_a, app_a, api_key_a, Database(settings_a)),
@@ -1408,3 +1416,296 @@ async def test_auto_cannot_be_enabled_while_four_eyes_is_on(
     async with federation.a.database.session_factory() as session:
         peer = await session.get(FederationPeer, peer_id)
         assert peer is not None and peer.approval_mode == "review"
+
+
+async def _own_instance(instance: Instance) -> InstanceRow:
+    async with instance.database.session_factory() as session:
+        return (await session.execute(select(InstanceRow).limit(1))).scalar_one()
+
+
+async def _signing_private_key(instance: Instance, kid: str) -> Any:
+    async with instance.database.session_factory() as session:
+        row = (
+            await session.execute(select(InstanceSigningKey).where(InstanceSigningKey.kid == kid))
+        ).scalar_one()
+        return decrypt_private_key(instance.settings, row)
+
+
+async def test_a_peer_accepts_a_key_rotation_without_a_manual_verify(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    await _add_content_document(
+        federation.b, title="Before rotation", content="The first report.\n\nParagraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+
+    async with _client(federation.a) as client_a:
+        rotated = await client_a.post("/api/federation/keys/rotate", json={})
+    assert rotated.status_code == 200, rotated.text
+    async with federation.a.database.session_factory() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(InstanceSigningKey).order_by(InstanceSigningKey.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(rows) == 2
+        old_kid = rows[0].kid
+        new_kid = rows[1].kid
+        assert rows[0].retired_at is not None
+    assert old_kid != new_kid
+
+    await _add_content_document(
+        federation.b, title="After rotation", content="The second report.\n\nParagraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+
+    async with federation.b.database.session_factory() as session:
+        a_instance_id = await _own_instance_id(federation.a)
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == a_instance_id)
+            )
+        ).scalar_one()
+        keys = list(
+            (
+                await session.execute(
+                    select(FederationPeerKey).where(FederationPeerKey.peer_id == peer.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert {key.kid for key in keys} == {old_kid, new_kid}
+        old_row = next(key for key in keys if key.kid == old_kid)
+        assert old_row.retired_at is not None
+
+    # The previous key still verifies during the 24-hour overlap.
+    a_instance = await _own_instance(federation.a)
+    old_private = await _signing_private_key(federation.a, old_kid)
+    old_keyid = f"{a_instance.id}/{old_kid}"
+    manifest_url = f"http://{B_HOST}/v1/federation/manifest"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=federation.b.app), base_url=f"http://{B_HOST}"
+    ) as http:
+        during_overlap = await http.get(
+            "/v1/federation/manifest",
+            headers=sign_headers("GET", manifest_url, private_key=old_private, keyid=old_keyid),
+        )
+    assert during_overlap.status_code == 200, during_overlap.text
+
+    async with federation.b.database.session_factory() as session:
+        old_row = (
+            await session.execute(
+                select(FederationPeerKey).where(
+                    FederationPeerKey.peer_id == peer.id,
+                    FederationPeerKey.kid == old_kid,
+                )
+            )
+        ).scalar_one()
+        old_row.retired_at = utcnow() - timedelta(hours=1)
+        await session.commit()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=federation.b.app), base_url=f"http://{B_HOST}"
+    ) as http:
+        after_overlap = await http.get(
+            "/v1/federation/manifest",
+            headers=sign_headers("GET", manifest_url, private_key=old_private, keyid=old_keyid),
+        )
+    assert after_overlap.status_code == 401
+    assert after_overlap.json()["code"] == "signature_unknown_key"
+
+
+async def test_a_missing_active_key_blocks_the_peer_with_an_audit_entry(
+    federation: FederationEnv,
+) -> None:
+    await mock_stub_registration(federation)
+    async with _client(federation.a) as client_a:
+        created = await client_a.post(
+            "/api/federation/peers",
+            json={"base_url": f"http://{STUB_HOST}"},
+        )
+        assert created.status_code == 201, created.text
+        peer_id = created.json()["id"]
+        # The stub drops its registered key without a rotation entry.
+        payload = federation.stub["payload"]
+        payload["federation"]["keys"] = [
+            {
+                "kid": "key_new",
+                "alg": "Ed25519",
+                "public_key": generate_key_pair()[1],
+                "created_at": "2026-02-01T00:00:00Z",
+                "retired_at": None,
+            }
+        ]
+        verified = await client_a.post(f"/api/federation/peers/{peer_id}/verify", json={})
+    assert verified.status_code == 200, verified.text
+    peer = verified.json()
+    assert peer["status"] == "blocked"
+    assert peer["blocked_reason"] == "peer_identity_changed"
+    async with federation.a.database.session_factory() as session:
+        actions = list(
+            (
+                await session.execute(
+                    select(AuditLog.action).where(
+                        AuditLog.object_id == peer_id,
+                        AuditLog.action == "federation_peer_blocked",
+                    )
+                )
+            ).scalars()
+        )
+        assert actions
+
+
+async def mock_stub_registration(federation: FederationEnv) -> None:
+    """Reset the stub to a publishable instance document with a known key."""
+    payload = federation.stub["payload"]
+    payload["instance_id"] = "inst_stub"
+    payload["federation"]["protocol_version"] = "fcp-fed/1"
+    payload["federation"]["keys"] = [
+        {
+            "kid": "key_stub",
+            "alg": "Ed25519",
+            "public_key": generate_key_pair()[1],
+            "created_at": "2026-01-01T00:00:00Z",
+            "retired_at": None,
+        }
+    ]
+
+
+async def test_the_export_surface_rate_limits_a_peer(federation: FederationEnv) -> None:
+    await _register_pair(federation)
+    federation.b.settings.federation_rate_limit_per_minute = 2
+    private, keyid = await _peer_signature(federation.a)
+    url = f"http://{B_HOST}/v1/federation/manifest"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=federation.b.app), base_url=f"http://{B_HOST}"
+    ) as http:
+        first = await http.get(
+            "/v1/federation/manifest",
+            headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+        )
+        second = await http.get(
+            "/v1/federation/manifest",
+            headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+        )
+        third = await http.get(
+            "/v1/federation/manifest",
+            headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+        )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert third.status_code == 429
+    assert third.json()["code"] == "rate_limited"
+    retry_after = int(third.headers["Retry-After"])
+    assert 1 <= retry_after <= 60
+
+
+async def test_the_circuit_breaker_skips_a_peer_until_its_cooldown(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    federation.a.settings.federation_retry_base_seconds = 0.0
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.consecutive_failures = federation.a.settings.federation_circuit_failures
+        peer.updated_at = utcnow()
+        await session.commit()
+    federation.transport.requests.clear()
+    with pytest.raises(FederationSyncError) as exc:
+        await _sync(federation.a, b_instance_id)
+    assert exc.value.code == "circuit_open"
+    assert federation.transport.requests == []
+
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.updated_at = utcnow() - timedelta(
+            seconds=federation.a.settings.federation_circuit_reset_seconds + 1
+        )
+        await session.commit()
+    assert await _sync(federation.a, b_instance_id) == 0
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        assert peer.consecutive_failures == 0
+        assert peer.last_error is None
+
+
+async def test_a_failing_peer_leaves_an_error_and_no_partial_document(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    federation.a.settings.federation_retry_base_seconds = 0.0
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.base_url = "http://unreachable.test"
+        await session.commit()
+    with pytest.raises(FederationSyncError) as exc:
+        await _sync(federation.a, b_instance_id)
+    assert exc.value.code == "peer_unavailable"
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        assert peer.last_error is not None
+        assert peer.last_error["code"] == "peer_unavailable"
+        assert peer.consecutive_failures == 1
+        documents = (await session.execute(select(func.count(Document.id)))).scalar_one()
+        assert documents == 0
+
+
+async def test_a_changed_instance_id_blocks_the_peer_and_is_not_unblocked(
+    federation: FederationEnv,
+) -> None:
+    await mock_stub_registration(federation)
+    async with _client(federation.a) as client_a:
+        created = await client_a.post(
+            "/api/federation/peers", json={"base_url": f"http://{STUB_HOST}"}
+        )
+        assert created.status_code == 201, created.text
+        peer_id = created.json()["id"]
+        federation.stub["payload"]["instance_id"] = "inst_changed"
+        verified = await client_a.post(f"/api/federation/peers/{peer_id}/verify", json={})
+        assert verified.status_code == 200, verified.text
+        assert verified.json()["status"] == "blocked"
+        assert verified.json()["blocked_reason"] == "peer_identity_changed"
+        # A second verify does not unblock it.
+        again = await client_a.post(f"/api/federation/peers/{peer_id}/verify", json={})
+        assert again.status_code == 200
+        assert again.json()["status"] == "blocked"
+    async with federation.a.database.session_factory() as session:
+        actions = list(
+            (
+                await session.execute(
+                    select(AuditLog.action).where(
+                        AuditLog.object_id == peer_id,
+                        AuditLog.action == "federation_peer_blocked",
+                    )
+                )
+            ).scalars()
+        )
+        assert actions

@@ -5,10 +5,13 @@
     createFederationPeer,
     deleteFederationPeer,
     listFederationPeers,
+    listInstanceKeys,
+    rotateInstanceKey,
     syncFederationPeer,
     updateFederationPeer,
     verifyFederationPeer,
     type FederationPeerInfo,
+    type FederationPeerKeyInfo,
     type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
@@ -43,6 +46,8 @@
     confirm: '',
   });
   let deleteReason = $state<Record<string, string>>({});
+  let keys = $state<FederationPeerKeyInfo[]>([]);
+  let rotateConfirmed = $state(false);
 
   onMount(load);
 
@@ -50,6 +55,7 @@
     error = '';
     try {
       peers = (await listFederationPeers()).data ?? [];
+      if (canManage) keys = await listInstanceKeys();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
     }
@@ -168,6 +174,24 @@
     }
   }
 
+  async function rotate(): Promise<void> {
+    if (!rotateConfirmed) return;
+    busy = 'rotate';
+    error = '';
+    notice = '';
+    try {
+      const rotation = await rotateInstanceKey();
+      rotateConfirmed = false;
+      notice = tr('federation.rotated');
+      keys = await listInstanceKeys();
+      void rotation;
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      busy = '';
+    }
+  }
+
   async function remove(peer: FederationPeerInfo): Promise<void> {
     const reason = (deleteReason[peer.id] ?? '').trim();
     if (!reason) {
@@ -252,6 +276,35 @@
   </section>
 {:else}
   <p class="hint">{tr('federation.review_only_hint')}</p>
+{/if}
+
+{#if canManage}
+  <section class="panel">
+    <h2>{tr('federation.keys_title')}</h2>
+    <p class="hint">{tr('federation.keys_hint')}</p>
+    <ul class="keys">
+      {#each keys as key}
+        <li>
+          <code>{key.kid}</code> · <code class="fingerprint">{key.fingerprint}</code>
+          · {tr('federation.key_created')} {new Date(key.created_at).toLocaleDateString()}
+          {#if key.retired_at}
+            · {tr('federation.key_retired')} {new Date(key.retired_at).toLocaleString()}
+          {:else}
+            · <strong>{tr('federation.key_active')}</strong>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    <label class="check">
+      <input type="checkbox" bind:checked={rotateConfirmed} />
+      <span>{tr('federation.rotate_confirm')}</span>
+    </label>
+    <div class="actions-row">
+      <button type="button" onclick={rotate} disabled={!rotateConfirmed || busy === 'rotate'}>
+        {tr('federation.rotate')}
+      </button>
+    </div>
+  </section>
 {/if}
 
 <section class="panel">

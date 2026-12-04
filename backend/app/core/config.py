@@ -129,6 +129,11 @@ class Settings(BaseSettings):
     )
     federation_rate_limit_per_minute: int = 300
     federation_request_timeout_seconds: float = 45.0
+    # Outbound retry and circuit-breaker policy (PROTOCOL §17.8).
+    federation_retry_attempts: int = 3
+    federation_retry_base_seconds: float = 0.5
+    federation_circuit_failures: int = 5
+    federation_circuit_reset_seconds: int = 300
     # Registration and sync require https. The test harness runs two ASGI apps over an
     # injected transport on http; production refuses the override.
     federation_allow_insecure_http: bool = False

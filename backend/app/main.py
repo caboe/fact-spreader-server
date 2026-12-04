@@ -46,6 +46,7 @@ from app.llm.client import LLMClient
 from app.retrieval.lightrag import LightRAGClient
 from app.services.federation.identity import ensure_instance_key
 from app.services.federation.nonces import RedisNonceStore
+from app.services.federation.ratelimit import RedisRateLimiter
 from app.services.language import LanguageService
 from app.services.methodology import Methodology
 from app.services.methodology_overrides import effective_methodology_for
@@ -74,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Federation replay protection fails closed if Redis is unavailable; tests replace
         # this store and the transport.
         app.state.federation_nonces = RedisNonceStore(cache)
+        app.state.federation_rate_limiter = RedisRateLimiter(cache)
         app.state.federation_transport = None
         # Tests inject a fake summary model; production builds the gateway client.
         app.state.federation_summary_llm = None

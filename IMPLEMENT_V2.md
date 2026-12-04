@@ -6,8 +6,8 @@
 > `PROTOCOL.md` wins. Where this plan and `PURPOSE.md` disagree about behaviour, `PURPOSE.md`
 > wins.
 
-**Status:** approved 2026-12-04 after a full review; Phases 1-2 accepted, Phase 3 agent
-checks complete and awaiting the human check. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
+**Status:** approved 2026-12-04 after a full review; Phases 1-3 accepted, Phase 4 agent
+checks complete and the live two-host release gate open. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
 approval required by invariant 5 (D106).
 
 ---

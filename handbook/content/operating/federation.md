@@ -125,7 +125,29 @@ duplicated.
 
 **Sync now** queues an immediate sync. Otherwise the worker syncs every 15 minutes
 (`FEDERATION_SYNC_INTERVAL_MINUTES`). A failing peer shows its last error and a consecutive
-failure count; the imported documents already held are unaffected.
+failure count; the imported documents already held are unaffected. After five consecutive
+failures the peer's circuit breaker pauses outbound calls for five minutes (`circuit_open`),
+then allows one attempt. A peer answers `429 rate_limited` when you exceed its limit; the
+sync client honours `Retry-After` and retries twice more on server errors or timeouts.
+
+## Rotate your signing key
+
+Open **Admin → Federation → Signing keys** and tick the confirmation, then choose **Rotate
+key**. The instance creates a new active key immediately and keeps the previous key
+published for 24 hours, so peers can still verify requests signed just before the change.
+A peer that has not refreshed its copy re-reads your instance document on the first request
+with the new key and accepts it only if the previous key is still published. After the
+24-hour overlap the old key is rejected with `signature_unknown_key`. Rotate during a quiet
+period and tell the peer operator.
+
+## A peer on a private network
+
+A peer base URL must use HTTPS, and the host must resolve to a public address. Private,
+loopback, link-local and cloud-metadata addresses are refused by default. If both instances
+run on one LAN, add the peer's exact CIDR to `FEDERATION_ALLOWED_PRIVATE_CIDRS` (comma
+separated, empty by default). The allowlist is not a general bypass: it admits only the
+CIDRs you name. Redirects are never followed, so the registered address must answer
+directly.
 
 ## Troubleshooting
 

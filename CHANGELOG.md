@@ -22,6 +22,10 @@ the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
   four-eyes suspension, duplicate imports that stay visible without entering the corpus, the
   `/admin/federation` page for operators and editors, an origin filter and peer summary in
   the editorial queue, and the federation handbook page.
+- Federation Phase 4: operator-triggered key rotation with a 24-hour overlap and peer
+  self-healing, per-peer rate limiting, retries and a circuit breaker, the private-address
+  guard with an exact CIDR allowlist, a blocked-peer alert in the editorial queue, and the
+  CSV content type documented for the audit export.
 
 ## [0.1.1] - 2026-12-04
 

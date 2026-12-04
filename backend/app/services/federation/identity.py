@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from datetime import timedelta
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
@@ -84,6 +85,35 @@ async def active_instance_key(
     if lock:
         statement = statement.with_for_update()
     return (await session.execute(statement)).scalar_one_or_none()
+
+
+ROTATION_OVERLAP = timedelta(hours=24)
+
+
+async def rotate_instance_key(
+    session: AsyncSession, settings: Settings
+) -> tuple[InstanceSigningKey, InstanceSigningKey | None]:
+    """Create a new key and leave the previous one published for 24 hours (PROTOCOL §17.2).
+
+    The caller commits; the new key is the only active key immediately, the old one keeps a
+    ``retired_at`` in the future so peers can verify it during the overlap.
+    """
+    await session.execute(select(func.pg_advisory_xact_lock(IDENTITY_LOCK_KEY)))
+    previous = await active_instance_key(session)
+    now = utcnow()
+    if previous is not None:
+        previous.retired_at = now + ROTATION_OVERLAP
+    kid, public_key, seed = generate_key_pair()
+    new_key = InstanceSigningKey(
+        kid=kid,
+        public_key=public_key,
+        private_key_encrypted=SecretBox(settings.secret_material).encrypt(seed),
+        created_at=now,
+        retired_at=None,
+    )
+    session.add(new_key)
+    await session.flush()
+    return new_key, previous
 
 
 async def ensure_instance_key(session: AsyncSession, settings: Settings) -> InstanceSigningKey:

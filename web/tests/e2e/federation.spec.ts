@@ -127,8 +127,35 @@ async function mockSession(page: Page, session: unknown): Promise<void> {
   );
 }
 
+const OWN_KEY = {
+  kid: 'key_instance',
+  public_key: 'b3duLWtleQ',
+  fingerprint: 'oWnFp0m4a1Q9r2x8k5w3n6c0v4b7s1d8e2f5g9h3j6k',
+  created_at: '2026-12-04T09:00:00Z',
+  retired_at: null,
+};
+
 async function mockPeers(page: Page, initial: unknown[]): Promise<void> {
   let peers = initial;
+  await page.route('**/api/federation/keys**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === 'POST' && path.endsWith('/rotate')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          new_key: { ...OWN_KEY, kid: 'key_new' },
+          previous_retired_at: '2026-12-05T18:00:00Z',
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([OWN_KEY]),
+    });
+  });
   await page.route('**/api/federation/peers**', async (route) => {
     const method = route.request().method();
     const path = new URL(route.request().url()).pathname;
@@ -272,6 +299,9 @@ test('an operator registers, verifies, syncs and removes a peer', async ({ page 
   await expect(page.getByText('Identity verified.')).toBeVisible();
   await page.getByRole('button', { name: 'Sync now' }).first().click();
   await expect(page.getByText('Sync queued.')).toBeVisible();
+  await page.getByLabel(/peers must refresh the key set/).check();
+  await page.getByRole('button', { name: 'Rotate key' }).click();
+  await expect(page.getByText('Key rotated; the previous key stays valid for 24 hours.')).toBeVisible();
   await page.locator('details').filter({ hasText: 'Remove peer' }).first().locator('summary').click();
   await page.getByLabel('Reason').first().fill('retired peer');
   await page.getByRole('button', { name: 'Remove registration' }).first().click();
@@ -280,11 +310,21 @@ test('an operator registers, verifies, syncs and removes a peer', async ({ page 
 
 test('the editorial queue labels an imported document and its description', async ({ page }) => {
   await mockSession(page, REVIEW_SESSION);
-  await mockPeers(page, [peer()]);
+  await mockPeers(page, [
+    peer(),
+    peer({
+      id: 'peer_blocked',
+      instance_id: 'inst_blocked',
+      name: 'Old Peer',
+      status: 'blocked',
+      blocked_reason: 'peer_identity_changed',
+    }),
+  ]);
   await mockEditorial(page);
   await page.goto('/editorial');
   await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
   await expect(page.locator('.imported').first()).toContainText('Peer Institute');
+  await expect(page.getByText(/Federation needs attention: Old Peer is blocked/)).toBeVisible();
   await page.getByRole('button', { name: /Housing costs in the peer report/ }).first().click();
   await expect(page.getByText('Declared grade')).toBeVisible();
   await expect(page.getByText('Peer approval', { exact: true })).toBeVisible();
@@ -334,6 +374,18 @@ test('the federation page and the imported queue have captures', async ({ page }
       approval_mode: 'review',
       pull: false,
       serve: true,
+      last_sync_at: null,
+      cursor_position: null,
+    }),
+    peer({
+      id: 'peer_4',
+      instance_id: 'inst_blocked',
+      name: 'Old Peer',
+      status: 'blocked',
+      blocked_reason: 'peer_identity_changed',
+      approval_mode: 'review',
+      pull: false,
+      serve: false,
       last_sync_at: null,
       cursor_position: null,
     }),

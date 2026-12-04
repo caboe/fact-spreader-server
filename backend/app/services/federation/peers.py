@@ -25,6 +25,7 @@ from app.db.models import AuditLog, FederationPeer, FederationPeerKey
 from app.services.federation import FEDERATION_PROTOCOL_MAJOR
 from app.services.federation.cursor import cursor_position
 from app.services.federation.identity import fingerprint, public_key_bytes
+from app.services.federation.net import prepare_target
 
 
 @dataclass(frozen=True)
@@ -164,11 +165,14 @@ async def fetch_instance_document(
 ) -> InstanceDocument:
     """Fetch and validate a peer's public instance document."""
     timeout = httpx.Timeout(settings.federation_request_timeout_seconds, connect=10.0, read=30.0)
+    send_url, extra_headers, extensions = await prepare_target(
+        f"{base_url}/v1/instance", settings=settings, transport=transport
+    )
     try:
         async with httpx.AsyncClient(
             timeout=timeout, transport=transport, follow_redirects=False
         ) as client:
-            response = await client.get(f"{base_url}/v1/instance")
+            response = await client.get(send_url, headers=extra_headers, extensions=extensions)
     except httpx.HTTPError as exc:
         raise FederationFetchError(
             "peer_unavailable", f"The peer could not be reached: {type(exc).__name__}"

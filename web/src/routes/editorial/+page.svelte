@@ -153,6 +153,7 @@
   const peerByInstance = $derived(
     new Map(peers.map((peer) => [peer.instance_id, peer])),
   );
+  const blockedPeers = $derived(peers.filter((peer) => peer.status === 'blocked'));
 
   function peerLabel(document: DocumentInfo): string {
     if (!document.via_instance_id) return '';
@@ -604,6 +605,14 @@
 
 <h1>{tr('editorial.title')}</h1>
 <p class="intro">{tr('editorial.intro')}</p>
+
+{#if canReview && blockedPeers.length > 0}
+  <p class="notice" role="status">
+    {tr('editorial.peer_blocked_alert', {
+      peers: blockedPeers.map((peer) => peer.name || peer.instance_id).join(', '),
+    })}
+  </p>
+{/if}
 
 {#if !canReview}
   <p class="notice" role="alert">{tr('editorial.forbidden')}</p>

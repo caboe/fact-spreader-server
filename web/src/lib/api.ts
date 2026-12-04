@@ -516,6 +516,19 @@ export type FederationPeerList = components['schemas']['FederationPeerList'];
 export type FederationPeerCreate = components['schemas']['FederationPeerCreate'];
 export type FederationPeerUpdate = components['schemas']['FederationPeerUpdate'];
 export type FederationSyncAccepted = components['schemas']['FederationSyncAccepted'];
+export type FederationPeerKeyInfo = components['schemas']['FederationPeerKeyInfo'];
+export type FederationKeyRotation = components['schemas']['FederationKeyRotation'];
+
+export async function listInstanceKeys(): Promise<FederationPeerKeyInfo[]> {
+  return request<FederationPeerKeyInfo[]>('/api/federation/keys');
+}
+
+export async function rotateInstanceKey(): Promise<FederationKeyRotation> {
+  return request<FederationKeyRotation>('/api/federation/keys/rotate', {
+    method: 'POST',
+    body: '{}',
+  });
+}
 
 export async function listFederationPeers(): Promise<FederationPeerList> {
   return request<FederationPeerList>('/api/federation/peers?limit=200');

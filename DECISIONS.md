@@ -2059,3 +2059,49 @@ delivery and make withdrawal propagation unpredictable.
 it); merging into the existing document (the origin and approval records of two instances
 would collide); using the title as the key (two different reports can share a title, and the
 same report can have two).
+
+## D113 — Key rotation is operator-triggered with a 24-hour overlap and peer self-healing
+
+**What:** `POST /api/federation/keys/rotate` creates a new active Ed25519 key and gives the
+previous key a `retired_at` 24 hours in the future; both are published in
+`GET /v1/instance`. Peers keep verifying the old key during the overlap. When a peer
+receives a request with an unknown `kid` for a registered instance, it re-reads that
+instance's document once and accepts the key set only if the previous active keys are still
+published or carry a `retired_at`; it then stores the new keys and verifies the request. An
+invalid set blocks the peer with `peer_identity_changed` and an audit row; nothing unblocks
+automatically.
+
+**Why:** an operator needs a way to replace a key without coordinating a downtime, and the
+protocol already defines the overlap. Fetching the document on the first unknown key makes
+rotation work without asking every peer to press a button, while pinning the instance id
+and requiring the old keys to remain published prevents a hostile key-set replacement.
+Refusing a retired key after the overlap closes the window.
+
+**Rejected:** rotating on a schedule without an operator (an instance could rotate while
+nobody watches, and a lost key would be silent); a shared secret rotation (D105 rejected
+symmetric credentials); trusting the first fetch after an unknown `kid` without checking
+the previous keys (a compromised peer document could swap the identity); unblocking
+automatically on a later valid document (the operator must see the identity change).
+
+## D114 — Outbound federation calls retry narrowly, break per peer and connect to a checked address
+
+**What:** the sync client retries three times with exponential backoff and jitter on `5xx`,
+timeout and connection errors, and on `429` after its `Retry-After`; other `4xx` are final.
+Five consecutive failures open a per-peer circuit breaker for five minutes, then allow one
+half-open attempt. The export surface limits each peer to 300 requests per minute and
+returns `429 rate_limited` with `Retry-After`. A peer URL must be HTTPS; its host is
+resolved once, private/loopback/link-local/metadata addresses are refused unless an exact
+CIDR is in `FEDERATION_ALLOWED_PRIVATE_CIDRS`, and the request is sent to the checked address
+with the public `Host` and TLS SNI. Redirects are never followed.
+
+**Why:** a peer outage must not turn into a retry storm against that peer or a stuck sync
+loop, and a rate-limited peer must be respected rather than counted as broken. Returning to
+a specific IP after checking it is the only way to make the SSRF guard meaningful against a
+second DNS answer; the allowlist keeps a deliberate LAN pair possible without opening every
+private range. The `Retry-After` header is what makes the receiver's limit actionable.
+
+**Rejected:** retrying every error (a 404 or a signature failure never succeeds by
+repeating); an in-memory breaker (a restart would forget the failures; the peer row keeps
+them); a global rate limit (one noisy peer must not starve the others); resolving and then
+letting the HTTP client resolve again (DNS rebinding); following redirects (a redirect
+would bypass the checked address).

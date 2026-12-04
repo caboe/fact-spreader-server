@@ -15,17 +15,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
+    FederationKeyRotation,
     FederationPeerCreate,
     FederationPeerInfo,
+    FederationPeerKeyInfo,
     FederationPeerList,
     FederationPeerUpdate,
     FederationSyncAccepted,
 )
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
-from app.db.models import AuditLog, FederationPeer, FederationPeerKey
+from app.db.models import AuditLog, FederationPeer, FederationPeerKey, InstanceSigningKey
 from app.db.session import get_session
 from app.services.auth import Principal, require_any_permission, require_permission
+from app.services.federation.identity import fingerprint, rotate_instance_key
 from app.services.federation.peers import (
     FederationFetchError,
     peer_keys,
@@ -56,6 +59,65 @@ async def _peer(session: AsyncSession, peer_id: str) -> FederationPeer:
 def _transport(request: Request) -> httpx.AsyncBaseTransport | None:
     transport = getattr(request.app.state, "federation_transport", None)
     return transport if isinstance(transport, httpx.AsyncBaseTransport) else None
+
+
+def _key_info(row: InstanceSigningKey) -> FederationPeerKeyInfo:
+    return FederationPeerKeyInfo(
+        kid=row.kid,
+        public_key=row.public_key,
+        fingerprint=fingerprint(row.public_key),
+        created_at=row.created_at,
+        retired_at=row.retired_at,
+    )
+
+
+@router.get("/keys", response_model=list[FederationPeerKeyInfo])
+async def list_instance_keys(
+    _principal: Manager,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[FederationPeerKeyInfo]:
+    rows = (
+        (await session.execute(select(InstanceSigningKey).order_by(InstanceSigningKey.created_at)))
+        .scalars()
+        .all()
+    )
+    return [_key_info(row) for row in rows]
+
+
+@router.post("/keys/rotate", response_model=FederationKeyRotation)
+async def rotate_key(
+    request: Request,
+    principal: Manager,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> FederationKeyRotation:
+    settings = request.app.state.settings
+    new_key, previous = await rotate_instance_key(session, settings)
+    await session.flush()
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=principal.user_id,
+            actor_type="user",
+            action="federation_key_rotated",
+            object_type="instance",
+            object_id=None,
+            detail={
+                "new_kid": new_key.kid,
+                "previous_kid": previous.kid if previous is not None else None,
+                "previous_retired_at": (
+                    previous.retired_at.isoformat()
+                    if previous is not None and previous.retired_at is not None
+                    else None
+                ),
+            },
+            created_at=utcnow(),
+        )
+    )
+    await session.commit()
+    return FederationKeyRotation(
+        new_key=_key_info(new_key),
+        previous_retired_at=previous.retired_at if previous is not None else None,
+    )
 
 
 @router.get("/peers", response_model=FederationPeerList)

@@ -1613,3 +1613,8 @@ class FederationSyncAccepted(ApiModel):
     job_id: str
     state: str = "queued"
     coalesced: bool = False
+
+
+class FederationKeyRotation(ApiModel):
+    new_key: FederationPeerKeyInfo
+    previous_retired_at: datetime | None = None

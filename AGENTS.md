@@ -73,11 +73,10 @@ Three kinds of request share one API:
    extension test remains deferred until the extension exists. See `docs/PHASE_9_REPORT.md`.
 
 The v1 planning gate was satisfied before code was written. The v2 federation plan in
-`IMPLEMENT_V2.md` and `PROTOCOL.md` §17 was approved on 2026-12-04. Phases 1 and 2 are accepted (`docs/PHASE_V2_1_REPORT.md`,
-`docs/PHASE_V2_2_REPORT.md`). Phase 3's agent checks are complete
-(`docs/PHASE_V2_3_REPORT.md`); its `[human]` acceptance of the federation page and the
-imported queue entry is open. At every `[human]` check, stop and ask; do not continue on
-your own.
+`IMPLEMENT_V2.md` and `PROTOCOL.md` §17 was approved on 2026-12-04. Phases 1-3 are accepted (`docs/PHASE_V2_1_REPORT.md` through
+`docs/PHASE_V2_3_REPORT.md`). Phase 4's agent checks are complete
+(`docs/PHASE_V2_4_REPORT.md`); the live two-host check that is the release gate is open. At
+every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 

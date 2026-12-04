@@ -237,7 +237,18 @@ async def list_audit(
     )
 
 
-@router.get("/audit/export")
+@router.get(
+    "/audit/export",
+    responses={
+        200: {
+            "description": "The audit log as CSV or JSON, selected by the format parameter.",
+            "content": {
+                "text/csv": {"schema": {"type": "string"}},
+                "application/json": {"schema": {"type": "object"}},
+            },
+        }
+    },
+)
 async def export_audit(
     principal: ConfigManage,
     session: SessionDep,

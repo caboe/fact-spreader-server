@@ -48,3 +48,34 @@ async def test_first_start_creates_exactly_one_key_and_publishes_it(
         derived = b64url_encode(private.public_key().public_bytes_raw())
         assert derived == row.public_key
         assert fingerprint(row.public_key)
+
+
+async def test_key_rotation_publishes_a_new_key_and_keeps_the_old_one_for_a_day(
+    app: Any, client: Any
+) -> None:
+    first = await client.get("/v1/instance")
+    first_key = first.json()["federation"]["keys"][0]
+
+    rotated = await client.post("/api/federation/keys/rotate", json={})
+    assert rotated.status_code == 200, rotated.text
+    body = rotated.json()
+    assert body["new_key"]["kid"] != first_key["kid"]
+    assert body["previous_retired_at"]
+
+    published = (await client.get("/v1/instance")).json()["federation"]["keys"]
+    assert len(published) == 2
+    active = [key for key in published if key["retired_at"] is None]
+    assert len(active) == 1
+    assert active[0]["kid"] == body["new_key"]["kid"]
+    old = next(key for key in published if key["kid"] == first_key["kid"])
+    assert old["retired_at"] is not None
+
+    keys = await client.get("/api/federation/keys")
+    assert keys.status_code == 200
+    assert len(keys.json()) == 2
+
+    second = await client.post("/api/federation/keys/rotate", json={})
+    assert second.status_code == 200
+    published = (await client.get("/v1/instance")).json()["federation"]["keys"]
+    assert len(published) == 3
+    assert len([key for key in published if key["retired_at"] is None]) == 1

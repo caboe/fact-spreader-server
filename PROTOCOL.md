@@ -2170,6 +2170,8 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 | `POST /api/federation/peers/{id}/verify` | – | re-fetches the instance document and applies the identity rules of §17.2 |
 | `POST /api/federation/peers/{id}/sync` | – | enqueues an immediate sync job |
 | `DELETE /api/federation/peers/{id}?reason=…` | – | removes the registration; imported documents stay |
+| `GET /api/federation/keys` | – | the instance's published signing keys with fingerprints |
+| `POST /api/federation/keys/rotate` | – | creates a new active key and retires the previous one after 24 h; audited |
 
 - `base_url` must be `https` and is fetched with the outbound timeout, retry and circuit
   breaker of §14 and the SSRF guard: private, link-local and metadata ranges are refused by
@@ -2313,7 +2315,7 @@ Errors use the RFC 9457 shape of §1 and these codes: `signature_invalid`,
 `signature_expired`, `signature_replay`, `signature_unknown_key`, `peer_unknown`,
 `peer_blocked`, `peer_identity_changed`, `peer_fingerprint_mismatch`, `export_disabled`,
 `not_owned`, `invalid_cursor`, `document_withdrawn`, `no_content`, `unsupported_version`,
-`rate_limited`, `payload_too_large`. A failing peer produces a warning on the peer record
+`rate_limited`, `payload_too_large`, `circuit_open`. A failing peer produces a warning on the peer record
 and in the admin view, never a fabricated document.
 
 ### 17.9 Operator and editor UI

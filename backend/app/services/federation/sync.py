@@ -941,6 +941,14 @@ async def run_federation_sync_job(
         return 0
     if peer.status == "blocked":
         raise FederationSyncError("peer_blocked", peer.blocked_reason or "The peer is blocked.")
+    if peer.consecutive_failures >= settings.federation_circuit_failures:
+        opened = peer.updated_at or peer.created_at
+        if utcnow() - opened < timedelta(seconds=settings.federation_circuit_reset_seconds):
+            raise FederationSyncError(
+                "circuit_open",
+                "The peer circuit breaker is open; the next attempt is allowed after its cooldown.",
+                retryable=True,
+            )
     instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
     if instance is None:
         raise FederationSyncError("setup_required", "The instance is not initialised.")
