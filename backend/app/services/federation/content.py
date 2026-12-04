@@ -95,14 +95,6 @@ def build_content(
             truncated=len(excerpt) < len(markdown),
             figures_omitted=figures_omitted,
         )
-    # Phase 1 has no summary role wired into export. A null summary with this warning is
-    # the documented "no summary configured" case and never blocks the document.
-    warnings.append(
-        DocumentWarning(
-            code="summary_unavailable",
-            message="No generated summary is available for this document.",
-        )
-    )
     return content, warnings
 
 

@@ -21,7 +21,7 @@ from app.contracts.enums import PERMISSIONS
 from app.core.config import Settings
 from app.core.ids import new_id, sha256_text, utcnow
 from app.db.base import Base
-from app.db.models import Document, FederationPeer, User
+from app.db.models import Document, DocumentVersion, FederationPeer, Job, Passage, User
 from app.db.models import Instance as InstanceRow
 from app.db.session import Database
 from app.main import create_app
@@ -38,8 +38,10 @@ from app.services.federation.signature import sign_headers
 from app.services.federation.sync import enqueue_sync, run_federation_sync_job
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from tests.fakes import FakeLLM
 
 pytestmark = [pytest.mark.integration, pytest.mark.federation]
 
@@ -53,8 +55,10 @@ class RoutingTransport(httpx.AsyncBaseTransport):
 
     def __init__(self, transports: dict[str, httpx.AsyncBaseTransport]) -> None:
         self._transports = transports
+        self.requests: list[httpx.Request] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
         transport = self._transports.get(request.url.host or "")
         if transport is None:
             raise httpx.ConnectError(f"no route to {request.url.host}", request=request)
@@ -307,6 +311,127 @@ async def _sync(instance: Instance, peer_instance_id: str) -> int:
         )
 
 
+async def _admin_and_instance(session: Any) -> tuple[User, InstanceRow]:
+    admin = (
+        await session.execute(select(User).where(User.email == "admin@test.invalid"))
+    ).scalar_one()
+    instance = (await session.execute(select(InstanceRow).limit(1))).scalar_one()
+    return admin, instance
+
+
+async def _add_content_document(
+    instance: Instance,
+    *,
+    title: str,
+    content: str,
+    redistribution: str = "full_text",
+    language: str = "en",
+    license_: str | None = "CC-BY-4.0",
+) -> str:
+    async with instance.database.session_factory() as session:
+        admin, own = await _admin_and_instance(session)
+        document_id = new_id("doc")
+        document = Document(
+            id=document_id,
+            title=title,
+            publisher="Peer Press",
+            authors=["A. Author"],
+            publication_date=None,
+            url="https://peer.example/report",
+            doi=None,
+            dataset_id=None,
+            source_quality="A",
+            source_quality_basis={"source": "shipped_list", "entry": "peer"},
+            domain_tags=["economy"],
+            language=language,
+            license=license_,
+            redistribution=redistribution,
+            origin_instance_id=own.id,
+            origin_document_id=document_id,
+            origin_version=1,
+            content_hash=sha256_text(content),
+            state="approved",
+            version=1,
+            content_type="text/markdown",
+            warnings=[],
+            figures=[],
+            approved_by=admin.id,
+            approved_at=utcnow(),
+            deleted=False,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        version = DocumentVersion(
+            id=new_id("ver"),
+            document_id=document_id,
+            version=1,
+            content_hash=sha256_text(content),
+            content_md=content,
+            size_bytes=len(content.encode("utf-8")),
+            created_at=utcnow(),
+        )
+        session.add_all([document, version])
+        await session.flush()
+        await record_document_change(session, document=document)
+        await session.commit()
+    return document_id
+
+
+async def _emit_peer_change(instance: Instance, document_id: str) -> None:
+    async with instance.database.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        await record_document_change(session, document=document)
+        await session.commit()
+
+
+async def _withdraw_on_peer(instance: Instance, document_id: str) -> None:
+    async with instance.database.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.state = "withdrawn"
+        document.updated_at = utcnow()
+        await record_document_change(session, document=document, deleted=True)
+        await session.commit()
+
+
+async def _replace_on_peer(
+    instance: Instance, document_id: str, *, content: str, version_number: int
+) -> None:
+    async with instance.database.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.state = "approved"
+        document.version = version_number
+        document.origin_version = version_number
+        document.content_hash = sha256_text(content)
+        document.approved_at = utcnow()
+        document.updated_at = utcnow()
+        session.add(
+            DocumentVersion(
+                id=new_id("ver"),
+                document_id=document_id,
+                version=version_number,
+                content_hash=sha256_text(content),
+                content_md=content,
+                size_bytes=len(content.encode("utf-8")),
+                created_at=utcnow(),
+            )
+        )
+        await session.flush()
+        await record_document_change(session, document=document)
+        await session.commit()
+
+
+async def _local_imported(instance: Instance, *, origin_document_id: str) -> Document | None:
+    async with instance.database.session_factory() as session:
+        return (
+            await session.execute(
+                select(Document).where(Document.origin_document_id == origin_document_id)
+            )
+        ).scalar_one_or_none()
+
+
 async def _register_pair(env: FederationEnv) -> None:
     async with _client(env.a) as client_a, _client(env.b) as client_b:
         registered = await client_a.post(
@@ -525,3 +650,481 @@ async def test_registration_guards_versions_fingerprints_and_identity(
         )
         assert replaced.status_code == 409, replaced.text
         assert replaced.json()["code"] == "peer_identity_changed"
+
+
+async def _set_peer_redistribution(
+    instance: Instance, document_id: str, redistribution: str
+) -> None:
+    async with instance.database.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.redistribution = redistribution
+        document.updated_at = utcnow()
+        await record_document_change(session, document=document)
+        await session.commit()
+
+
+async def _unknown_tombstone(instance: Instance) -> str:
+    """A withdrawn peer document A never imported: the tombstone must be a no-op."""
+    async with instance.database.session_factory() as session:
+        _admin, own = await _admin_and_instance(session)
+        document_id = new_id("doc")
+        document = Document(
+            id=document_id,
+            title="Never imported",
+            publisher="Peer Press",
+            authors=[],
+            source_quality="B",
+            source_quality_basis={},
+            domain_tags=[],
+            language="en",
+            license=None,
+            redistribution="metadata_only",
+            origin_instance_id=own.id,
+            origin_document_id=document_id,
+            origin_version=1,
+            content_hash=sha256_text("never imported"),
+            state="withdrawn",
+            version=1,
+            warnings=[],
+            figures=[],
+            deleted=False,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(document)
+        await session.flush()
+        await record_document_change(session, document=document, deleted=True)
+        await session.commit()
+    return document_id
+
+
+async def test_a_full_text_document_arrives_with_content_and_a_checked_summary(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    source = (
+        "The city council met on Tuesday and approved spending for roads, schools and parks "
+        "after a debate that lasted several hours. The opposition criticised the pace of the "
+        "decision and asked for a second vote next month."
+    )
+    summary = "A report about a local spending decision."
+    fake = FakeLLM(narratives=[summary])
+    federation.b.app.state.federation_summary_llm = fake
+    document_id = await _add_content_document(
+        federation.b, title="Full peer report", content=source
+    )
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+    assert local.state == "ready"
+    assert local.version == 1
+    assert local.origin_version == 1
+    assert local.redistribution == "full_text"
+    assert local.peer_summary is not None
+    assert local.peer_summary["text"] == summary
+    assert local.peer_summary["kind"] == "generated_summary"
+    async with federation.a.database.session_factory() as session:
+        version = (
+            await session.execute(
+                select(DocumentVersion).where(
+                    DocumentVersion.document_id == local.id,
+                    DocumentVersion.version == local.version,
+                )
+            )
+        ).scalar_one()
+        assert version.content_md == source
+        assert summary not in version.content_md
+        passages = (await session.execute(select(func.count(Passage.id)))).scalar_one()
+        assert passages == 0
+        index_jobs = (
+            await session.execute(
+                select(func.count(Job.id)).where(
+                    Job.kind == "document_index",
+                    Job.payload["document_id"].astext == local.id,
+                )
+            )
+        ).scalar_one()
+        assert index_jobs == 0
+    assert fake.calls.count("fs-summary") == 1
+
+    # A fresh walk over the same change uses the cached summary, not a second model call.
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.last_cursor = None
+        await session.commit()
+    assert await _sync(federation.a, b_instance_id) == 0
+    assert fake.calls.count("fs-summary") == 1
+
+    async with _client(federation.a) as client_a:
+        queue = await client_a.get("/v1/review/queue", params={"origin": "imported"})
+        entry = queue.json()["data"][0]
+        assert entry["peer_summary"]["text"] == summary
+        content = await client_a.get(f"/v1/documents/{entry['id']}/content")
+        assert content.status_code == 200
+        assert content.text == source
+
+
+async def test_the_receiver_narrows_redistribution_and_never_widens_it(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+
+    # 1. The local policy accepts excerpts only: the full-text bundle is stored as an
+    # excerpt and marked, and the stored value never rises above the policy.
+    federation.a.settings.federation_max_import_redistribution = "excerpts_only"
+    source = "A" * 100 + "\n\n" + "B" * 5000
+    excerpt_document_id = await _add_content_document(
+        federation.b, title="Long peer report", content=source, redistribution="full_text"
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=excerpt_document_id)
+    assert local is not None
+    assert local.redistribution == "excerpts_only"
+    async with federation.a.database.session_factory() as session:
+        version = (
+            await session.execute(
+                select(DocumentVersion).where(DocumentVersion.document_id == local.id)
+            )
+        ).scalar_one()
+        assert len(version.content_md) < len(source)
+        assert len(version.content_md) <= 1500
+    assert {item["code"] for item in local.warnings} >= {"federation_excerpt_fallback"}
+
+    # 2. A document imported at full_text can be narrowed later from the change row alone;
+    # a wider value is ignored.
+    federation.a.settings.federation_max_import_redistribution = "full_text"
+    document_id = await _add_content_document(
+        federation.b, title="Narrow later", content="The text that stays on disk.\n\nSecond."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    federation.transport.requests.clear()
+    await _set_peer_redistribution(federation.b, document_id, "metadata_only")
+    assert await _sync(federation.a, b_instance_id) == 0
+    assert not [
+        request
+        for request in federation.transport.requests
+        if "/v1/federation/documents/" in request.url.path
+    ]
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None and local.redistribution == "metadata_only"
+
+    await _set_peer_redistribution(federation.b, document_id, "full_text")
+    assert await _sync(federation.a, b_instance_id) == 0
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None and local.redistribution == "metadata_only"
+
+
+async def test_a_withdrawal_tombstones_the_import_and_a_new_version_requeues_it(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    first = "The first version of the peer report.\n\nIt has two paragraphs."
+    second = "The second version of the peer report.\n\nIt has changed substantially."
+    document_id = await _add_content_document(federation.b, title="Versioned", content=first)
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None and local.state == "ready"
+
+    await _unknown_tombstone(federation.b)
+    await _withdraw_on_peer(federation.b, document_id)
+    assert await _sync(federation.a, b_instance_id) == 0
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+    assert local.state == "withdrawn"
+    assert local.origin_instance_id == b_instance_id
+    assert local.approved_at is None
+
+    await _replace_on_peer(federation.b, document_id, content=second, version_number=2)
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+    assert local.state == "ready"
+    assert local.version == 2
+    assert local.origin_version == 2
+    async with federation.a.database.session_factory() as session:
+        version = (
+            await session.execute(
+                select(DocumentVersion).where(
+                    DocumentVersion.document_id == local.id,
+                    DocumentVersion.version == 2,
+                )
+            )
+        ).scalar_one()
+        assert version.content_md == second
+
+
+async def test_a_same_version_hash_conflict_never_overwrites_the_local_content(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    original = "The original peer text.\n\nIt must not be overwritten in place."
+    changed = "A different text for the same origin version."
+    document_id = await _add_content_document(federation.b, title="Conflicting", content=original)
+    assert await _sync(federation.a, b_instance_id) == 1
+
+    async with federation.b.database.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        version = (
+            await session.execute(
+                select(DocumentVersion).where(DocumentVersion.document_id == document_id)
+            )
+        ).scalar_one()
+        version.content_md = changed
+        version.content_hash = sha256_text(changed)
+        document.content_hash = sha256_text(changed)
+        document.updated_at = utcnow()
+        await session.flush()
+        await record_document_change(session, document=document)
+        await session.commit()
+
+    assert await _sync(federation.a, b_instance_id) == 0
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+    assert {item["code"] for item in local.warnings} >= {"federation_version_conflict"}
+    async with federation.a.database.session_factory() as session:
+        version = (
+            await session.execute(
+                select(DocumentVersion).where(DocumentVersion.document_id == local.id)
+            )
+        ).scalar_one()
+        assert version.content_md == original
+
+
+async def test_the_cursor_rejects_forgery_and_an_old_cursor_converges(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    first_id = await _add_content_document(
+        federation.b, title="First", content="The first peer report.\n\nWith a paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        cursor_after_first = peer.last_cursor
+    assert cursor_after_first
+
+    await _add_content_document(
+        federation.b, title="Second", content="The second peer report.\n\nWith a paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.last_cursor = cursor_after_first
+        await session.commit()
+    assert await _sync(federation.a, b_instance_id) == 0
+
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        peer.last_cursor = None
+        await session.commit()
+    assert await _sync(federation.a, b_instance_id) == 0
+    async with federation.a.database.session_factory() as session:
+        count = (await session.execute(select(func.count(Document.id)))).scalar_one()
+    assert count == 2
+    assert first_id
+
+    private, keyid = await _peer_signature(federation.a)
+    url = f"http://{B_HOST}/v1/federation/changes?cursor=not-a-cursor&limit=100"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=federation.b.app), base_url=f"http://{B_HOST}"
+    ) as http:
+        forged = await http.get(
+            "/v1/federation/changes",
+            params={"cursor": "not-a-cursor", "limit": 100},
+            headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+        )
+    assert forged.status_code == 400
+    assert forged.json()["code"] == "invalid_cursor"
+
+
+class RecordingLightRAG:
+    """Only the calls the indexing job makes; nothing enters a real corpus."""
+
+    def __init__(self) -> None:
+        self.inserted: list[str] = []
+        self.deleted: list[str] = []
+
+    async def insert_text(self, *, content: str, file_source: str, title: str) -> str:
+        self.inserted.append(content)
+        return "track_fake"
+
+    async def wait_until_track_processed(
+        self, track_id: str, *, file_source: str, timeout_seconds: int
+    ) -> None:
+        return None
+
+    async def delete_by_file_source(self, sources: list[str]) -> None:
+        self.deleted.extend(sources)
+
+
+async def test_imported_content_reaches_lightrag_only_after_local_approval(
+    federation: FederationEnv,
+) -> None:
+    from app.services.documents import run_document_index_job
+
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    source = "The peer report body.\n\nA second paragraph with citations."
+    summary = "A peer report with two paragraphs."
+    federation.b.app.state.federation_summary_llm = FakeLLM(narratives=[summary])
+    document_id = await _add_content_document(federation.b, title="Approval gate", content=source)
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+
+    async with federation.a.database.session_factory() as session:
+        jobs = (await session.execute(select(Job).where(Job.kind == "document_index"))).scalars()
+        assert list(jobs) == []
+
+    async with _client(federation.a) as client_a:
+        approved = await client_a.post(
+            f"/v1/documents/{local.id}/approve",
+            json={
+                "license_confirmed": True,
+                "redistribution": "full_text",
+                "source_quality": "B",
+            },
+        )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["state"] == "approved"
+
+    async with federation.a.database.session_factory() as session:
+        job = (
+            await session.execute(
+                select(Job).where(
+                    Job.kind == "document_index",
+                    Job.payload["document_id"].astext == local.id,
+                )
+            )
+        ).scalar_one()
+        lightrag = RecordingLightRAG()
+        await run_document_index_job(
+            session,
+            settings=federation.a.settings,
+            lightrag=lightrag,  # type: ignore[arg-type]
+            job=job,
+        )
+    assert len(lightrag.inserted) == 1
+    assert lightrag.inserted[0] == source
+    assert summary not in lightrag.inserted[0]
+
+
+async def test_the_sender_serves_the_three_content_modes(federation: FederationEnv) -> None:
+    from app.services.federation.content import select_excerpt
+
+    await _register_pair(federation)
+    full_text = (
+        "The full peer text explains the local budget decision in several sentences. "
+        "It covers the council vote, the spending plan and the opposition argument. "
+        "The document also names the next steps and the expected second reading."
+    )
+    long_text = "word " * 200 + "\n\n" + "other " * 1000
+    fake = FakeLLM(
+        narratives=[
+            "A short description of the full peer text.",
+            "A short description of the long peer text.",
+        ]
+    )
+    federation.b.app.state.federation_summary_llm = fake
+    full_id = await _add_content_document(
+        federation.b, title="Full", content=full_text, redistribution="full_text"
+    )
+    excerpt_id = await _add_content_document(
+        federation.b, title="Excerpt", content=long_text, redistribution="excerpts_only"
+    )
+    metadata_id = await _add_content_document(
+        federation.b, title="Metadata", content="Hidden text.", redistribution="metadata_only"
+    )
+
+    private, keyid = await _peer_signature(federation.a)
+
+    async def bundle(document_id: str) -> dict[str, Any]:
+        url = f"http://{B_HOST}/v1/federation/documents/{document_id}"
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=federation.b.app), base_url=f"http://{B_HOST}"
+        ) as http:
+            response = await http.get(
+                f"/v1/federation/documents/{document_id}",
+                headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+            )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    full = await bundle(full_id)
+    assert full["content"]["mode"] == "full_text"
+    assert full["content"]["markdown"] == full_text
+    assert full["content"]["sha256"] == sha256_text(full_text)
+    assert full["content"]["truncated"] is False
+    assert full["summary"]["kind"] == "generated_summary"
+    assert full["summary"]["text"] == "A short description of the full peer text."
+
+    excerpt = await bundle(excerpt_id)
+    assert excerpt["content"]["mode"] == "excerpt"
+    assert len(excerpt["content"]["markdown"]) <= 1500
+    assert len(excerpt["content"]["markdown"]) <= int(0.10 * len(long_text))
+    assert excerpt["content"]["markdown"] == select_excerpt(long_text)
+    assert excerpt["content"]["truncated"] is True
+    assert excerpt["summary"]["kind"] == "generated_summary"
+
+    metadata = await bundle(metadata_id)
+    assert metadata["content"]["mode"] == "metadata_only"
+    assert metadata["content"]["markdown"] is None
+    assert metadata["content"]["sha256"] is None
+    assert metadata["summary"] is None
+
+
+async def test_an_imported_document_is_never_re_exported(federation: FederationEnv) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    document_id = await _add_content_document(
+        federation.b, title="Not ours", content="The peer text.\n\nAnother paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+
+    async with _client(federation.a) as client_a:
+        peer = await client_a.get("/api/federation/peers")
+        peer_id = peer.json()["data"][0]["id"]
+        updated = await client_a.patch(
+            f"/api/federation/peers/{peer_id}",
+            json={"serve": True, "note": "serve the pulling peer"},
+        )
+        assert updated.status_code == 200, updated.text
+
+    private, keyid = await _peer_signature(federation.b)
+    url = f"http://{A_HOST}/v1/federation/documents/{local.id}"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=federation.a.app), base_url=f"http://{A_HOST}"
+    ) as http:
+        response = await http.get(
+            f"/v1/federation/documents/{local.id}",
+            headers=sign_headers("GET", url, private_key=private, keyid=keyid),
+        )
+    assert response.status_code == 403
+    assert response.json()["code"] == "not_owned"

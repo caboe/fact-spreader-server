@@ -1,14 +1,16 @@
 """The ``federation_sync`` worker job: pull one peer's feed and import it (PROTOCOL §17.6).
 
-Phase 1 imports ``metadata_only`` bundles into the local review queue. Content modes,
-summaries and tombstones arrive in Phase 2; until then a bundle with text or a tombstone for
-an imported document stops the run with a visible error instead of being skipped silently.
+The importer is idempotent and resumable: it walks from the stored cursor, verifies every
+content hash before it stores a byte, and only advances the cursor after a page is fully
+applied. Imported text is untrusted data like a local submission, and it never enters
+LightRAG without a local approval (or an explicit per-peer policy, Phase 3).
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -18,16 +20,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.api import DocumentWarning
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.ids import new_id, sha256_bytes, utcnow
-from app.db.models import AuditLog, Document, FederationPeer, Instance
+from app.core.ids import new_id, sha256_bytes, sha256_text, utcnow
+from app.db.models import AuditLog, Document, DocumentVersion, FederationPeer, Instance
 from app.db.models import Job as JobRow
+from app.retrieval.lightrag import LightRAGClient
+from app.services.documents import (
+    injection_suspected,
+    latest_version,
+    update_corpus_version,
+    withdraw_document_record,
+)
 from app.services.federation.client import FederationClient, FederationClientError
+from app.services.federation.content import select_excerpt
 from app.services.federation.identity import active_instance_key, ensure_instance_key
+from app.services.methodology import Methodology
+from app.services.publishers import PublisherRegistry
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_CONTENT_MODES = frozenset({"metadata_only"})
+CONTENT_MODES = frozenset({"metadata_only", "excerpt", "full_text"})
 GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
+REDISTRIBUTION_ORDER = {"metadata_only": 0, "excerpts_only": 1, "full_text": 2}
+CORPUS_STATES = frozenset({"approved", "indexing", "indexed"})
 
 
 class FederationSyncError(Exception):
@@ -36,6 +50,26 @@ class FederationSyncError(Exception):
         self.code = code
         self.detail = detail
         self.retryable = retryable
+
+
+@dataclass
+class SyncContext:
+    session: AsyncSession
+    peer: FederationPeer
+    client: FederationClient
+    settings: Settings
+    lightrag: LightRAGClient | None
+    publishers: PublisherRegistry
+    methodology: Methodology
+
+
+@dataclass(frozen=True)
+class IncomingContent:
+    mode: str
+    markdown: str | None
+    sha256: str | None
+    warnings: list[DocumentWarning]
+    error: DocumentWarning | None = None
 
 
 def effective_grade(declared: str | None, trust_cap: str) -> tuple[str, dict[str, Any]]:
@@ -52,6 +86,29 @@ def effective_grade(declared: str | None, trust_cap: str) -> tuple[str, dict[str
     }
 
 
+def _valid_redistribution(value: Any) -> str | None:
+    return str(value) if value in REDISTRIBUTION_ORDER else None
+
+
+def narrower(*values: str | None) -> str:
+    """The narrowest of the received, stored and local-cap values; never widens."""
+    candidates = [value for value in values if value in REDISTRIBUTION_ORDER]
+    if not candidates:
+        return "metadata_only"
+    return min(candidates, key=lambda value: REDISTRIBUTION_ORDER[value])
+
+
+def _apply_change_metadata(document: Document, change: dict[str, Any], settings: Settings) -> None:
+    """Licence and a narrowing redistribution travel on the change row itself."""
+    document.redistribution = narrower(
+        document.redistribution,
+        _valid_redistribution(change.get("redistribution")),
+        settings.federation_max_import_redistribution,
+    )
+    if "license" in change:
+        document.license = change.get("license")
+
+
 def _parse_datetime(value: Any, fallback: datetime) -> datetime:
     if not isinstance(value, str):
         return fallback
@@ -62,6 +119,15 @@ def _parse_datetime(value: Any, fallback: datetime) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _parse_date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def _warning_list(items: Any) -> list[DocumentWarning]:
     warnings: list[DocumentWarning] = []
     for item in items or []:
@@ -70,6 +136,221 @@ def _warning_list(items: Any) -> list[DocumentWarning]:
                 DocumentWarning(code=str(item["code"]), message=str(item.get("message") or ""))
             )
     return warnings
+
+
+def _append_warning(document: Document, warning: DocumentWarning) -> None:
+    warnings = [dict(item) for item in (document.warnings or []) if isinstance(item, dict)]
+    if not any(item.get("code") == warning.code for item in warnings):
+        warnings.append(warning.model_dump(mode="json"))
+    document.warnings = warnings
+
+
+def _approval(bundle: dict[str, Any]) -> dict[str, Any]:
+    approval = bundle.get("approval")
+    return approval if isinstance(approval, dict) else {}
+
+
+def _prepare_content(
+    change: dict[str, Any], bundle: dict[str, Any], settings: Settings
+) -> IncomingContent:
+    content = bundle.get("content")
+    if not isinstance(content, dict):
+        return IncomingContent(
+            mode="metadata_only",
+            markdown=None,
+            sha256=None,
+            warnings=[],
+            error=DocumentWarning(
+                code="federation_content_mismatch",
+                message="The bundle has no content block.",
+            ),
+        )
+    mode = str(content.get("mode") or "")
+    warnings = _warning_list(bundle.get("warnings"))
+    if mode not in CONTENT_MODES:
+        return IncomingContent(
+            mode="metadata_only",
+            markdown=None,
+            sha256=None,
+            warnings=warnings,
+            error=DocumentWarning(
+                code="federation_content_mismatch",
+                message=f"The bundle uses an unknown content mode {mode!r}.",
+            ),
+        )
+    if mode == "metadata_only":
+        if content.get("markdown") is not None:
+            return IncomingContent(
+                mode=mode,
+                markdown=None,
+                sha256=None,
+                warnings=warnings,
+                error=DocumentWarning(
+                    code="federation_content_mismatch",
+                    message="A metadata-only bundle must not carry Markdown.",
+                ),
+            )
+        return IncomingContent(mode=mode, markdown=None, sha256=None, warnings=warnings)
+
+    markdown = content.get("markdown")
+    if not isinstance(markdown, str) or not markdown.strip():
+        return IncomingContent(
+            mode=mode,
+            markdown=None,
+            sha256=None,
+            warnings=warnings,
+            error=DocumentWarning(
+                code="federation_content_mismatch",
+                message="The bundle carries no readable Markdown.",
+            ),
+        )
+    if len(markdown.encode("utf-8")) > settings.federation_max_document_bytes:
+        return IncomingContent(
+            mode=mode,
+            markdown=None,
+            sha256=None,
+            warnings=warnings,
+            error=DocumentWarning(
+                code="federation_content_too_large",
+                message="The bundle content is larger than the import cap.",
+            ),
+        )
+    computed = sha256_text(markdown)
+    if content.get("sha256") != computed:
+        return IncomingContent(
+            mode=mode,
+            markdown=None,
+            sha256=None,
+            warnings=warnings,
+            error=DocumentWarning(
+                code="federation_content_mismatch",
+                message="The content hash does not match the received Markdown.",
+            ),
+        )
+    payload = bundle.get("document") or {}
+    if mode == "full_text" and payload.get("content_hash") != computed:
+        return IncomingContent(
+            mode=mode,
+            markdown=None,
+            sha256=None,
+            warnings=warnings,
+            error=DocumentWarning(
+                code="federation_content_mismatch",
+                message="The full-text hash does not match the origin content hash.",
+            ),
+        )
+    return IncomingContent(mode=mode, markdown=markdown, sha256=computed, warnings=warnings)
+
+
+def _payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "title": str(payload.get("title") or "Untitled document")[:500],
+        "publisher": str(payload.get("publisher") or "Unknown")[:300],
+        "authors": [str(item) for item in (payload.get("authors") or [])][:100],
+        "publication_date": _parse_date(payload.get("publication_date")),
+        "url": str(payload["url"]) if payload.get("url") else None,
+        "doi": str(payload["doi"]) if payload.get("doi") else None,
+        "dataset_id": str(payload["dataset_id"]) if payload.get("dataset_id") else None,
+        "domain_tags": [str(item) for item in (payload.get("domain_tags") or [])],
+        "language": str(payload.get("language") or "en")[:16],
+        "content_type": str(payload.get("content_type") or "text/markdown"),
+    }
+
+
+def _stored_content(
+    redistribution: str, content: IncomingContent
+) -> tuple[str | None, str | None, bool]:
+    """Apply the receiver's redistribution cap to the received content.
+
+    Returns ``(markdown, sha256, narrowed)``. A metadata-only policy stores no text; an
+    excerpts-only policy stores a deterministic excerpt of a full-text bundle.
+    """
+    if content.markdown is None or content.sha256 is None:
+        return None, None, False
+    if redistribution == "metadata_only":
+        return None, None, True
+    if redistribution == "excerpts_only" and content.mode == "full_text":
+        excerpt = select_excerpt(content.markdown)
+        return excerpt, sha256_text(excerpt), True
+    return content.markdown, content.sha256, False
+
+
+def _import_warnings(
+    ctx: SyncContext,
+    *,
+    payload: dict[str, Any],
+    content: IncomingContent,
+    grade: str,
+    has_content: bool,
+    narrowed: bool,
+) -> list[DocumentWarning]:
+    warnings = list(content.warnings)
+    if not has_content:
+        warnings.append(
+            DocumentWarning(
+                code="federation_no_content",
+                message="The peer shares metadata only; there is no text to approve or index.",
+            )
+        )
+    if narrowed:
+        warnings.append(
+            DocumentWarning(
+                code="federation_excerpt_fallback",
+                message=(
+                    "The local redistribution policy stores only an excerpt of this document."
+                ),
+            )
+        )
+    if content.markdown and injection_suspected(content.markdown):
+        warnings.append(
+            DocumentWarning(
+                code="injection_suspected",
+                message="The document contains text that looks like an instruction.",
+            )
+        )
+    if content.markdown and payload.get("language") not in ctx.settings.supported_languages:
+        warnings.append(
+            DocumentWarning(
+                code="unsupported_language",
+                message=f"The document language {payload.get('language')!r} is not supported.",
+            )
+        )
+    if not payload.get("license"):
+        warnings.append(
+            DocumentWarning(
+                code="license_missing",
+                message="No license is recorded; the editor must confirm the metadata.",
+            )
+        )
+    if grade == "D":
+        warnings.append(
+            DocumentWarning(
+                code="low_source_grade",
+                message="The publisher resolves to source grade D.",
+            )
+        )
+    return warnings
+
+
+def _identity_hash(peer: FederationPeer, document_id: str, version: int) -> str:
+    return sha256_bytes(f"{peer.instance_id}:{document_id}:{version}".encode())
+
+
+async def _audit(
+    session: AsyncSession, *, action: str, document_id: str, detail: dict[str, Any]
+) -> None:
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=None,
+            actor_type="peer",
+            action=action,
+            object_type="document",
+            object_id=document_id,
+            detail=detail,
+            created_at=utcnow(),
+        )
+    )
 
 
 async def _local_document(
@@ -85,138 +366,442 @@ async def _local_document(
     ).scalar_one_or_none()
 
 
-async def _apply_change(
-    session: AsyncSession,
+def _common_fields(
+    ctx: SyncContext, change: dict[str, Any], bundle: dict[str, Any]
+) -> dict[str, Any]:
+    payload = bundle.get("document") or {}
+    approval = _approval(bundle)
+    declared = str(payload.get("source_quality") or "")
+    grade, basis = effective_grade(declared, ctx.peer.trust_cap)
+    basis["peer_instance_id"] = ctx.peer.instance_id
+    redistribution = narrower(
+        _valid_redistribution(payload.get("redistribution")),
+        _valid_redistribution(change.get("redistribution")),
+        ctx.settings.federation_max_import_redistribution,
+    )
+    return {
+        **_payload_fields(payload),
+        "source_quality": grade,
+        "source_quality_basis": basis,
+        "license": payload.get("license"),
+        "redistribution": redistribution,
+        "origin_instance_id": ctx.peer.instance_id,
+        "origin_document_id": str(change.get("document_id")),
+        "origin_version": int(change.get("version") or 0),
+        "via_instance_id": ctx.peer.instance_id,
+        "approval_method": str(approval.get("method") or "editor"),
+        "peer_approved_at": _parse_datetime(approval.get("approved_at"), utcnow()),
+        "peer_summary": (
+            dict(bundle["summary"]) if isinstance(bundle.get("summary"), dict) else None
+        ),
+    }
+
+
+async def _new_document(
+    ctx: SyncContext,
     *,
-    peer: FederationPeer,
-    client: FederationClient,
     change: dict[str, Any],
+    bundle: dict[str, Any],
+    content: IncomingContent,
 ) -> bool:
-    """Import one change. Returns True when a document row was created."""
+    now = utcnow()
+    fields = _common_fields(ctx, change, bundle)
+    grade = str(fields["source_quality"])
+    markdown, content_hash, narrowed = _stored_content(str(fields["redistribution"]), content)
+    warnings = _import_warnings(
+        ctx,
+        payload=bundle.get("document") or {},
+        content=content,
+        grade=grade,
+        has_content=markdown is not None,
+        narrowed=narrowed and content.markdown is not None,
+    )
+    document = Document(
+        id=new_id("doc"),
+        title=fields["title"],
+        publisher=fields["publisher"],
+        authors=fields["authors"],
+        publication_date=fields["publication_date"],
+        url=fields["url"],
+        doi=fields["doi"],
+        dataset_id=fields["dataset_id"],
+        source_quality=grade,
+        source_quality_basis=fields["source_quality_basis"],
+        domain_tags=fields["domain_tags"],
+        language=fields["language"],
+        license=fields["license"],
+        redistribution=fields["redistribution"],
+        origin_instance_id=fields["origin_instance_id"],
+        origin_document_id=fields["origin_document_id"],
+        origin_version=fields["origin_version"],
+        via_instance_id=fields["via_instance_id"],
+        approval_method=fields["approval_method"],
+        peer_approved_at=fields["peer_approved_at"],
+        peer_summary=fields["peer_summary"],
+        content_hash=content_hash
+        or _identity_hash(ctx.peer, fields["origin_document_id"], fields["origin_version"]),
+        state="ready" if markdown is not None else "received",
+        version=1,
+        content_type=fields["content_type"],
+        warnings=[warning.model_dump(mode="json") for warning in warnings],
+        figures=[],
+        deleted=False,
+        created_at=now,
+        updated_at=now,
+    )
+    ctx.session.add(document)
+    if markdown is not None and content_hash is not None:
+        ctx.session.add(
+            DocumentVersion(
+                id=new_id("ver"),
+                document_id=document.id,
+                version=1,
+                content_hash=content_hash,
+                content_md=markdown,
+                size_bytes=len(markdown.encode("utf-8")),
+                created_at=now,
+            )
+        )
+    await ctx.session.flush()
+    await _audit(
+        ctx.session,
+        action="document_imported",
+        document_id=document.id,
+        detail={
+            "peer_instance_id": ctx.peer.instance_id,
+            "origin_document_id": fields["origin_document_id"],
+            "origin_version": fields["origin_version"],
+            "content_mode": content.mode,
+            "source_quality": grade,
+            "queued": True,
+        },
+    )
+    return True
+
+
+async def _failed_document(
+    ctx: SyncContext,
+    *,
+    change: dict[str, Any],
+    bundle: dict[str, Any],
+    error: DocumentWarning,
+) -> bool:
+    now = utcnow()
+    fields = _common_fields(ctx, change, bundle)
+    document = Document(
+        id=new_id("doc"),
+        title=fields["title"],
+        publisher=fields["publisher"],
+        authors=fields["authors"],
+        publication_date=fields["publication_date"],
+        url=fields["url"],
+        doi=fields["doi"],
+        dataset_id=fields["dataset_id"],
+        source_quality=fields["source_quality"],
+        source_quality_basis=fields["source_quality_basis"],
+        domain_tags=fields["domain_tags"],
+        language=fields["language"],
+        license=fields["license"],
+        redistribution=fields["redistribution"],
+        origin_instance_id=fields["origin_instance_id"],
+        origin_document_id=fields["origin_document_id"],
+        origin_version=fields["origin_version"],
+        via_instance_id=fields["via_instance_id"],
+        approval_method=fields["approval_method"],
+        peer_approved_at=fields["peer_approved_at"],
+        peer_summary=fields["peer_summary"],
+        content_hash=_identity_hash(
+            ctx.peer, fields["origin_document_id"], fields["origin_version"]
+        ),
+        state="failed",
+        version=1,
+        content_type=fields["content_type"],
+        warnings=[error.model_dump(mode="json")],
+        figures=[],
+        deleted=False,
+        created_at=now,
+        updated_at=now,
+    )
+    ctx.session.add(document)
+    await ctx.session.flush()
+    await _audit(
+        ctx.session,
+        action="document_import_failed",
+        document_id=document.id,
+        detail={
+            "peer_instance_id": ctx.peer.instance_id,
+            "origin_document_id": fields["origin_document_id"],
+            "origin_version": fields["origin_version"],
+            "code": error.code,
+        },
+    )
+    return False
+
+
+def _copy_metadata(document: Document, fields: dict[str, Any]) -> None:
+    for name in (
+        "title",
+        "publisher",
+        "authors",
+        "publication_date",
+        "url",
+        "doi",
+        "dataset_id",
+        "domain_tags",
+        "language",
+        "content_type",
+        "source_quality",
+        "source_quality_basis",
+        "license",
+        "origin_version",
+        "approval_method",
+        "peer_approved_at",
+        "peer_summary",
+    ):
+        setattr(document, name, fields[name])
+
+
+async def _same_version(
+    ctx: SyncContext,
+    document: Document,
+    *,
+    change: dict[str, Any],
+    bundle: dict[str, Any],
+    content: IncomingContent,
+    previous_redistribution: str,
+) -> bool:
+    now = utcnow()
+    fields = _common_fields(ctx, change, bundle)
+    document.peer_approved_at = fields["peer_approved_at"]
+    document.peer_summary = fields["peer_summary"]
+    document.approval_method = fields["approval_method"]
+    document.updated_at = now
+    if content.error is not None:
+        _append_warning(document, content.error)
+        return False
+    stored_markdown, stored_hash, _narrowed = _stored_content(previous_redistribution, content)
+    if (
+        content.markdown is not None
+        and stored_markdown is not None
+        and document.content_hash != stored_hash
+    ):
+        _append_warning(
+            document,
+            DocumentWarning(
+                code="federation_version_conflict",
+                message=(
+                    "The peer sent different content for the same origin version; the "
+                    "local document was not overwritten."
+                ),
+            ),
+        )
+        return False
+    if document.state in {"withdrawn", "rejected"} and str(change.get("state")) == "approved":
+        document.state = "ready" if stored_markdown is not None else "received"
+        document.approved_by = None
+        document.approved_at = None
+        document.notes = None
+        await _audit(
+            ctx.session,
+            action="document_requeued",
+            document_id=document.id,
+            detail={
+                "peer_instance_id": ctx.peer.instance_id,
+                "origin_version": fields["origin_version"],
+            },
+        )
+    return False
+
+
+async def _upgrade(
+    ctx: SyncContext,
+    document: Document,
+    *,
+    change: dict[str, Any],
+    bundle: dict[str, Any],
+    content: IncomingContent,
+) -> bool:
+    now = utcnow()
+    fields = _common_fields(ctx, change, bundle)
+    if content.error is not None:
+        _append_warning(document, content.error)
+        document.updated_at = now
+        return False
+    previous_state = document.state
+    if previous_state in CORPUS_STATES:
+        if ctx.lightrag is None:
+            raise FederationSyncError(
+                "index_removal_unavailable",
+                "A new origin version needs the indexed content removed first.",
+                retryable=True,
+            )
+        await ctx.lightrag.delete_by_file_source([f"{document.id}@v{document.version}"])
+        instance = (await ctx.session.execute(select(Instance).limit(1))).scalar_one_or_none()
+        if instance is not None:
+            await update_corpus_version(ctx.session, instance)
+    new_local_version = int(document.version) + 1
+    _copy_metadata(document, fields)
+    document.redistribution = narrower(document.redistribution, str(fields["redistribution"]))
+    markdown, content_hash, narrowed = _stored_content(document.redistribution, content)
+    warnings = [
+        warning.model_dump(mode="json")
+        for warning in _import_warnings(
+            ctx,
+            payload=bundle.get("document") or {},
+            content=content,
+            grade=str(fields["source_quality"]),
+            has_content=markdown is not None,
+            narrowed=narrowed and content.markdown is not None,
+        )
+    ]
+    document.version = new_local_version
+    document.approved_by = None
+    document.approved_at = None
+    document.notes = None
+    document.warnings = warnings
+    if markdown is not None and content_hash is not None:
+        document.state = "ready"
+        document.content_hash = content_hash
+        ctx.session.add(
+            DocumentVersion(
+                id=new_id("ver"),
+                document_id=document.id,
+                version=new_local_version,
+                content_hash=content_hash,
+                content_md=markdown,
+                size_bytes=len(markdown.encode("utf-8")),
+                created_at=now,
+            )
+        )
+    else:
+        document.state = "received"
+        document.content_hash = _identity_hash(
+            ctx.peer, str(document.origin_document_id), int(fields["origin_version"])
+        )
+    document.updated_at = now
+    await ctx.session.flush()
+    await _audit(
+        ctx.session,
+        action="document_imported",
+        document_id=document.id,
+        detail={
+            "peer_instance_id": ctx.peer.instance_id,
+            "origin_document_id": document.origin_document_id,
+            "origin_version": fields["origin_version"],
+            "content_mode": content.mode,
+            "upgraded": True,
+            "previous_local_version": new_local_version - 1,
+        },
+    )
+    return True
+
+
+async def _apply_change(ctx: SyncContext, change: dict[str, Any]) -> bool:
     document_id = str(change.get("document_id") or "")
     version = int(change.get("version") or 0)
     if not document_id or version <= 0:
         raise FederationSyncError(
             "invalid_change", "The peer sent a change without a document id or version."
         )
-    existing = await _local_document(session, peer=peer, origin_document_id=document_id)
+    existing = await _local_document(ctx.session, peer=ctx.peer, origin_document_id=document_id)
     if change.get("deleted"):
-        # A tombstone for a document that was never imported is a no-op. Withdrawing an
-        # imported document through LightRAG is the Phase 2 path.
-        if existing is None or existing.deleted:
+        if existing is None or existing.deleted or existing.state == "withdrawn":
             return False
-        raise FederationSyncError(
-            "document_withdrawn",
-            "A withdrawal for an imported document needs the Phase 2 tombstone path.",
+        if existing.state in CORPUS_STATES and ctx.lightrag is None:
+            raise FederationSyncError(
+                "index_removal_unavailable",
+                "A withdrawal needs the indexed content removed first.",
+                retryable=True,
+            )
+        await withdraw_document_record(
+            ctx.session,
+            document=existing,
+            settings=ctx.settings,
+            lightrag=ctx.lightrag or LightRAGClient(ctx.settings),
+            publishers=ctx.publishers,
+            methodology=ctx.methodology,
+            reason="peer_withdrawal",
+            actor_id=None,
         )
+        return False
+
+    previous_redistribution = existing.redistribution if existing is not None else ""
     if existing is not None:
-        # Same or older origin version: metadata may still change, but content does not.
-        # Licence and redistribution propagation are Phase 2.
-        if version <= int(existing.origin_version or 0):
+        _apply_change_metadata(existing, change, ctx.settings)
+        if version < int(existing.origin_version or 0):
+            existing.updated_at = utcnow()
             return False
-        raise FederationSyncError(
-            "federation_version_conflict",
-            "A higher origin version for an imported document needs the Phase 2 path.",
-        )
+        known_hash = change.get("content_hash")
+        if (
+            version == int(existing.origin_version or 0)
+            and known_hash
+            and known_hash == existing.content_hash
+        ):
+            # The change row proves the content is unchanged: apply the licence and the
+            # (possibly narrower) redistribution without fetching a bundle.
+            existing.updated_at = utcnow()
+            if (
+                existing.state in {"withdrawn", "rejected"}
+                and str(change.get("state")) == "approved"
+            ):
+                current = await latest_version(ctx.session, existing)
+                existing.state = "ready" if current is not None else "received"
+                existing.approved_by = None
+                existing.approved_at = None
+                existing.notes = None
+                await _audit(
+                    ctx.session,
+                    action="document_requeued",
+                    document_id=existing.id,
+                    detail={
+                        "peer_instance_id": ctx.peer.instance_id,
+                        "origin_version": version,
+                        "bundle_fetched": False,
+                    },
+                )
+            return False
 
-    bundle = await client.document(peer, document_id)
-    content = bundle.get("content") or {}
-    mode = str(content.get("mode") or "")
-    if mode not in SUPPORTED_CONTENT_MODES:
-        raise FederationSyncError(
-            "unsupported_content_mode",
-            f"The Phase 1 importer does not accept content mode {mode or 'missing'}.",
-        )
-    if content.get("markdown") is not None:
-        raise FederationSyncError(
-            "invalid_bundle", "A metadata-only bundle must not carry Markdown."
-        )
-
-    document_payload = bundle.get("document") or {}
-    approval = bundle.get("approval") or {}
-    if str(approval.get("instance_id") or "") != peer.instance_id:
+    try:
+        bundle = await ctx.client.document(ctx.peer, document_id)
+    except FederationClientError as exc:
+        if exc.status == 410 and existing is not None and existing.state != "withdrawn":
+            if existing.state in CORPUS_STATES and ctx.lightrag is None:
+                raise FederationSyncError(
+                    "index_removal_unavailable",
+                    "A withdrawal needs the indexed content removed first.",
+                    retryable=True,
+                ) from exc
+            await withdraw_document_record(
+                ctx.session,
+                document=existing,
+                settings=ctx.settings,
+                lightrag=ctx.lightrag or LightRAGClient(ctx.settings),
+                publishers=ctx.publishers,
+                methodology=ctx.methodology,
+                reason="peer_withdrawal",
+                actor_id=None,
+            )
+        return False
+    approval_instance = str(_approval(bundle).get("instance_id") or "")
+    if approval_instance and approval_instance != ctx.peer.instance_id:
         raise FederationSyncError(
             "invalid_bundle", "The bundle's approval does not belong to the peer."
         )
-    declared = str(document_payload.get("source_quality") or "")
-    grade, basis = effective_grade(declared, peer.trust_cap)
-    basis["peer_instance_id"] = peer.instance_id
-
-    now = utcnow()
-    warnings = _warning_list(bundle.get("warnings"))
-    warnings.append(
-        DocumentWarning(
-            code="federation_no_content",
-            message=("The peer shares metadata only; there is no text to approve or index."),
+    content = _prepare_content(change, bundle, ctx.settings)
+    if existing is None:
+        if content.error is not None:
+            return await _failed_document(ctx, change=change, bundle=bundle, error=content.error)
+        return await _new_document(ctx, change=change, bundle=bundle, content=content)
+    if version == int(existing.origin_version or 0):
+        return await _same_version(
+            ctx,
+            existing,
+            change=change,
+            bundle=bundle,
+            content=content,
+            previous_redistribution=previous_redistribution,
         )
-    )
-    redistribution = str(document_payload.get("redistribution") or "metadata_only")
-    if redistribution not in {"metadata_only", "excerpts_only", "full_text"}:
-        redistribution = "metadata_only"
-    peer_approved_at = _parse_datetime(approval.get("approved_at"), now)
-    local = Document(
-        id=new_id("doc"),
-        title=str(document_payload.get("title") or "Untitled document")[:500],
-        publisher=str(document_payload.get("publisher") or "Unknown")[:300],
-        authors=[str(item) for item in (document_payload.get("authors") or [])][:100],
-        publication_date=(
-            datetime.fromisoformat(str(document_payload["publication_date"])).date()
-            if document_payload.get("publication_date")
-            else None
-        ),
-        url=(str(document_payload["url"]) if document_payload.get("url") else None),
-        doi=(str(document_payload["doi"]) if document_payload.get("doi") else None),
-        dataset_id=(
-            str(document_payload["dataset_id"]) if document_payload.get("dataset_id") else None
-        ),
-        source_quality=grade,
-        source_quality_basis=basis,
-        domain_tags=[str(item) for item in (document_payload.get("domain_tags") or [])],
-        language=str(document_payload.get("language") or "en")[:16],
-        license=(str(document_payload["license"]) if document_payload.get("license") else None),
-        redistribution=redistribution,
-        origin_instance_id=peer.instance_id,
-        origin_document_id=document_id,
-        origin_version=version,
-        via_instance_id=peer.instance_id,
-        approval_method=str(approval.get("method") or "editor"),
-        peer_approved_at=peer_approved_at,
-        peer_summary=(dict(bundle["summary"]) if isinstance(bundle.get("summary"), dict) else None),
-        # A metadata-only document has no content to hash; this identifier keeps the
-        # duplicate detector from matching it against a submitted document.
-        content_hash=sha256_bytes(f"{peer.instance_id}:{document_id}:{version}".encode()),
-        state="received",
-        version=1,
-        content_type=str(document_payload.get("content_type") or "text/markdown"),
-        warnings=[item.model_dump(mode="json") for item in warnings],
-        figures=[],
-        deleted=False,
-        created_at=now,
-        updated_at=now,
-    )
-    session.add(local)
-    await session.flush()
-    session.add(
-        AuditLog(
-            id=new_id("aud"),
-            actor_id=None,
-            actor_type="peer",
-            action="document_imported",
-            object_type="document",
-            object_id=local.id,
-            detail={
-                "peer_instance_id": peer.instance_id,
-                "origin_document_id": document_id,
-                "origin_version": version,
-                "content_mode": mode,
-                "source_quality": grade,
-                "queued": True,
-            },
-            created_at=now,
-        )
-    )
-    await session.flush()
-    return True
+    return await _upgrade(ctx, existing, change=change, bundle=bundle, content=content)
 
 
 async def run_federation_sync_job(
@@ -225,8 +810,11 @@ async def run_federation_sync_job(
     settings: Settings,
     transport: httpx.AsyncBaseTransport | None,
     job: JobRow,
+    lightrag: LightRAGClient | None = None,
+    publishers: PublisherRegistry | None = None,
+    methodology: Methodology | None = None,
 ) -> int:
-    """Walk one peer's feed from the stored cursor. Returns the number of new documents."""
+    """Walk one peer's feed from the stored cursor. Returns the number of imported documents."""
     peer_id = str((job.payload or {}).get("peer_id") or "")
     peer = await session.get(FederationPeer, peer_id)
     if peer is None:
@@ -242,31 +830,32 @@ async def run_federation_sync_job(
     if key_row is None:
         key_row = await ensure_instance_key(session, settings)
         await session.flush()
-    client = FederationClient(
+    ctx = SyncContext(
+        session=session,
+        peer=peer,
+        client=FederationClient(
+            settings=settings, instance_id=instance.id, key_row=key_row, transport=transport
+        ),
         settings=settings,
-        instance_id=instance.id,
-        key_row=key_row,
-        transport=transport,
+        lightrag=lightrag,
+        publishers=publishers or PublisherRegistry.from_path(settings.publisher_list_path),
+        methodology=methodology
+        or Methodology.load(settings.checklist_dir, settings.pattern_list_path),
     )
-
     imported = 0
     try:
         while True:
             request_cursor = peer.last_cursor
-            page = await client.changes(
+            page = await ctx.client.changes(
                 peer, cursor=request_cursor, limit=settings.federation_page_size
             )
             data = page.get("data")
             if not isinstance(data, list):
                 raise FederationSyncError("invalid_change", "The change page has no data list.")
             for change in data:
-                if isinstance(change, dict) and await _apply_change(
-                    session, peer=peer, client=client, change=change
-                ):
+                if isinstance(change, dict) and await _apply_change(ctx, change):
                     imported += 1
             next_cursor = page.get("next_cursor")
-            # The cursor marks the position after the last imported row, including on the
-            # page that catches up with the head; an empty page keeps the old position.
             peer.last_cursor = str(next_cursor) if next_cursor else request_cursor
             peer.last_sync_at = utcnow()
             peer.consecutive_failures = 0
@@ -307,10 +896,7 @@ async def _record_failure(session: AsyncSession, *, peer_id: str, error: Excepti
 
 
 async def enqueue_sync(
-    session: AsyncSession,
-    *,
-    peer: FederationPeer,
-    user_id: str | None = None,
+    session: AsyncSession, *, peer: FederationPeer, user_id: str | None = None
 ) -> JobRow:
     """Enqueue one sync job per peer; a running job coalesces the request."""
     existing = (

@@ -75,6 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # this store and the transport.
         app.state.federation_nonces = RedisNonceStore(cache)
         app.state.federation_transport = None
+        # Tests inject a fake summary model; production builds the gateway client.
+        app.state.federation_summary_llm = None
         async with database.session_factory() as key_session:
             if (
                 await key_session.execute(select(Instance).limit(1))

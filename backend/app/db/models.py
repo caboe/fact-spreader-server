@@ -590,6 +590,32 @@ class FederationPeerKey(Base):
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class FederationSummaryCache(Base):
+    """A generated export summary, cached per version, language and model.
+
+    The key is exactly what invalidates it: a new document version, a different language or
+    a different summary model produces a miss. The text is a description, never document
+    content (PROTOCOL §17.7).
+    """
+
+    __tablename__ = "federation_summaries"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id", "version", "language", "model_id", name="uq_federation_summary"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    language: Mapped[str] = mapped_column(String(16))
+    model_id: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class DocumentChange(Base):
     """Append-only export change log (PROTOCOL §17.4).
 
@@ -608,5 +634,7 @@ class DocumentChange(Base):
     state: Mapped[str] = mapped_column(String(30))
     license: Mapped[str | None] = mapped_column(String(200))
     redistribution: Mapped[str] = mapped_column(String(40), default="metadata_only")
+    # Lets a receiver skip the bundle fetch when the content cannot have changed.
+    content_hash: Mapped[str | None] = mapped_column(String(80))
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

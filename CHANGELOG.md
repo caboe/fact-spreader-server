@@ -14,6 +14,10 @@ the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
   feed, document bundle), an append-only change log with HMAC cursors, and a
   `federation_sync` job that imports `metadata_only` documents into the review queue.
   `make federation-check` runs two instances against each other.
+- Federation Phase 2: full-text and excerpt import with hash verification, receiver-side
+  narrowing, generated summaries through the optional `fs-summary` role with a versioned
+  cache, version upgrades that reset approval, and peer withdrawal tombstones that withdraw
+  an imported document through the normal path.
 
 ## [0.1.1] - 2026-12-04
 

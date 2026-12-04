@@ -16,6 +16,7 @@ from app.llm.aliases import (
     FS_EMBEDDING,
     FS_EXTRACT,
     FS_MODERATION,
+    FS_SUMMARY,
     FS_VERIFY,
     FS_VISION,
 )
@@ -48,6 +49,9 @@ ROLE_REQUIREMENTS: dict[str, RoleRequirement] = {
     FS_MODERATION: RoleRequirement(("chat", "structured_output")),
     FS_EMBEDDING: RoleRequirement(("embedding",), multilingual=True, embedding_dim=1024),
     FS_VISION: RoleRequirement(("chat", "vision", "structured_output")),
+    # Optional: an unassigned summary role means a peer bundle carries no summary and the
+    # receiving side sees `summary_unavailable` (PROTOCOL §17.7).
+    FS_SUMMARY: RoleRequirement(("chat",), min_context=8_192),
 }
 
 ROLE_LABELS: dict[str, str] = {
@@ -58,6 +62,7 @@ ROLE_LABELS: dict[str, str] = {
     FS_MODERATION: "moderation",
     FS_EMBEDDING: "corpus embeddings",
     FS_VISION: "image input and figure descriptions",
+    FS_SUMMARY: "federation export summaries",
 }
 
 

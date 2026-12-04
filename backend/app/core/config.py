@@ -122,6 +122,11 @@ class Settings(BaseSettings):
     federation_page_size: int = 100
     federation_page_size_max: int = 200
     federation_max_document_bytes: int = 10 * 1024 * 1024
+    # The receiver may only narrow what a peer shares. `full_text` accepts every mode;
+    # `metadata_only` turns every import into provenance without content.
+    federation_max_import_redistribution: Literal["metadata_only", "excerpts_only", "full_text"] = (
+        "full_text"
+    )
     federation_rate_limit_per_minute: int = 300
     federation_request_timeout_seconds: float = 45.0
     # Registration and sync require https. The test harness runs two ASGI apps over an

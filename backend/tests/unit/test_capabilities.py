@@ -77,4 +77,5 @@ def test_a_tested_suitable_model_has_no_reasons_and_every_role_is_known() -> Non
         "fs-moderation",
         "fs-embedding",
         "fs-vision",
+        "fs-summary",
     }

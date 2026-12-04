@@ -709,7 +709,8 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `duplicate_suspected`, `license_missing`, `low_source_grade`, `parse_warning`,
 `zip_sanitized`, `summary_consistency_failed`, `partial_batch`, `peer_unavailable` (v2),
 `federation_excerpt_fallback` (v2), `federation_version_conflict` (v2),
-`federation_no_content` (v2), `summary_unavailable` (v2).
+`federation_no_content` (v2), `federation_content_mismatch` (v2),
+`federation_content_too_large` (v2), `summary_unavailable` (v2).
 
 Unknown warning codes must be ignored by clients.
 
@@ -1768,7 +1769,8 @@ configuration and stock code.
 
 - The operator assigns gateway aliases to roles: `fs-chat` (rendering), `fs-extract`
   (LightRAG extraction and pipeline extraction), `fs-verify`, `fs-audit`, `fs-judge`,
-  `fs-embedding`, `fs-vision`, `fs-moderation`, `fs-rerank`.
+  `fs-embedding`, `fs-vision`, `fs-moderation`, `fs-rerank`, `fs-summary` (federation
+  export summaries; optional — unassigned means `summary_unavailable`, PROTOCOL §17.7).
 - LightRAG is configured statically with `fs-extract` and `fs-embedding` and never needs a
   restart when the mapping changes. A model registry change updates the gateway mapping.
 - `model` in the OpenAI body is the alias. `role:<name>` is accepted as a convenience for
@@ -2046,6 +2048,7 @@ page is empty, so a client that caught up keeps its position instead of re-walki
       "state": "approved",
       "license": "CC-BY-4.0",
       "redistribution": "excerpts_only",
+      "content_hash": "sha256:…",
       "changed_at": "2025-01-10T09:12:34Z",
       "deleted": false
     }
@@ -2074,6 +2077,10 @@ page is empty, so a client that caught up keeps its position instead of re-walki
 - `license` and `redistribution` are the values at that change. A receiver updates the
   metadata and applies a narrower redistribution even when the version did not change, so a
   licence change or narrowing propagates without a new bundle.
+- `content_hash` is the document's current content hash, or `null` for a metadata-only
+  document. When a receiver already holds that version and the hash matches, it applies the
+  change row without fetching a bundle; a different hash makes it fetch and compare, and a
+  conflict becomes `federation_version_conflict` (§17.6).
 - The cursor is opaque and HMAC-bound to the calling `instance_id` with a key derived from
   `APP_SECRET_KEY`; rotating that secret invalidates every cursor and the next sync starts a
   fresh walk. A forged cursor or one presented by another peer is `400 invalid_cursor`. A

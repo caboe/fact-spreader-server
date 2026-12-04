@@ -175,6 +175,12 @@ async def test_the_v2_migration_backfills_origin_version_and_seeds_exportable_do
             ).all()
             assert [change[0] for change in changes] == ["doc_local"]
             assert changes[0][1:] == (3, "approved", "CC-BY-4.0", "full_text", False)
+            seeded_hash = (
+                await connection.execute(
+                    text("SELECT content_hash FROM document_changes ORDER BY seq")
+                )
+            ).scalar_one()
+            assert seeded_hash == "sha256:local"
         await engine.dispose()
     finally:
         async with admin.connect() as connection:

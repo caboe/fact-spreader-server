@@ -1979,3 +1979,46 @@ new); a separate `imported_documents` table (a second read path for every docume
 storing metadata-only as an empty `DocumentVersion` (approval would index nothing and claim a
 hash that does not exist); hashing the title or empty string for the duplicate key (a real
 submission could match it).
+
+## D109 — Federation summaries use an optional `fs-summary` role and a versioned cache
+
+**What:** a peer bundle carries a generated summary only when the operator assigned the
+optional `fs-summary` role. The summary is generated on export through the gateway with
+consumer `federation_summary`, in the document's language (English outside the supported
+set), capped at 150 words and 25 % of the document's words, and rejected when it contains a
+quotation mark or shares a verbatim span longer than 25 characters. A failed check is
+regenerated once; a second failure omits the summary with `summary_consistency_failed`, and
+a missing role or model error yields `summary_unavailable`. Neither blocks the document.
+Results are cached in `federation_summaries` per document version, language and model id,
+so a new version or a model change is a cache miss by construction.
+
+**Why:** the summary is our description, not a quotation (D104); the role is optional
+because an operator may not want to pay for descriptions, and the protocol already defines
+what a missing summary means. Generating on export keeps the cost at the moment the
+document actually travels. The cache key is the invalidation rule: a new version, a
+different language or a different summary model cannot reuse the old text.
+
+**Rejected:** generating at approval (pays for summaries nobody requests, and a withdrawn
+document keeps the cost); using `fs-chat` for summaries (an instance cannot express "no
+summaries" without disabling rendering); caching on the document id alone (a new version
+would silently reuse the old description); treating a failed check as an export failure
+(the document is still shareable under its content mode).
+
+## D110 — The change row carries the content hash so metadata does not force a bundle fetch
+
+**What:** every `document_changes` row records the document's current `content_hash` (null
+for a metadata-only document). A receiver that already holds the same origin version and
+sees the same hash applies the licence and a narrower redistribution from the row without
+fetching the bundle. A different hash triggers the fetch and the
+`federation_version_conflict` comparison.
+
+**Why:** most change-feed traffic is metadata (a licence change, a narrowed redistribution),
+and fetching every bundle to discover that nothing changed wastes the peer's rate limit and
+bandwidth. The hash is already computed for the document; carrying it makes the
+"changed no content" branch provable from the row alone while keeping the full comparison
+for a real content change. It is an additive optional field under the `fcp-fed/1` rules.
+
+**Rejected:** fetching every bundle unconditionally (simple, but the dominant cost of a
+sync with many metadata changes); trusting `version` alone (a same-version content change
+is exactly the integrity error the protocol requires detecting); a separate metadata
+endpoint (another round trip for the same bytes).

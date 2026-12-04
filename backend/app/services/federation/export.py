@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.contracts.api import (
     DocumentWarning,
     FederationBundle,
@@ -21,16 +23,20 @@ from app.contracts.api import (
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.models import Document, DocumentVersion, Instance
+from app.llm.client import TextLLM
 from app.services.documents import document_to_api
 from app.services.federation.content import build_content
+from app.services.federation.summary import generate_summary
 
 
-def build_bundle(
+async def build_bundle(
     document: Document,
     version: DocumentVersion | None,
     *,
     instance: Instance,
     settings: Settings,
+    session: AsyncSession,
+    summary_llm: TextLLM | None = None,
 ) -> FederationBundle:
     if document.deleted or document.state == "withdrawn":
         raise AppError(410, "document_withdrawn", "The document has been withdrawn.")
@@ -60,8 +66,16 @@ def build_bundle(
     ]
     warnings.extend(content_warnings)
     summary: FederationSummary | None = None
-    # Phase 1 generates no summary: the content block carries the `summary_unavailable`
-    # warning instead. A summary is never a quotation and never document text.
+    if content.mode != "metadata_only" and version is not None:
+        summary, summary_warning = await generate_summary(
+            session,
+            document=document,
+            version=version,
+            settings=settings,
+            llm=summary_llm,
+        )
+        if summary_warning is not None:
+            warnings.append(summary_warning)
     return FederationBundle(
         document=exported,
         content=content,

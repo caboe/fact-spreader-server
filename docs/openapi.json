@@ -2309,6 +2309,17 @@
             "title": "Changed At",
             "type": "string"
           },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
           "deleted": {
             "default": false,
             "title": "Deleted",

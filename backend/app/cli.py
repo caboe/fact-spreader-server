@@ -45,6 +45,7 @@ from app.llm.aliases import (
     FS_EMBEDDING,
     FS_EXTRACT,
     FS_MODERATION,
+    FS_SUMMARY,
     FS_VERIFY,
     FS_VISION,
 )
@@ -157,7 +158,14 @@ async def bootstrap(settings: Settings, *, print_api_key: bool) -> int:
                 api_key=None,
                 is_local=True,
             )
-            for alias in (FS_CHAT, FS_EXTRACT, FS_VERIFY, FS_AUDIT, FS_MODERATION):
+            for alias in (
+                FS_CHAT,
+                FS_EXTRACT,
+                FS_VERIFY,
+                FS_AUDIT,
+                FS_MODERATION,
+                FS_SUMMARY,
+            ):
                 await upsert_model(
                     session,
                     provider=chat_provider,

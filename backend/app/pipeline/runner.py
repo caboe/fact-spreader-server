@@ -687,6 +687,7 @@ class CheckPipeline:
                     curator_organization=self.instance.organization,
                     origin_instance_id=document.origin_instance_id,
                     origin_document_id=document.origin_document_id,
+                    via_instance_id=document.via_instance_id,
                     approved_at=document.approved_at,
                     indexed_at=document.updated_at,
                 ),

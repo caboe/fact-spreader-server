@@ -7,6 +7,7 @@ FS_AUDIT = "fs-audit"
 FS_MODERATION = "fs-moderation"
 FS_EMBEDDING = "fs-embedding"
 FS_VISION = "fs-vision"
+FS_SUMMARY = "fs-summary"
 
 ALL_ALIASES = (
     FS_CHAT,
@@ -16,4 +17,5 @@ ALL_ALIASES = (
     FS_MODERATION,
     FS_EMBEDDING,
     FS_VISION,
+    FS_SUMMARY,
 )

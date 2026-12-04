@@ -2629,6 +2629,8 @@ export interface components {
              * Format: date-time
              */
             changed_at: string;
+            /** Content Hash */
+            content_hash?: string | null;
             /**
              * Deleted
              * @default false

@@ -110,6 +110,7 @@ async def changes(
                 state=row.state,
                 license=row.license,
                 redistribution=row.redistribution,
+                content_hash=row.content_hash,
                 changed_at=row.changed_at,
                 deleted=row.deleted,
             )
@@ -135,4 +136,11 @@ async def document_bundle(
         raise AppError(410, "document_withdrawn", "The document has been withdrawn.")
     version = await latest_version(session, document)
     instance = await _instance(session)
-    return build_bundle(document, version, instance=instance, settings=request.app.state.settings)
+    return await build_bundle(
+        document,
+        version,
+        instance=instance,
+        settings=request.app.state.settings,
+        session=session,
+        summary_llm=getattr(request.app.state, "federation_summary_llm", None),
+    )

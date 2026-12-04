@@ -48,6 +48,7 @@ async def record_document_change(
         state=document.state,
         license=document.license,
         redistribution=document.redistribution,
+        content_hash=document.content_hash,
         deleted=deleted,
         changed_at=changed_at or utcnow(),
     )

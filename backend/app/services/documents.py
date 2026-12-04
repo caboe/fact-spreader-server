@@ -32,12 +32,14 @@ from app.contracts.api import (
 )
 from app.contracts.enums import TurnType
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.ids import new_id, sha256_text, utcnow
-from app.db.models import Document, DocumentVersion, Instance, Result
+from app.db.models import AuditLog, Document, DocumentVersion, Instance, Result
 from app.db.models import Job as JobRow
 from app.llm.client import LLMClient
 from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.checks import create_check_job
+from app.services.federation.changes import record_document_change
 from app.services.image_input import extract_image_text, prepare_image
 from app.services.input_reader import (
     FetchedDocument,
@@ -200,6 +202,11 @@ _INJECTION = re.compile(
 )
 
 
+def injection_suspected(content: str) -> bool:
+    """True when the text contains instruction-like phrasing; it never changes the text."""
+    return bool(_INJECTION.search(content))
+
+
 def _warnings(
     *,
     content: str,
@@ -238,7 +245,7 @@ def _warnings(
                 message="The publisher resolves to source grade D.",
             )
         )
-    if _INJECTION.search(content):
+    if injection_suspected(content):
         warnings.append(
             DocumentWarning(
                 code="injection_suspected",
@@ -353,12 +360,18 @@ def document_to_api(
 
 
 async def latest_version(session: AsyncSession, document: Document) -> DocumentVersion | None:
+    """The version row that belongs to ``document.version``.
+
+    History rows of older versions stay for citations, but they are not the current
+    document: a metadata-only federation upgrade advances ``document.version`` without a
+    row, and the old text must not become approvable again.
+    """
     return (
         await session.execute(
-            select(DocumentVersion)
-            .where(DocumentVersion.document_id == document.id)
-            .order_by(DocumentVersion.version.desc())
-            .limit(1)
+            select(DocumentVersion).where(
+                DocumentVersion.document_id == document.id,
+                DocumentVersion.version == document.version,
+            )
         )
     ).scalar_one_or_none()
 
@@ -928,6 +941,61 @@ async def enqueue_rechecks_for_document(
         }
         enqueued += 1
     return {"enqueued": enqueued, "skipped_budget": skipped}
+
+
+async def withdraw_document_record(
+    session: AsyncSession,
+    *,
+    document: Document,
+    settings: Settings,
+    lightrag: LightRAGClient,
+    publishers: PublisherRegistry,
+    methodology: Methodology,
+    reason: str,
+    actor_id: str | None = None,
+) -> dict[str, int]:
+    """Withdraw a document through the one path used by editors and by a peer tombstone.
+
+    Approved content leaves LightRAG, the corpus version is refreshed and affected claims
+    are re-checked within the daily budget. Provenance and historical results stay.
+    """
+    counts = {"enqueued": 0, "skipped_budget": 0}
+    if document.state in {"approved", "indexing", "indexed"}:
+        try:
+            await lightrag.delete_by_file_source([f"{document.id}@v{document.version}"])
+        except Exception as exc:
+            raise AppError(502, "index_unavailable", "The document could not be removed.") from exc
+        document.state = "withdrawn"
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
+        if instance is not None:
+            await update_corpus_version(session, instance)
+        counts = await enqueue_rechecks_for_document(
+            session,
+            settings=settings,
+            publishers=publishers,
+            methodology=methodology,
+            document=document,
+            reason="withdrawal",
+        )
+        _record_recheck_summary(document, counts)
+    else:
+        document.state = "withdrawn"
+    document.notes = reason
+    document.updated_at = utcnow()
+    await record_document_change(session, document=document, deleted=True)
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user" if actor_id else "peer",
+            action="document_withdrawn",
+            object_type="document",
+            object_id=document.id,
+            detail={"reason": reason, **counts},
+            created_at=utcnow(),
+        )
+    )
+    return counts
 
 
 async def reparse_document(

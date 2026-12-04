@@ -36,7 +36,15 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_session
-from app.llm.aliases import FS_AUDIT, FS_CHAT, FS_EMBEDDING, FS_EXTRACT, FS_MODERATION, FS_VERIFY
+from app.llm.aliases import (
+    FS_AUDIT,
+    FS_CHAT,
+    FS_EMBEDDING,
+    FS_EXTRACT,
+    FS_MODERATION,
+    FS_SUMMARY,
+    FS_VERIFY,
+)
 from app.llm.client import LLMClient
 from app.services.auth import TOTP_ISSUER, new_recovery_codes
 from app.services.federation.identity import ensure_instance_key
@@ -44,7 +52,7 @@ from app.services.moderation import ModerationService
 from app.services.providers import probe_provider, upsert_model, upsert_provider
 
 STEPS: tuple[str, ...] = ("admin", "totp", "organization", "provider", "models", "moderation")
-CHAT_ALIASES = (FS_CHAT, FS_EXTRACT, FS_VERIFY, FS_AUDIT, FS_MODERATION)
+CHAT_ALIASES = (FS_CHAT, FS_EXTRACT, FS_VERIFY, FS_AUDIT, FS_MODERATION, FS_SUMMARY)
 SETUP_MODERATION_SAMPLE = "The city council approved the budget on Tuesday."
 
 

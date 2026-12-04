@@ -52,12 +52,10 @@ from app.services.batches import (
     sanitise_zip,
 )
 from app.services.documents import (
-    _record_recheck_summary,
     apply_source_quality,
     create_document,
     document_is_deletable,
     document_to_api,
-    enqueue_rechecks_for_document,
     index_job_is_aborted,
     indexing_status,
     latest_index_job,
@@ -68,6 +66,7 @@ from app.services.documents import (
     retry_failed_document,
     update_corpus_version,
     url_document_content_with_meta,
+    withdraw_document_record,
 )
 from app.services.documents import (
     latest_version as _latest_version,
@@ -633,39 +632,15 @@ async def withdraw_document(
     document = await _load(session, document_id)
     if document.state not in {"approved", "indexing", "indexed"}:
         raise AppError(409, "invalid_state", "Only an approved document can be withdrawn.")
-    try:
-        await request.app.state.lightrag.delete_by_file_source(
-            [f"{document.id}@v{document.version}"]
-        )
-    except Exception as exc:
-        raise AppError(502, "index_unavailable", "The document could not be removed.") from exc
-    document.state = "withdrawn"
-    document.notes = body.reason
-    document.updated_at = utcnow()
-    await record_document_change(session, document=document, deleted=True)
-    instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
-    if instance is not None:
-        await update_corpus_version(session, instance)
-    summary = await enqueue_rechecks_for_document(
+    await withdraw_document_record(
         session,
+        document=document,
         settings=request.app.state.settings,
+        lightrag=request.app.state.lightrag,
         publishers=request.app.state.publishers,
         methodology=request.app.state.methodology,
-        document=document,
-        reason="withdrawal",
-    )
-    _record_recheck_summary(document, summary)
-    session.add(
-        AuditLog(
-            id=new_id("aud"),
-            actor_id=principal.user_id,
-            actor_type="user",
-            action="document_withdrawn",
-            object_type="document",
-            object_id=document.id,
-            detail={"reason": body.reason, **summary},
-            created_at=utcnow(),
-        )
+        reason=body.reason,
+        actor_id=principal.user_id,
     )
     await session.commit()
     return await _api(session, document, principal)

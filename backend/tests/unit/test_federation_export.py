@@ -49,10 +49,7 @@ def test_a_full_text_document_larger_than_the_cap_falls_back_to_an_excerpt() -> 
     assert content.mode == "excerpt"
     assert content.truncated is True
     assert content.sha256 == sha256_text(content.markdown or "")
-    assert {warning.code for warning in warnings} >= {
-        "federation_excerpt_fallback",
-        "summary_unavailable",
-    }
+    assert {warning.code for warning in warnings} == {"federation_excerpt_fallback"}
 
 
 def test_a_full_text_document_under_the_cap_is_served_whole() -> None:

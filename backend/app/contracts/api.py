@@ -1267,6 +1267,7 @@ class FederationChange(ApiModel):
     state: str
     license: str | None = None
     redistribution: str = "metadata_only"
+    content_hash: str | None = None
     changed_at: datetime
     deleted: bool = False
 
