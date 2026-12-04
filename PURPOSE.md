@@ -678,10 +678,47 @@ v2 needs no migration:
 - license and `redistribution` captured at approval;
 - approval information (who, when) in the data model.
 
-v2 will add peers with identity verification, snapshot + change cursor sync, synced
-documents entering the local approval queue, optional per-peer approval adoption (default
-off), license-aware sharing and a per-peer trust cap. Live peer evidence may return in a
-later version; it is not v1.
+**v2 scope.** v2 is the federation only. It adds peers with identity verification, snapshot
++ change cursor sync, synced documents entering the local approval queue, optional per-peer
+approval adoption (default off), license-aware sharing and a per-peer trust cap. Share
+links, public mode, webhooks, tier-3 web search, the Safari extension and the remaining
+deferred items stay out of scope. Live peer evidence may return in a later version; it is
+not v2 either.
+
+**Peer identity.** Each instance owns an Ed25519 key pair created at first start; the
+private key is encrypted at rest with the provider-key key. `GET /v1/instance` publishes
+`instance_id`, `protocol_version` and the public keys with key id, creation and retirement
+dates. A peer is entered by base URL, fetched over TLS, and recorded as
+(`instance_id`, key fingerprint); the operator can confirm the fingerprint out of band, and
+the first contact is trust-on-first-use. Every sync request carries an RFC 9421 HTTP
+Message Signature over method, path, query, body digest, creation time and a nonce, with a
+replay window enforced in Redis. An unexpected change of `instance_id` or of the active key
+set blocks the peer (`403`, audit entry) instead of continuing; key rotation uses a new key
+id with an overlap period. Unsigned requests are rejected; TLS is not a substitute for the
+signature.
+
+**What may be shared.** The sender decides, per document:
+
+- `redistribution` defaults to `metadata_only`. An unknown or missing licence stays
+  `metadata_only`. The operator may override the default for a document; the override is
+  explicit, reasoned and audited, and the legal responsibility stays with the operator.
+- Metadata always travels: title, publisher, date, licence, redistribution state, origin,
+  version and the peer's approval information.
+- A **summary** may travel only when the redistribution state allows text. It is generated,
+  abstractive, at most 150 words, explicitly not a quotation, carries no quotation marks,
+  is marked as a generated description, and is not used as evidence. A summary that shares
+  a verbatim span longer than 25 characters with the source is regenerated.
+- A **verbatim excerpt** travels only under `excerpts_only` or `full_text`, as one
+  contiguous passage of at most 1,500 characters and at most 10 % of the document's
+  characters.
+- A receiving instance never widens what the sender shared. It stores the received
+  redistribution state and may only narrow it further; it never raises it. A document
+  received from a third party is not re-exported, and the provenance chain enforces this.
+- Withdrawals travel as deletions and remove the document from the peer's queue and corpus;
+  a withdrawn document stays in provenance history for past results.
+
+The wire format, cursor, tombstone set, limits and error codes are specified in
+`PROTOCOL.md` before implementation; this section fixes the scope and the rules.
 
 ## 4. Non-Functional Requirements
 
@@ -801,7 +838,12 @@ colour and logo are decided. Open:
 | # | Topic | Status |
 | --- | --- | --- |
 | 1 | Brand colour and logo | Open. The agent proposes them when the design system is built (§3.14). |
-| 2 | Legal review of redistribution defaults and quotation lengths | Deferred until the v2 document exchange or a production deployment of the public document API; license metadata remains the operator's responsibility. |
+
+The former item 2 (redistribution defaults and quotation lengths) was decided on
+2026-12-04 for v2 and is recorded in §3.16: `metadata_only` by default with an audited
+operator override, summaries of at most 150 words that are not quotations, and verbatim
+excerpts of at most 1,500 characters and 10 % of the document. The legal responsibility
+stays with the operator.
 
 Resolved decisions that shape this specification: one organisation, local accounts; two
 separate pipelines; one approved source suffices, approval never automatic; `contested` as

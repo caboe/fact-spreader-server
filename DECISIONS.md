@@ -1833,3 +1833,73 @@ project is deliberately not installed into the image); Docker Hub (a second acco
 namespace, where GHCR is tied to the repository and its token); a moving `latest` tag
 (contradicts the pinned-image rule, D2); and bumping only `pyproject.toml` (the frontend
 manifests and the generated contract would silently drift).
+
+## D103 — v2 is the federation only
+
+**What:** v2 delivers peer registration, Ed25519 request signing, snapshot + change-cursor
+sync, imports into the local approval queue, optional per-peer approval adoption (default
+off), licence-aware export and a per-peer trust cap. The other deferred items — share
+links, public mode, webhooks, tier-3 web search, the Safari extension, image authenticity,
+statement selection and e-mail notifications — stay deferred and get their own release and
+their own policy decisions. The wire format, cursor, tombstones, limits and error codes
+are specified in `PROTOCOL.md` before any code.
+
+**Why:** the deferred list is not one coherent release; each item carries an unresolved
+policy question (share-link visibility and context privacy, tier-3 evidence rules,
+extension platform support). Federation is the only item v1 prepared end to end in the
+data model (`instance_id`, origin fields, versions, licence, approval information), so it
+pays that preparation back without a migration and can ship as one vertical slice.
+
+**Rejected:** bundling all deferred items (unreviewable, mixes legal and product questions
+that need separate answers); dropping federation (the prepared columns would rot and a
+later addition would need the migration v1 paid to avoid).
+
+## D104 — Peer export shares metadata by default, never a quotation disguised as a summary
+
+**What:** `redistribution` defaults to `metadata_only`, including for a missing or unknown
+licence. The operator may override it per document; the override is explicit, reasoned and
+audited, and the legal responsibility stays with the operator. Metadata always travels.
+Text travels in exactly two shapes: a generated summary of at most 150 words that is marked
+as a generated description, carries no quotation marks, is never used as evidence, and is
+regenerated when it shares a verbatim span of more than 25 characters with the source; and
+a verbatim excerpt of at most 1,500 characters and at most 10 % of the document's
+characters, one contiguous passage, only under `excerpts_only` or `full_text`. A receiving
+instance stores the received state and may only narrow it, never widen it. Third-party
+content is not re-exported; the provenance chain enforces that. Withdrawals travel as
+deletions.
+
+**Why:** the two shapes answer different legal questions. A summary is our description, so
+it must not become a substitute quotation — hence the word limit, the generated marker and
+the overlap check. An excerpt is a quotation, so it needs an absolute and a relative cap:
+1,500 characters alone would be most of a short document, and 10 % alone would be hundreds
+of pages of a long one. `metadata_only` as the default means a forgotten decision fails
+closed, and the audited override keeps the operator, not the software, responsible.
+
+**Rejected:** 150-character summaries (the first number was a slip; that is a headline, not
+a summary, and truncating at 150 characters cuts mid-sentence); treating a summary as an
+excerpt (it would need the quotation rules and would still read as a quote); an absolute
+excerpt cap without a relative one (unbounded share of a large work); a relative cap
+without an absolute one (a 400,000-character report would still export 40,000 characters);
+letting the receiver apply its own state upward (it would defeat the sender's licence).
+
+## D105 — Peers authenticate with Ed25519 HTTP Message Signatures
+
+**What:** every instance owns an Ed25519 key pair created at first start; the private key is
+encrypted at rest with the provider-key key. `GET /v1/instance` publishes the public keys
+with key id and validity. A peer is entered by base URL, fetched over TLS, and recorded as
+(`instance_id`, fingerprint), with optional out-of-band fingerprint confirmation on first
+contact. Every sync request signs method, path, query, body digest, creation time and a
+nonce (RFC 9421), with a Redis replay window. An unexpected `instance_id` or key-set change
+blocks the peer with an audit entry. Rotation adds a new key id and retires the old one
+after an overlap period.
+
+**Why:** the signature authenticates each request independently of TLS termination, so a
+reverse proxy, load balancer or terminated TLS connection cannot silently impersonate a
+peer, and the audit can attribute every imported document to a verified key. Ed25519 keys
+are small, rotation is additive, and nothing symmetric has to be stored on both sides.
+
+**Rejected:** a shared secret (symmetric, no non-repudiation, rotation needs coordinated
+downtime); mTLS (every operator must obtain and renew a client certificate, and Caddy
+terminates TLS before the backend); TLS alone (any host that can reach the port is trusted,
+and the proxy hides the client identity); a JWT signed by a shared issuer (that is a
+central authority the federation deliberately does not have).
