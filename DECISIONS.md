@@ -1859,14 +1859,14 @@ later addition would need the migration v1 paid to avoid).
 **What:** `redistribution` defaults to `metadata_only`, including for a missing or unknown
 licence. The operator may override it per document; the override is explicit, reasoned and
 audited, and the legal responsibility stays with the operator. Metadata always travels.
-Text travels in exactly two shapes: a generated summary of at most 150 words that is marked
-as a generated description, carries no quotation marks, is never used as evidence, and is
-regenerated when it shares a verbatim span of more than 25 characters with the source; and
-a verbatim excerpt of at most 1,500 characters and at most 10 % of the document's
-characters, one contiguous passage, only under `excerpts_only` or `full_text`. A receiving
-instance stores the received state and may only narrow it, never widen it. Third-party
-content is not re-exported; the provenance chain enforces that. Withdrawals travel as
-deletions.
+Text travels in exactly two shapes: a generated summary of at most 150 words and never
+longer than 25 % of the document's words, marked as a generated description, carrying no
+quotation marks, never used as evidence, and regenerated when it shares a verbatim span of
+more than 25 characters with the source; and a verbatim excerpt of at most 1,500 characters
+and at most 10 % of the document's characters, one contiguous passage, only under
+`excerpts_only` or `full_text`. A receiving instance stores the received state and may only
+narrow it, never widen it. Third-party content is not re-exported; the provenance chain
+enforces that. Withdrawals travel as deletions.
 
 **Why:** the two shapes answer different legal questions. A summary is our description, so
 it must not become a substitute quotation — hence the word limit, the generated marker and

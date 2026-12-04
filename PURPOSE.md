@@ -705,9 +705,11 @@ signature.
 - Metadata always travels: title, publisher, date, licence, redistribution state, origin,
   version and the peer's approval information.
 - A **summary** may travel only when the redistribution state allows text. It is generated,
-  abstractive, at most 150 words, explicitly not a quotation, carries no quotation marks,
-  is marked as a generated description, and is not used as evidence. A summary that shares
-  a verbatim span longer than 25 characters with the source is regenerated.
+  abstractive, at most 150 words, and never longer than 25 % of the document's words;
+  explicitly not a quotation, it carries no quotation marks, is marked as a generated
+  description, and is not used as evidence. A summary that shares a verbatim span longer
+  than 25 characters with the source is regenerated. A document too short for a meaningful
+  summary travels as metadata only.
 - A **verbatim excerpt** travels only under `excerpts_only` or `full_text`, as one
   contiguous passage of at most 1,500 characters and at most 10 % of the document's
   characters.
