@@ -1837,8 +1837,9 @@ manifests and the generated contract would silently drift).
 ## D103 — v2 is the federation only
 
 **What:** v2 delivers peer registration, Ed25519 request signing, snapshot + change-cursor
-sync, imports into the local approval queue, optional per-peer approval adoption (default
-off), licence-aware export and a per-peer trust cap. The other deferred items — share
+sync, imports into the local approval queue, a per-peer approval mode (`review` by default,
+`auto` only as an explicit editorial policy), licence-aware export and a per-peer trust
+cap. The other deferred items — share
 links, public mode, webhooks, tier-3 web search, the Safari extension, image authenticity,
 statement selection and e-mail notifications — stay deferred and get their own release and
 their own policy decisions. The wire format, cursor, tombstones, limits and error codes
@@ -1848,7 +1849,8 @@ are specified in `PROTOCOL.md` before any code.
 policy question (share-link visibility and context privacy, tier-3 evidence rules,
 extension platform support). Federation is the only item v1 prepared end to end in the
 data model (`instance_id`, origin fields, versions, licence, approval information), so it
-pays that preparation back without a migration and can ship as one vertical slice.
+pays that preparation back with one additive migration — its own tables and a few nullable
+origin fields, no content rewrite — and can ship as one vertical slice.
 
 **Rejected:** bundling all deferred items (unreviewable, mixes legal and product questions
 that need separate answers); dropping federation (the prepared columns would rot and a
@@ -1903,3 +1905,29 @@ downtime); mTLS (every operator must obtain and renew a client certificate, and 
 terminates TLS before the backend); TLS alone (any host that can reach the port is trusted,
 and the proxy hides the client identity); a JWT signed by a shared issuer (that is a
 central authority the federation deliberately does not have).
+
+
+## D106 — A per-peer approval mode is the explicit approval for imported documents
+
+**What:** every peer carries `approval_mode`, `review` (default) or `auto`. In `review`, an
+imported document goes through the normal editorial queue. In `auto`, an imported document
+with content is approved at import, indexed, and recorded with `approval.method =
+"peer_adoption"`, the acting editor and the peer's approval; `auto` is refused while the
+effective four-eyes setting is on, never applies to a `metadata_only` bundle, and never
+applies below the instance's gate minimum. Only `documents:review` or `federation:manage`
+can set it, every change is audited, and the peer's approval is shown in the queue and the
+report provenance. The human confirmed on 2026-12-04 that this per-peer mode is the explicit
+approval required by invariant 5.
+
+**Why:** a peer whose approvals an editor trusts should not force duplicate review work, but
+the invariant forbids an automatic default. The distinction is authorship of the decision: a
+named editor turned `auto` on for a named peer, the policy is visible and reversible, and
+every adopted document records which policy approved it. Nothing is approved because the
+software guessed; something is approved because an editor said "for this peer, this is how
+we approve".
+
+**Rejected:** a global "auto-approve imports" setting (no per-peer trust, and the closest
+thing to the automatic approval the invariant forbids); always requiring individual review
+(makes the mode pointless and duplicates work for a trusted peer); allowing `auto` while
+four-eyes is on (a standing policy cannot provide the second pair of eyes per document);
+applying `auto` to metadata-only bundles (nothing to approve and nothing to index).

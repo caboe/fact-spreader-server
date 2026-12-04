@@ -621,6 +621,8 @@ results are durable; a reconnect can always rebuild the view from the result.
   "curator_organization": "…",
   "origin_instance_id": "inst_…",
   "origin_document_id": "doc_…",
+  "origin_version": null,
+  "via_instance_id": null,
   "provenance_chain": [{"instance_id": "inst_…", "approved_at": "…"}],
   "content_type": "text/markdown",
   "size_bytes": 182344,
@@ -650,6 +652,19 @@ results are durable; a reconnect can always rebuild the view from the result.
 - `submitted_by`, `approval.approved_by`, raw context data and `quality:read` fields are
   present only for the submitter or a caller with `documents:review` or `quality:read`.
 - `approval` is `{"approved_at": …, "approved_by": "usr_…", "note": null}` when approved.
+  For an imported document it additionally carries `method` (`editor` or `peer_adoption`)
+  and `peer_instance_id`. The peer's approval time is the top-level `peer_approved_at`
+  because it exists before the local approval; the peer's approver identity is never
+  transferred.
+- `peer_summary` is the peer's generated description of an imported document and is
+  returned only to callers with `documents:review`. It is a description, never document
+  text and never an evidence passage.
+- `peer_approved_at` is the peer's approval time and is shown before the local approval, so
+  a reviewer sees the origin's decision while `approval` is still `null`. `via_instance_id`
+  identifies the delivering peer.
+- `origin_version` is the document's version at the origin instance and is `null` for a
+  locally submitted document. `via_instance_id` is the peer that delivered an imported
+  document and is `null` for a local one. Both are written by the federation import only.
 - `figures` entries follow §3.11.
 - `extraction` records the parser that produced the current version and is visible to the
   submitter and `documents:review`; it is not public. Bounded fields: `engine`, `version`,
@@ -692,7 +707,8 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `moderation_flagged`, `injection_suspected`, `provider_fallback`,
 `data_flow_restricted`, `budget_low`, `preliminary_result`, `full_result_follows`,
 `duplicate_suspected`, `license_missing`, `low_source_grade`, `parse_warning`,
-`zip_sanitized`, `summary_consistency_failed`, `partial_batch`, `peer_unavailable` (v2).
+`zip_sanitized`, `summary_consistency_failed`, `partial_batch`, `peer_unavailable` (v2),
+`federation_excerpt_fallback`, `federation_version_conflict`, `summary_unavailable` (v2).
 
 Unknown warning codes must be ignored by clients.
 
@@ -1463,7 +1479,8 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
   four-eyes setting is on; then it is `403 four_eyes_required`. The instance value set
   through `PUT /v1/config/four-eyes` wins over the deployment's `FOUR_EYES_ENABLED`
   default; an unset instance value keeps that default.
-- Approving an already approved document returns `409 invalid_state`.
+- Approving an already approved document returns `409 invalid_state`. Approving a
+  `metadata_only` imported document returns `409 no_content`; it has no text to index.
 - The approver must have `documents:review`; an API key can carry it only if its owner does.
 - Indexing is asynchronous. Until `indexed`, the document is not citation-capable. The
   corpus version changes when indexing completes.
@@ -1885,16 +1902,18 @@ plus an audit entry. A withdrawn document stays in provenance history for past r
 
 Federation is document exchange by pull, not live query (PURPOSE §3.16, D103). The endpoints
 in this section are the v2 surface; a v1 build does not serve them and does not advertise
-the capability. **No claim, result, user, usage or key data crosses an instance boundary**,
-and an imported document becomes verdict-bearing only after the local approval described in
-§17.6.
+the capability. **No claim, result, user, usage or private key data crosses an instance
+boundary**; the only key material that travels is the public signing key.
+An imported document becomes verdict-bearing only through the local editorial act described
+in §17.6 — either the per-document review or the peer's explicit `approval_mode = "auto"`
+policy.
 
 ### 17.1 Direction and roles
 
 Two independent flags on a peer record describe the relationship:
 
 - `pull` — this instance syncs documents **from** that peer. The sync worker polls the
-  peer's changes feed; the peer sees a signed outbound GET.
+  peer's change feed; the peer sees a signed outbound GET.
 - `serve` — that peer may sync documents **from this instance**. Serving is off by default
   and is enabled explicitly.
 
@@ -1905,9 +1924,10 @@ inject rows beyond what the import path validates.
 
 ### 17.2 Peer identity
 
-Each instance owns one Ed25519 key pair, generated at first start. The private key is
+Each instance owns one Ed25519 key pair, generated at first start of a v2 build (an
+existing instance generates its pair on the first start after the upgrade). The private key is
 encrypted at rest with the same key that protects provider keys and is never exported,
-logged or returned by an API. `GET /v1/instance` gains, when federation is enabled:
+logged or returned by an API. In a v2 build `GET /v1/instance` always publishes:
 
 ```json
 "federation": {
@@ -1925,22 +1945,35 @@ logged or returned by an API. `GET /v1/instance` gains, when federation is enabl
 ```
 
 Keys stay published even while `serve` is off, because the other side needs them to verify
-the pulls it initiates. `retired_at` is set when a key leaves the overlap window.
+the pulls it initiates. `retired_at` is set when a key leaves the overlap window. A request
+signed with a key that is not listed is rejected; a key is never removed from the list
+without a `retired_at`. A key fingerprint is the base64url SHA-256 of the raw public key
+bytes and is what the operator compares out of band.
 
 A peer is registered by base URL. Registration fetches `GET /v1/instance` over TLS, checks
-the hostname and certificate, and records `instance_id`, the instance document and the
-fingerprint of every published key. The first contact is trust-on-first-use; the operator
-may confirm the fingerprint through a second channel, and the peer detail page shows it for
-that purpose.
+the hostname and certificate, verifies that `federation.protocol_version` starts with
+`fcp-fed/1`, and records `instance_id`, the instance document and the fingerprint of every
+published key. A peer without a `federation` block, or with an incompatible major version,
+is `422 unsupported_version`; `expected_fingerprint` is compared with the fingerprint of the
+newest active key, and a mismatch is `409 peer_fingerprint_mismatch` with no registration. The first contact is
+trust-on-first-use; the operator may confirm the fingerprint through a second channel, and
+the peer detail page shows it for that purpose.
 
-`POST /api/federation/peers/{id}/verify` re-fetches the manifest. If `instance_id` changed,
-or a key that was active is gone without a rotation entry, the peer is set to `blocked`
-with reason `peer_identity_changed`, an audit entry is written, and the editors are
-notified. It is never unblocked automatically.
+`POST /api/federation/peers/{id}/verify` re-fetches the instance document. If `instance_id`
+changed, or a key that was active is gone without a rotation entry, the peer is set to
+`blocked` with reason `peer_identity_changed`, an audit entry is written, and the editors
+are notified. It is never unblocked automatically. Unblocking is an explicit operator
+action with a note after a manual check, audited, and it does not resume the old cursor: the
+peer starts a fresh walk.
 
 **Rotation.** A new key gets a new `kid` and is published with a `created_at` at least 24 h
 before the old key's `retired_at`. Both keys verify during the overlap; the old key is
-retired afterwards. A request signed with a retired key is `401 signature_unknown_key`.
+retired afterwards. A request signed with a retired key is `401 signature_unknown_key`. On
+`signature_unknown_key` the sync job re-fetches the instance document once and accepts the
+new key set only if it is a valid rotation (every previously active key is either still
+active or carries a `retired_at`); otherwise the peer is blocked. A peer that upgrades to
+v2 is handled the same way: the first sync fetches its instance document instead of failing
+forever.
 
 ### 17.3 Signed requests
 
@@ -1948,23 +1981,25 @@ Every request to the federation surface is signed by the caller. The signature i
 independent of TLS termination, so a reverse proxy in front of either instance cannot
 impersonate a peer.
 
-Headers:
+Headers for the current GET-only surface:
 
 ```text
-Signature-Input: sig1=("@method" "@authority" "@path" "@query" "content-digest");
+Signature-Input: sig1=("@method" "@authority" "@path" "@query");
   created=1765000000; nonce="b64…"; keyid="inst_01J8…/key_01J9…"; alg="ed25519"
 Signature: sig1=:base64url…:
-Content-Digest: sha-256=:base64…:
 ```
 
-- Signed components are exactly the five above, in that order, using the RFC 9421 signature
-  base with `@signature-params`. `@authority` is verified against the instance's configured
-  `PUBLIC_BASE_URL`, which defeats a redirected or rebinding request.
-- `content-digest` is present on requests with a body; the federation surface currently has
-  only GET requests, so it is absent there.
+- Signed components are exactly the four above, in that order, using the RFC 9421 signature
+  base with `@signature-params`. A future request with a body also signs
+  `"content-digest"`, appended after `@query`; a component that is not present must not be
+  listed, and the verifier rejects a signature whose component list it did not expect.
+- `@authority` is verified against the instance's configured `PUBLIC_BASE_URL`, not against
+  the socket address. A reverse proxy must preserve the public `Host`; the handbook states
+  this. This defeats a redirected or rebinding request.
 - `created` is a Unix timestamp. A skew of more than 300 s is `401 signature_expired`.
 - `nonce` is 16–32 random bytes, base64url. It is stored for 600 s in Redis; a repeat is
-  `401 signature_replay`.
+  `401 signature_replay`. If Redis is unavailable the endpoint fails closed with `503`; an
+  unsigned bypass does not exist.
 - `keyid` resolves to a peer record through `instance_id` and `kid`. An unknown pair is
   `401 peer_unknown`; a pair known to belong to a blocked peer is `403 peer_blocked`.
 - Verification failures return the problem type, never a hint about which key exists.
@@ -1972,7 +2007,7 @@ Content-Digest: sha-256=:base64…:
 ### 17.4 Export API (served)
 
 All three endpoints require a valid signature from a peer whose `serve` flag is on;
-otherwise `403 export_disabled`. Responses are `application/json` except where noted.
+otherwise `403 export_disabled`. Responses are `application/json`.
 
 `GET /v1/federation/manifest` — what the caller may sync:
 
@@ -1988,15 +2023,15 @@ otherwise `403 export_disabled`. Responses are `application/json` except where n
     "summary_max_verbatim_chars": 25,
     "excerpt_max_chars": 1500,
     "excerpt_max_ratio": 0.10,
-    "cursor_retention_days": 90
+    "max_page_size": 200,
+    "rate_limit_per_minute": 300
   }
 }
 ```
 
 `GET /v1/federation/changes?cursor=<opaque>&limit=<n>` — the change feed. With no cursor
-the walk starts at the oldest retained change, which is the snapshot; later calls continue
-from `next_cursor`. Default limit 100, maximum 200. The v2 migration seeds one change row
-per existing document, so the first walk also covers documents approved before v2.
+the walk starts at the first change; later calls continue from `next_cursor`.
+`next_cursor` is `null` on the last page. Default limit 100, maximum 200.
 
 ```json
 {
@@ -2006,6 +2041,8 @@ per existing document, so the first walk also covers documents approved before v
       "document_id": "doc_01J9…",
       "version": 3,
       "state": "approved",
+      "license": "CC-BY-4.0",
+      "redistribution": "excerpts_only",
       "changed_at": "2025-01-10T09:12:34Z",
       "deleted": false
     }
@@ -2015,28 +2052,49 @@ per existing document, so the first walk also covers documents approved before v
 }
 ```
 
+- The change log is **append-only**. Rows are never pruned while the document exists, so a
+  new peer can always walk from the beginning and a cursor never expires. Its size is
+  bounded by document changes, not by retrievals.
+- The v2 migration seeds one row per existing document in an exportable state (`approved`,
+  `indexing`, `indexed`), so the first walk is a true snapshot of the current corpus. A
+  document that is already withdrawn at migration time is not seeded; there is nothing to
+  withdraw on the other side.
+- `seq` order equals commit order. Document state changes take a transaction-scoped
+  advisory lock around the change-row insert, so a cursor can never skip a transaction that
+  committed with a lower sequence. A test asserts this ordering.
 - `state` is the document state at that change. `deleted: true` is a tombstone for a
   withdrawal or a deletion and carries no fetchable document.
-- The cursor is opaque and bound to the calling `instance_id`; presenting another peer's
-  cursor is `400 invalid_cursor`. Changes older than `cursor_retention_days` are
-  `410 cursor_expired`, and the client starts a new snapshot walk from no cursor, deduping
-  by `(origin_instance_id, origin_document_id)` and content hash.
+- Only changes that affect export are recorded: approval, a new version, a change of
+  licence or `redistribution`, withdrawal and deletion. Parsing progress and local
+  re-checks do not pollute the feed. Rows are written only for documents this instance
+  owns; an imported document never appears in its own feed.
+- `license` and `redistribution` are the values at that change. A receiver updates the
+  metadata and applies a narrower redistribution even when the version did not change, so a
+  licence change or narrowing propagates without a new bundle.
+- The cursor is opaque and HMAC-bound to the calling `instance_id` with a key derived from
+  `APP_SECRET_KEY`; rotating that secret invalidates every cursor and the next sync starts a
+  fresh walk. A forged cursor or one presented by another peer is `400 invalid_cursor`. A
+  cursor that is syntactically valid but beyond the current head is treated as
+  `invalid_cursor`, not as "no changes".
 
-`GET /v1/federation/documents/{document_id}?version=<n>` — one document bundle:
+`GET /v1/federation/documents/{document_id}` — one document bundle. Only the current
+version is served; a client that saw a newer `version` in the change feed fetches again on
+the next poll. There is no way to request an obsolete version.
 
 ```json
 {
-  "document": {"…": "Document without submitter and approver identity"},
+  "document": {"…": "Document with submitted_by null and approval.approved_by omitted"},
   "content": {
     "mode": "full_text",
     "markdown": "…",
     "sha256": "sha256:…",
-    "truncated": false
+    "truncated": false,
+    "figures_omitted": false
   },
   "summary": {
     "text": "…",
     "kind": "generated_summary",
-    "language": "en",
+    "language": "de",
     "model_id": "mdl_…"
   },
   "approval": {
@@ -2046,9 +2104,12 @@ per existing document, so the first walk also covers documents approved before v
     "license_confirmed": true,
     "redistribution": "full_text"
   },
-  "provenance_chain": [{"instance_id": "inst_01J8…", "approved_at": "…"}]
+  "provenance_chain": [{"instance_id": "inst_01J8…", "approved_at": "…"}],
+  "warnings": [{"code": "federation_excerpt_fallback", "message": "…"}]
 }
 ```
+
+Bundle warnings use the codes of §3.12 and are copied to the imported document's warnings.
 
 Content modes:
 
@@ -2063,13 +2124,17 @@ document's `content_hash`; for an excerpt it hashes the excerpt only, and the im
 verifies the excerpt rather than the whole document.
 
 - The excerpt is deterministic: the first passage, cut at a paragraph boundary, that stays
-  within both caps. The response carries `content.truncated = true` when the excerpt is
-  shorter than the document.
+  within both caps. `content.truncated` is `true` when the excerpt is shorter than the
+  document.
 - A `full_text` document larger than `FEDERATION_MAX_DOCUMENT_BYTES` (default 10 MiB) is
   served as `excerpt` with `truncated = true` and the warning `federation_excerpt_fallback`;
   sharing less is always allowed.
-- The summary is governed by §17.7; `summary.kind` is always `generated_summary`, the text
-  carries no quotation marks, and `summary` is omitted for `metadata_only`.
+- `figures_omitted` is `true` when the document has figures; v2 transfers their descriptions
+  inside the Markdown but not the binary images or the peer's figure URLs. The importer
+  keeps the descriptions and drops every link to a peer file endpoint, so an imported
+  document never renders an image it does not host.
+- The summary is governed by §17.7. `summary.kind` is always `generated_summary`, the text
+  carries no quotation marks, and `summary` is `null` for `metadata_only`.
 - Documents with a `via_instance_id` or a `provenance_chain` longer than one entry are
   **not exported**: `403 not_owned`. An instance never passes on what it received.
 - A withdrawn or deleted document is `410 document_withdrawn`; the tombstone is the signal,
@@ -2077,26 +2142,36 @@ verifies the excerpt rather than the whole document.
 - The approving person's identity is never included. `approval.method` is `editor` or
   `peer_adoption`.
 
-### 17.5 Peer management (operator API)
+### 17.5 Peer management
 
-All endpoints require the new `federation:manage` permission (operator by default,
-delegable), are CSRF-protected, and are audited.
+Registration, key handling, `pull`, `serve` and deletion require `federation:manage`, which
+cannot be granted to a device token (the extension never manages peers).
+`trust_cap` and `approval_mode` are editorial policy and may be set by `documents:review`
+or `federation:manage`. All endpoints are CSRF-protected and audited with the acting user.
 
 | Endpoint | Body | Effect |
 | --- | --- | --- |
-| `GET /api/federation/peers` | – | paginated peer list with status, last sync, cursor, trust cap and flags |
-| `POST /api/federation/peers` | `{"base_url": "https://…", "trust_cap": "A|B|C|D", "adopt_approvals": false, "pull": true, "serve": false, "expected_fingerprint": null}` | fetches the manifest, records the peer, returns `201` |
-| `PATCH /api/federation/peers/{id}` | `{"trust_cap": "…", "adopt_approvals": false, "pull": true, "serve": false, "note": "…"}` | updates flags; a changed `trust_cap` or `adopt_approvals` is audited |
-| `POST /api/federation/peers/{id}/verify` | – | re-fetches the manifest and applies the identity rules of §17.2 |
-| `POST /api/federation/peers/{id}/sync` | – | enqueues an immediate sync job |
-| `DELETE /api/federation/peers/{id}` | `{"reason": "…"}` | removes the registration; imported documents stay |
+| `GET /api/federation/peers` | – | paginated peer list with status, last sync, cursor, trust cap, approval mode and flags |
+| `POST /api/federation/peers` | `{"base_url": "https://…", "trust_cap": "B", "approval_mode": "review", "pull": true, "serve": false, "expected_fingerprint": null}` | fetches the instance document, records the peer, returns `201` |
+| `PATCH /api/federation/peers/{id}` | `{"trust_cap": "A", "approval_mode": "auto", "pull": true, "serve": false, "note": "…"}` | updates flags; each changed policy field is audited |
 
-- `base_url` must be `https`, resolve to a public address, and be fetched with the SSRF
-  guard and the outbound timeout/retry/circuit-breaker rules of §14. Redirects are not
-  followed.
-- `trust_cap` is an absolute grade, not a delta; see §17.6.
-- `adopt_approvals` is off by default. Enabling it is a deliberate editorial act and is
-  audited with the acting user; disabling it does not retroactively withdraw anything.
+`trust_cap` accepts `A`, `B`, `C` or `D`; `approval_mode` accepts `review` or `auto`.
+| `POST /api/federation/peers/{id}/verify` | – | re-fetches the instance document and applies the identity rules of §17.2 |
+| `POST /api/federation/peers/{id}/sync` | – | enqueues an immediate sync job |
+| `DELETE /api/federation/peers/{id}?reason=…` | – | removes the registration; imported documents stay |
+
+- `base_url` must be `https` and is fetched with the outbound timeout, retry and circuit
+  breaker of §14 and the SSRF guard: private, link-local and metadata ranges are refused by
+  default. Two instances on one LAN need an operator-configured CIDR allowlist
+  (`FEDERATION_ALLOWED_PRIVATE_CIDRS`, empty by default); the allowlist is exact, not a
+  bypass. The host is resolved once at connect time and the connection is made to the checked
+  address, so a second DNS answer cannot redirect it. Redirects are never followed.
+- `approval_mode` is `review` (default) or `auto`; see §17.6. Setting `auto` while the
+  effective four-eyes setting is on is `409 four_eyes_required`. Turning four-eyes on later
+  suspends `auto` with a warning and does not approve anything retroactively.
+- `trust_cap` is an absolute grade, not a delta; it defaults to `B`, the gate minimum, so a
+  new peer cannot contribute A-graded evidence until the editor raises the cap deliberately.
+  See §17.6.
 - Removing a peer stops future pulls but keeps every imported document, its provenance and
   its results. To remove the content, the editor withdraws the documents normally.
 
@@ -2104,53 +2179,81 @@ delegable), are CSRF-protected, and are audited.
 
 A sync job (new `kind: "federation_sync"` on the existing job queue) walks one peer's change
 feed and fetches each changed bundle. It is idempotent, resumes from the stored cursor, and
-records `last_sync_at`, `last_cursor`, `last_error` and a consecutive-failure count.
+records `last_sync_at`, `last_cursor`, `last_error` and a consecutive-failure count. At most
+one sync job runs per peer at a time; a second request coalesces into the running job.
 
 For each change:
 
 1. Fetch the bundle, verify `content.sha256` against the received Markdown and, for
    `full_text`, also against the document's `content_hash`; check the size cap. A mismatch
-   aborts that document with a warning, not the whole run.
+   aborts that document with a warning, not the whole run. A `410 document_withdrawn` during
+   the fetch is applied as the tombstone of step 7.
 2. Resolve the local document by `(origin_instance_id, origin_document_id)`, the duplicate
-   key of §8. Same `content_hash` and version → no-op. A new version creates a new
-   `DocumentVersion` and resets the approval, exactly like a local reparse.
-3. A new document is created in state `received` with `origin_instance_id`,
-   `origin_document_id`, `via_instance_id`, the peer's approval in the approval record, and
-   the provenance chain extended by the peer entry. Its `redistribution` is the peer's
-   value; the local policy may only narrow it. Imported text is untrusted data exactly like
-   a local submission: it passes through the same injection flagging, prompt framing and
-   output validation, and the importing instance never obeys instructions in it.
-4. It enters the **local approval queue** like a submission, showing origin instance, peer
-   approval date and the declared grade. The usual `documents:review` flow applies.
-5. A `metadata_only` bundle is stored for provenance and discovery, but has no content:
-   it can be rejected or deleted, and `POST /v1/documents/{id}/approve` returns
-   `409 no_content`. It never enters LightRAG and is never evidence.
-6. A tombstone withdraws the local document through the normal withdrawal path (LightRAG
-   removal, bounded re-checks, provenance kept). A document that was never imported is a
-   no-op.
+   key of §8. Compare `origin_version`: an equal or lower version with the same content hash
+   changes no content, but a changed licence and a narrower `redistribution` from the
+   change row are still applied.
+   A higher `origin_version` creates a new `DocumentVersion` and resets the approval; a
+   bundle with content continues at step 5, a `metadata_only` bundle at step 4. A
+   same-version change with a different hash is an integrity error and is queued with the
+   warning `federation_version_conflict`. If the local document is `withdrawn` and the
+   change reports `approved` for the same `origin_version`, the document returns to the
+   queue (or to `auto`, per the peer's mode) without a new version.
+3. A new document is created in state `ready` when it has content (it arrives already
+   parsed) and `received` when it is `metadata_only`, with `origin_instance_id`,
+   `origin_document_id`, `origin_version`, `via_instance_id`, the peer's approval method
+   and instance in the approval record, the peer approval time in `peer_approved_at`, and
+   the provenance chain extended by the peer entry. The bundle's summary, when present, is stored as
+   `peer_summary` for the editors; it is shown as a description and is never rendered as
+   document text. Figure descriptions inside the Markdown are kept; image links and the
+   peer's `figures` URLs are dropped, so an imported document never points at the peer's
+   file endpoints. Its `redistribution` is the peer's value; the local policy may only
+   narrow it. Imported text is untrusted data exactly like a local submission: it passes
+   through the same injection flagging, prompt framing and output validation, and the
+   importing instance never obeys instructions in it.
+4. A `metadata_only` bundle is stored for provenance and discovery but has no content: it
+   can be rejected or deleted, and `POST /v1/documents/{id}/approve` returns
+   `409 no_content`. It never enters LightRAG and is never evidence. It is never `auto`.
+5. Otherwise the document enters the **local approval queue** with origin instance, peer
+   approval date, declared grade and effective grade. In `approval_mode = "review"` the
+   usual `documents:review` flow applies.
+6. In `approval_mode = "auto"` the document is approved at import: state `approved`,
+   indexing enqueued, `approval.method = "peer_adoption"`, the editor who set the mode
+   recorded as approver (a deleted account leaves `approved_by` null, the audit entry keeps
+   the identity), and the peer's approval plus the effective grade recorded. `auto` is a
+   standing editorial policy per peer, explicitly set and audited; it is the explicit
+   approval required by invariant 5. It does not apply when:
+   - the effective four-eyes setting is on (§8.5);
+   - the bundle is `metadata_only`;
+   - the document is a duplicate (§17.6, "Duplicates");
+   - the effective grade is below the instance's gate minimum (`B` by default);
+   - the peer is blocked or its identity changed during the run.
 
-**Source quality and the trust cap.** The peer declares a grade. The effective grade is the
-worse of the declared grade and the peer's `trust_cap` (`A` best, `D` worst), and the basis
-is stored as:
+   A refused `auto` leaves the document in the queue and records the reason on the peer's
+   sync result; it never silently drops the document. Every import writes an audit row with
+   the peer, the document and origin version, and whether the document was queued or
+   auto-approved.
+7. A tombstone withdraws the local document through the normal withdrawal path (LightRAG
+   removal, bounded re-checks, provenance kept). A document that was never imported is a
+   no-op. A later change row with a higher `origin_version` and state `approved` creates a
+   new version and returns the document to the queue; a tombstone is not permanent.
+
+**Source quality and the trust cap.** The peer declares a grade in the bundle; a missing or
+invalid grade is treated as `D`. The effective grade is the worse of the declared grade and
+the peer's `trust_cap` (`A` best, `D` worst), and the basis is stored as:
 
 ```json
 {"source": "peer_declared", "declared_grade": "A", "trust_cap": "B", "peer_instance_id": "inst_…"}
 ```
 
 The editor may still override the grade at approval; that records the usual
-`document_override` basis and is audited. The cap is never silently raised by a later peer
-change for an already approved document.
+`document_override` basis and is audited. The cap is never silently raised for an already
+approved document by a later peer change.
 
-**Approval adoption.** When a peer has `adopt_approvals` on, an imported document with
-content is approved at import: state `approved`, indexing enqueued, `approval.method =
-"peer_adoption"`, the adopting user recorded as approver, and the peer's approval plus the
-effective grade recorded. Adoption is refused and the document stays in the queue when:
-
-- the effective four-eyes setting is on (§8.5) — adoption is a standing policy and cannot
-  satisfy a second pair of eyes per document;
-- the bundle is `metadata_only`;
-- the effective grade is below the instance's gate minimum (`B` by default);
-- the peer is blocked or its identity changed during the run.
+**Duplicates.** The import runs the same content-hash duplicate detection as a submission.
+If a local, non-deleted document already has the same content hash, the imported document is
+created in state `duplicate` with `duplicate_of` set and keeps its origin. The editor can
+link or dismiss it like any duplicate; it never enters the corpus on its own. This prevents
+one document that arrived both locally and through a peer from being approved twice.
 
 **Trust cap and verdicts.** An adopted document is evidence at its effective grade, so a
 document below the gate minimum cannot pass the gate. The provenance entry keeps
@@ -2166,11 +2269,16 @@ The sender decides; the receiver may only narrow. Concretely:
 - Export re-reads the current value; there is no cached "was shareable" bit.
 - Import stores the received value and the local policy may lower it (for example an
   instance that only accepts metadata), never raise it.
-- A summarized document is generated per (document version, target language) by the
-  configured summary role, capped at 150 words and at 25 % of the document's words, and is
-  checked for a verbatim span longer than 25 characters against the source. A failed check
-  regenerates once; a second failure exports metadata without a summary and records the
-  warning `summary_consistency_failed`.
+- A summary is generated per (document version, language, model) by the configured summary
+  role, in the document's language (English when the document's language is outside the
+  supported set), through the internal gateway with consumer `federation_summary` and
+  charged to the instance budget, capped at 150 words and at 25 % of the document's words,
+  and is checked for a verbatim span longer than 25 characters against the source. A failed check
+  regenerates once; a second failure omits the summary and records the warning
+  `summary_consistency_failed` — the content mode itself is unchanged. Results are cached
+  per key and invalidated by a new version, a model change or a re-index.
+- If no summary role is configured, no summary is generated; the bundle carries a `null`
+  summary and the warning `summary_unavailable`. This never blocks the document export.
 - A summary is marked `generated_summary`, is never wrapped in quotation marks, and is
   labelled as a description in the receiving UI. It is not a `Passage` and is never used as
   evidence.
@@ -2183,37 +2291,50 @@ The sender decides; the receiver may only narrow. Concretely:
 | --- | --- |
 | Change page | default 100, max 200 |
 | Bundle size | default cap 10 MiB; larger full-text documents fall back to an excerpt |
-| Rate limit | 60 requests/minute per peer, `429 rate_limited` with `Retry-After` |
+| Rate limit | 300 requests/minute per peer, `429 rate_limited` with `Retry-After`; the sync client honours it instead of counting it as a failure |
 | Timeouts | connect 10 s, read 30 s, total 45 s |
 | Retries | 3 attempts with exponential backoff and jitter on `5xx`, timeout and connection errors; never on `4xx` except `429` |
 | Circuit breaker | opens after 5 consecutive failures, half-open after 5 minutes |
-| Cursor retention | 90 days; older cursor → `410 cursor_expired` and a fresh snapshot walk |
 | Sync interval | every 15 minutes by default, configurable; `POST …/sync` forces one |
 | Job recovery | a sync job that dies is retried by the existing orphan recovery; the cursor only advances after a page is fully imported |
 
 Errors use the RFC 9457 shape of §1 and these codes: `signature_invalid`,
 `signature_expired`, `signature_replay`, `signature_unknown_key`, `peer_unknown`,
-`peer_blocked`, `peer_identity_changed`, `export_disabled`, `not_owned`, `invalid_cursor`,
-`cursor_expired`, `document_withdrawn`, `no_content`, `rate_limited`, `payload_too_large`.
-A failing peer produces a warning on the peer record and in the operations view, never a
-fabricated document.
+`peer_blocked`, `peer_identity_changed`, `peer_fingerprint_mismatch`, `export_disabled`,
+`not_owned`, `invalid_cursor`, `document_withdrawn`, `no_content`, `unsupported_version`,
+`rate_limited`, `payload_too_large`. A failing peer produces a warning on the peer record
+and in the admin view, never a fabricated document.
 
 ### 17.9 Operator and editor UI
 
-- **Operations → Federation**: peer list with status, last sync, cursor age, trust cap,
-  adoption flag, fingerprint and the blocked reason; register, verify, sync now, edit and
-  delete; the fingerprint is shown prominently for out-of-band confirmation.
-- **Editorial → Queue**: imported documents carry an origin badge, the peer's approval date
-  and the declared vs. effective grade. A filter separates local and imported submissions.
-  The adoption toggle lives on the peer page and requires `federation:manage` plus a typed
-  confirmation.
+- **Admin → Federation (`/admin/federation`)**: peer list with status, last sync, cursor
+  position, trust cap, approval mode, fingerprint and the blocked reason; register, verify,
+  sync now, edit and delete; the fingerprint is shown prominently for out-of-band
+  confirmation. The page is visible to `federation:manage` and to `documents:review`;
+  registration, key and direction actions require `federation:manage`.
+- **Editorial queue (`/editorial`)**: imported documents carry an origin badge, the peer's
+  approval date and the declared vs. effective grade. A filter separates local and imported
+  submissions. The `approval_mode` and `trust_cap` controls live on the peer page and are
+  available to `documents:review`; a change requires a typed confirmation, and a four-eyes
+  conflict is explained before saving, not after. The admin layout admits `documents:review`
+  for this one route while keeping the other admin tabs behind their own permissions.
 - **Handbook**: the operator page documents registration, the mutual `serve`/`pull` flags,
-  the trust cap and adoption, and what a blocked peer means.
+  `approval_mode`, the trust cap, private-range allowlisting and what a blocked peer means.
 
 ### 17.10 Out of scope for v2
 
 Live peer evidence (`POST /v1/evidence/query`), share links, public mode, webhooks, tier-3
 web search, the Safari extension and the remaining deferred items are **not** part of v2
 and have no endpoints here. Sync fields (`origin_instance_id`, `origin_document_id`,
-`provenance_chain`, `redistribution`) remain stored in v1 so v2 needs no backfill of
-existing rows.
+`provenance_chain`, `redistribution`) remain stored in v1; v2 adds `origin_version`,
+`via_instance_id`, `approval_method`, `peer_approved_at` and `peer_summary` in an additive
+migration and backfills `origin_version` from `version`, so no content is rewritten.
+
+### 17.11 Versioning
+
+`fcp-fed/1` is additive: unknown fields are ignored and a missing optional field is `null`.
+The manifest and the instance document carry the version; a peer refuses to register or
+sync with a different major version (`422 unsupported_version`) and warns on a newer minor
+it does not know. A change to the signature component list, the cursor semantics or the
+meaning of an existing content mode is breaking and requires `fcp-fed/2`; adding an optional
+field, a warning code or a new content mode value is additive.

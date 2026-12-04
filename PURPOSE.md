@@ -669,23 +669,32 @@ Tailwind, built once and served by Caddy. FastAPI is the only backend.
 
 ### 3.16 Federation (v2, prepared in v1)
 
-Federation is document exchange, not live query `[E §2]`. v1 prepares the data model so
-v2 needs no migration:
+Federation is document exchange, not live query `[E §2]`. v1 prepared the document model;
+v2 adds its sync tables and a few nullable origin fields in one additive migration, with
+no content rewrite and no backfill of document bodies:
 
 - immutable `instance_id` from first start;
-- stable document IDs with versions and a change log for every document change;
+- stable document IDs with versions (the federation change log itself arrives in v2);
 - origin fields `origin_instance_id`, `origin_document_id` (own instance in v1);
 - license and `redistribution` captured at approval;
 - approval information (who, when) in the data model.
 
 **v2 scope.** v2 is the federation only. It adds peers with identity verification, snapshot
-+ change cursor sync, synced documents entering the local approval queue, optional per-peer
-approval adoption (default off), license-aware sharing and a per-peer trust cap. Share
-links, public mode, webhooks, tier-3 web search, the Safari extension and the remaining
-deferred items stay out of scope. Live peer evidence may return in a later version; it is
-not v2 either.
++ change cursor sync, a per-peer approval mode, license-aware sharing and a per-peer trust
+cap. Share links, public mode, webhooks, tier-3 web search, the Safari extension and the
+remaining deferred items stay out of scope. Live peer evidence may return in a later
+version; it is not v2 either.
 
-**Peer identity.** Each instance owns an Ed25519 key pair created at first start; the
+**Approval mode.** Each peer is configured as `review` (default) or `auto`. In `review`,
+every imported document goes through the normal editorial queue. In `auto` — an explicit,
+audited editorial policy for that peer — an imported document with content is approved at
+import and indexed. `auto` is suspended while the four-eyes rule is on, never applies to a
+`metadata_only` bundle, and never applies below the instance's gate minimum. Setting the
+mode is the explicit approval act required by invariant 5; the software never chooses
+`auto` on its own.
+
+**Peer identity.** Each instance owns an Ed25519 key pair created at first start of a v2
+build (an existing instance creates one on the first start after the upgrade); the
 private key is encrypted at rest with the provider-key key. `GET /v1/instance` publishes
 `instance_id`, `protocol_version` and the public keys with key id, creation and retirement
 dates. A peer is entered by base URL, fetched over TLS, and recorded as
