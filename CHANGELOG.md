@@ -5,6 +5,28 @@ All notable changes to this project are documented here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes
 the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
 
+## [0.1.1] - 2026-12-04
+
+Documentation-only patch: no API, contract or schema change.
+
+### Added
+
+- Operator handbook page "Install on a Linux server": a released instance with Docker
+  Compose, the production Caddyfile for a hostname or an IP address (Let's Encrypt
+  shortlived or Caddy's internal CA), the Compose override that publishes 80/443 and keeps
+  the Caddy state volumes, the setup wizard, a first check, backup/retention and a release
+  update.
+
+### Changed
+
+- `docs/OPERATING.md` and `handbook/README.md` state that the handbook and the shipped
+  Caddyfile are baked into the edge image. A changed page reaches a running instance only
+  after the edge is rebuilt and its container recreated; the per-deployment Caddyfile is
+  mounted from `/etc/fact-spreader/Caddyfile`, and `docker-compose.override.yml` stays out
+  of Git.
+
+[0.1.1]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.1.1
+
 ## [0.1.0] - 2026-12-01
 
 First accepted release, covering phases 1–9. The public API is `fcp/1` and additive;
