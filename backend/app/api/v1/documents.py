@@ -1205,6 +1205,7 @@ async def approve_batch(
         document.state = "approved"
         document.approved_by = principal.user_id
         document.approved_at = now
+        document.approval_method = "editor"
         await record_document_change(session, document=document)
         document.redistribution = body.redistribution
         document.notes = body.note

@@ -52,7 +52,7 @@ from app.llm.aliases import FS_AUDIT, FS_EXTRACT, FS_MODERATION, FS_VERIFY
 from app.llm.client import LLMError, StructuredLLM
 from app.pipeline.compact import build_compact
 from app.pipeline.extraction import ExtractionResult, extract_statements
-from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
+from app.pipeline.gate import GATE_MIN_QUALITY, GateConfig, gate_statement, overall_verdict
 from app.pipeline.translation import translate_evidence
 from app.pipeline.verification import (
     VERIFICATION_PROMPT_VERSION,
@@ -310,7 +310,7 @@ class CheckPipeline:
                 time_scope_end=time_end,
                 config=GateConfig(
                     required=1,
-                    min_quality="B",
+                    min_quality=GATE_MIN_QUALITY,
                     staleness_days=staleness_days,
                 ),
             )

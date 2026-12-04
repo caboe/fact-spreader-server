@@ -23,6 +23,7 @@ from app.core.errors import AppError
 from app.core.ids import new_id, sha256_bytes, sha256_text, utcnow
 from app.db.models import AuditLog, Document, DocumentVersion, FederationPeer, Instance
 from app.db.models import Job as JobRow
+from app.pipeline.gate import GATE_MIN_QUALITY
 from app.retrieval.lightrag import LightRAGClient
 from app.services.documents import (
     injection_suspected,
@@ -33,8 +34,9 @@ from app.services.documents import (
 from app.services.federation.client import FederationClient, FederationClientError
 from app.services.federation.content import select_excerpt
 from app.services.federation.identity import active_instance_key, ensure_instance_key
+from app.services.four_eyes import effective_four_eyes
 from app.services.methodology import Methodology
-from app.services.publishers import PublisherRegistry
+from app.services.publishers import PublisherRegistry, grade_at_least
 
 logger = logging.getLogger(__name__)
 
@@ -397,6 +399,87 @@ def _common_fields(
     }
 
 
+async def _duplicate_of(
+    session: AsyncSession, *, content_hash: str, exclude_id: str | None = None
+) -> str | None:
+    statement = select(Document.id).where(
+        Document.content_hash == content_hash,
+        Document.deleted.is_(False),
+    )
+    if exclude_id is not None:
+        statement = statement.where(Document.id != exclude_id)
+    return (
+        await session.execute(statement.order_by(Document.created_at).limit(1))
+    ).scalar_one_or_none()
+
+
+async def _maybe_auto_approve(ctx: SyncContext, document: Document, *, has_content: bool) -> None:
+    """Apply the peer's explicit `auto` policy, or record why it did not apply (D106)."""
+    if not has_content or ctx.peer.approval_mode != "auto":
+        return
+    four_eyes = await effective_four_eyes(ctx.session, ctx.settings)
+    reason: str | None = None
+    if four_eyes.enabled:
+        reason = "four_eyes"
+    elif document.state == "duplicate":
+        reason = "duplicate"
+    elif not grade_at_least(document.source_quality, GATE_MIN_QUALITY):
+        reason = "below_gate"
+    elif ctx.peer.approval_mode_by is None:
+        reason = "approver_missing"
+    if reason is not None:
+        _append_warning(
+            document,
+            DocumentWarning(
+                code="federation_auto_refused",
+                message=(
+                    "Adoption did not apply to this document: "
+                    f"{reason.replace('_', ' ')}. It stays in the review queue."
+                ),
+            ),
+        )
+        await _audit(
+            ctx.session,
+            action="federation_auto_refused",
+            document_id=document.id,
+            detail={
+                "peer_instance_id": ctx.peer.instance_id,
+                "reason": reason,
+                "origin_version": document.origin_version,
+            },
+        )
+        return
+    now = utcnow()
+    document.state = "approved"
+    document.approval_method = "peer_adoption"
+    document.approved_by = ctx.peer.approval_mode_by
+    document.approved_at = now
+    document.updated_at = now
+    ctx.session.add(
+        JobRow(
+            id=new_id("job"),
+            kind="document_index",
+            state="queued",
+            payload={"document_id": document.id, "version": document.version},
+            progress=0.0,
+            user_id=ctx.peer.approval_mode_by,
+            created_at=now,
+        )
+    )
+    await _audit(
+        ctx.session,
+        action="document_auto_approved",
+        document_id=document.id,
+        detail={
+            "peer_instance_id": ctx.peer.instance_id,
+            "approved_by": ctx.peer.approval_mode_by,
+            "approval_method": "peer_adoption",
+            "origin_version": document.origin_version,
+            "source_quality": document.source_quality,
+        },
+    )
+
+
 async def _new_document(
     ctx: SyncContext,
     *,
@@ -408,6 +491,11 @@ async def _new_document(
     fields = _common_fields(ctx, change, bundle)
     grade = str(fields["source_quality"])
     markdown, content_hash, narrowed = _stored_content(str(fields["redistribution"]), content)
+    duplicate_of = (
+        await _duplicate_of(ctx.session, content_hash=content_hash)
+        if markdown is not None and content_hash is not None
+        else None
+    )
     warnings = _import_warnings(
         ctx,
         payload=bundle.get("document") or {},
@@ -416,6 +504,13 @@ async def _new_document(
         has_content=markdown is not None,
         narrowed=narrowed and content.markdown is not None,
     )
+    if duplicate_of:
+        warnings.append(
+            DocumentWarning(
+                code="duplicate_suspected",
+                message=f"A near-duplicate of {duplicate_of} exists.",
+            )
+        )
     document = Document(
         id=new_id("doc"),
         title=fields["title"],
@@ -440,11 +535,12 @@ async def _new_document(
         peer_summary=fields["peer_summary"],
         content_hash=content_hash
         or _identity_hash(ctx.peer, fields["origin_document_id"], fields["origin_version"]),
-        state="ready" if markdown is not None else "received",
+        state=("duplicate" if duplicate_of else ("ready" if markdown is not None else "received")),
         version=1,
         content_type=fields["content_type"],
         warnings=[warning.model_dump(mode="json") for warning in warnings],
         figures=[],
+        duplicate_of=duplicate_of,
         deleted=False,
         created_at=now,
         updated_at=now,
@@ -473,9 +569,11 @@ async def _new_document(
             "origin_version": fields["origin_version"],
             "content_mode": content.mode,
             "source_quality": grade,
-            "queued": True,
+            "queued": document.state not in {"approved", "duplicate"},
+            "duplicate_of": duplicate_of,
         },
     )
+    await _maybe_auto_approve(ctx, document, has_content=markdown is not None)
     return True
 
 
@@ -610,6 +708,7 @@ async def _same_version(
                 "origin_version": fields["origin_version"],
             },
         )
+        await _maybe_auto_approve(ctx, document, has_content=stored_markdown is not None)
     return False
 
 
@@ -658,9 +757,25 @@ async def _upgrade(
     document.approved_by = None
     document.approved_at = None
     document.notes = None
+    duplicate_of = (
+        await _duplicate_of(ctx.session, content_hash=content_hash, exclude_id=document.id)
+        if markdown is not None and content_hash is not None
+        else None
+    )
+    document.duplicate_of = duplicate_of
+    if duplicate_of:
+        document.state = "duplicate"
+        document.duplicate_of = duplicate_of
+        warnings.append(
+            DocumentWarning(
+                code="duplicate_suspected",
+                message=f"A near-duplicate of {duplicate_of} exists.",
+            ).model_dump(mode="json")
+        )
     document.warnings = warnings
     if markdown is not None and content_hash is not None:
-        document.state = "ready"
+        if duplicate_of is None:
+            document.state = "ready"
         document.content_hash = content_hash
         ctx.session.add(
             DocumentVersion(
@@ -692,6 +807,9 @@ async def _upgrade(
             "upgraded": True,
             "previous_local_version": new_local_version - 1,
         },
+    )
+    await _maybe_auto_approve(
+        ctx, document, has_content=markdown is not None and duplicate_of is None
     )
     return True
 

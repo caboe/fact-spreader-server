@@ -21,7 +21,15 @@ from app.contracts.enums import PERMISSIONS
 from app.core.config import Settings
 from app.core.ids import new_id, sha256_text, utcnow
 from app.db.base import Base
-from app.db.models import Document, DocumentVersion, FederationPeer, Job, Passage, User
+from app.db.models import (
+    AuditLog,
+    Document,
+    DocumentVersion,
+    FederationPeer,
+    Job,
+    Passage,
+    User,
+)
 from app.db.models import Instance as InstanceRow
 from app.db.session import Database
 from app.main import create_app
@@ -1128,3 +1136,275 @@ async def test_an_imported_document_is_never_re_exported(federation: FederationE
         )
     assert response.status_code == 403
     assert response.json()["code"] == "not_owned"
+
+
+async def _key_for(instance: Instance, permissions: list[str]) -> str:
+    from app.core.security import hash_password
+
+    async with instance.database.session_factory() as session:
+        user = User(
+            id=new_id("usr"),
+            email=f"fed-{new_id('x')}@test.invalid",
+            display_name="Federation tester",
+            password_hash=hash_password("correct-horse-battery-9"),
+            roles=[],
+            permissions=permissions,
+            denied_permissions=[],
+            is_active=True,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(user)
+        await session.flush()
+        _row, plaintext = await create_api_key(
+            session, user=user, name="federation-policy", permissions=permissions
+        )
+        await session.commit()
+    return plaintext
+
+
+async def _peer_id(instance: Instance, remote_instance_id: str) -> str:
+    async with instance.database.session_factory() as session:
+        return str(
+            (
+                await session.execute(
+                    select(FederationPeer.id).where(
+                        FederationPeer.instance_id == remote_instance_id
+                    )
+                )
+            ).scalar_one()
+        )
+
+
+async def _admin_id(instance: Instance) -> str:
+    async with instance.database.session_factory() as session:
+        return str(
+            (
+                await session.execute(select(User.id).where(User.email == "admin@test.invalid"))
+            ).scalar_one()
+        )
+
+
+async def _patch_peer(
+    instance: Instance, peer_id: str, body: dict[str, Any], *, key: str | None = None
+) -> httpx.Response:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=instance.app), base_url=f"http://{instance.host}"
+    ) as http:
+        return await http.patch(
+            f"/api/federation/peers/{peer_id}",
+            json=body,
+            headers={"Authorization": f"Bearer {key or instance.api_key}"},
+        )
+
+
+async def test_auto_mode_approves_with_peer_adoption_and_the_acting_editor(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    patched = await _patch_peer(
+        federation.a, peer_id, {"approval_mode": "auto", "note": "trusted peer"}
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["approval_mode"] == "auto"
+    assert patched.json()["approval_mode_by"]
+    document_id = await _add_content_document(
+        federation.b, title="Auto report", content="The auto report body.\n\nSecond paragraph."
+    )
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    local = await _local_imported(federation.a, origin_document_id=document_id)
+    assert local is not None
+    assert local.state == "approved"
+    assert local.approval_method == "peer_adoption"
+    assert local.approved_by == await _admin_id(federation.a)
+    async with federation.a.database.session_factory() as session:
+        jobs = list(
+            (
+                await session.execute(
+                    select(Job).where(
+                        Job.kind == "document_index",
+                        Job.payload["document_id"].astext == local.id,
+                    )
+                )
+            ).scalars()
+        )
+        assert len(jobs) == 1
+        audits = list(
+            (
+                await session.execute(select(AuditLog.action).where(AuditLog.object_id == local.id))
+            ).scalars()
+        )
+        assert "document_auto_approved" in audits
+    async with _client(federation.a) as client_a:
+        entry = (
+            await client_a.get("/v1/review/queue", params={"origin": "imported", "state": "all"})
+        ).json()["data"][0]
+        assert entry["approval"]["method"] == "peer_adoption"
+        assert entry["approval"]["peer_instance_id"] == b_instance_id
+        peers = (await client_a.get("/api/federation/peers")).json()["data"]
+        assert peers[0]["auto_suspended"] is False
+
+
+async def test_auto_is_suspended_by_four_eyes_and_refused_below_the_gate(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    assert (
+        await _patch_peer(federation.a, peer_id, {"approval_mode": "auto", "note": "trusted peer"})
+    ).status_code == 200
+
+    async with _client(federation.a) as client_a:
+        enabled = await client_a.put("/v1/config/four-eyes", json={"enabled": True})
+        assert enabled.status_code == 200, enabled.text
+    first_id = await _add_content_document(
+        federation.b, title="Four eyes", content="Four eyes document.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    first = await _local_imported(federation.a, origin_document_id=first_id)
+    assert first is not None and first.state == "ready"
+    assert {item["code"] for item in first.warnings} >= {"federation_auto_refused"}
+    assert "four eyes" in " ".join(item["message"] for item in first.warnings).lower()
+    async with federation.a.database.session_factory() as session:
+        jobs = (
+            await session.execute(select(func.count(Job.id)).where(Job.kind == "document_index"))
+        ).scalar_one()
+        assert jobs == 0
+    async with _client(federation.a) as client_a:
+        peers = (await client_a.get("/api/federation/peers")).json()["data"]
+        assert peers[0]["auto_suspended"] is True
+        disabled = await client_a.put("/v1/config/four-eyes", json={"enabled": False})
+        assert disabled.status_code == 200
+
+    # A declared grade that the trust cap lowers below B cannot be adopted.
+    capped = await _patch_peer(
+        federation.a, peer_id, {"trust_cap": "C", "note": "no adoption below the gate"}
+    )
+    assert capped.status_code == 200, capped.text
+    second_id = await _add_content_document(
+        federation.b, title="Below gate", content="A grade C report.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    second = await _local_imported(federation.a, origin_document_id=second_id)
+    assert second is not None and second.state == "ready"
+    assert second.source_quality == "C"
+    assert {item["code"] for item in second.warnings} >= {"federation_auto_refused"}
+
+    # A metadata-only bundle never auto-approves.
+    metadata_id = await _add_content_document(
+        federation.b, title="Metadata only", content="Hidden.", redistribution="metadata_only"
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    metadata = await _local_imported(federation.a, origin_document_id=metadata_id)
+    assert metadata is not None and metadata.state == "received"
+
+
+async def test_a_duplicate_import_keeps_the_origin_and_does_not_enter_the_corpus(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    content = "The same report arrived locally and from a peer.\n\nSecond paragraph."
+    local_id = await _add_content_document(federation.a, title="Local original", content=content)
+    document_id = await _add_content_document(federation.b, title="Peer copy", content=content)
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    imported = await _local_imported(federation.a, origin_document_id=document_id)
+    assert imported is not None
+    assert imported.state == "duplicate"
+    assert imported.duplicate_of == local_id
+    assert imported.origin_instance_id == b_instance_id
+    assert {item["code"] for item in imported.warnings} >= {"duplicate_suspected"}
+    async with federation.a.database.session_factory() as session:
+        jobs = (
+            await session.execute(select(func.count(Job.id)).where(Job.kind == "document_index"))
+        ).scalar_one()
+        assert jobs == 0
+
+
+async def test_a_later_trust_cap_change_does_not_alter_approved_documents(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    first_id = await _add_content_document(
+        federation.b, title="Capped", content="Capped document.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    first = await _local_imported(federation.a, origin_document_id=first_id)
+    assert first is not None
+    assert first.source_quality == "B"
+    assert first.source_quality_basis["declared_grade"] == "A"
+    assert first.source_quality_basis["trust_cap"] == "B"
+    assert first.source_quality_basis["source"] == "peer_declared"
+
+    raised = await _patch_peer(
+        federation.a, peer_id, {"trust_cap": "A", "note": "raise after review"}
+    )
+    assert raised.status_code == 200, raised.text
+    unchanged = await _local_imported(federation.a, origin_document_id=first_id)
+    assert unchanged is not None and unchanged.source_quality == "B"
+
+    second_id = await _add_content_document(
+        federation.b, title="Uncapped", content="Uncapped document.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    second = await _local_imported(federation.a, origin_document_id=second_id)
+    assert second is not None and second.source_quality == "A"
+
+
+async def test_policy_fields_follow_the_permission_split(federation: FederationEnv) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    review_key = await _key_for(federation.a, ["documents:review"])
+    manage_key = await _key_for(federation.a, ["federation:manage"])
+    neither_key = await _key_for(federation.a, [])
+
+    as_review = await _patch_peer(
+        federation.a, peer_id, {"trust_cap": "C", "note": "editor decision"}, key=review_key
+    )
+    assert as_review.status_code == 200, as_review.text
+    direction = await _patch_peer(
+        federation.a, peer_id, {"pull": False, "note": "editor tries direction"}, key=review_key
+    )
+    assert direction.status_code == 403
+    as_manage = await _patch_peer(
+        federation.a, peer_id, {"approval_mode": "auto", "note": "operator"}, key=manage_key
+    )
+    assert as_manage.status_code == 200, as_manage.text
+    denied = await _patch_peer(
+        federation.a, peer_id, {"trust_cap": "A", "note": "no permission"}, key=neither_key
+    )
+    assert denied.status_code == 403
+    async with federation.a.database.session_factory() as session:
+        audits = (
+            await session.execute(
+                select(func.count(AuditLog.id)).where(AuditLog.action == "federation_peer_updated")
+            )
+        ).scalar_one()
+        assert audits == 2
+
+
+async def test_auto_cannot_be_enabled_while_four_eyes_is_on(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    async with _client(federation.a) as client_a:
+        enabled = await client_a.put("/v1/config/four-eyes", json={"enabled": True})
+        assert enabled.status_code == 200
+    refused = await _patch_peer(
+        federation.a, peer_id, {"approval_mode": "auto", "note": "try adoption"}
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "four_eyes_required"
+    async with federation.a.database.session_factory() as session:
+        peer = await session.get(FederationPeer, peer_id)
+        assert peer is not None and peer.approval_mode == "review"

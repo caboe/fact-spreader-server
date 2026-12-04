@@ -244,6 +244,8 @@ async def register_peer(
         approval_mode=approval_mode,
         pull=pull,
         serve=serve,
+        approval_mode_by=actor_id if approval_mode == "auto" else None,
+        approval_mode_at=now if approval_mode == "auto" else None,
         status="active",
         consecutive_failures=0,
         created_by=actor_id,
@@ -374,6 +376,7 @@ def peer_to_api(
     keys: list[FederationPeerKey],
     *,
     settings: Settings,
+    auto_suspended: bool = False,
 ) -> FederationPeerInfo:
     newest = next((key for key in reversed(keys) if key.retired_at is None), None)
     return FederationPeerInfo(
@@ -385,6 +388,9 @@ def peer_to_api(
         blocked_reason=peer.blocked_reason,
         trust_cap=peer.trust_cap,
         approval_mode=peer.approval_mode,
+        approval_mode_by=peer.approval_mode_by,
+        approval_mode_at=peer.approval_mode_at,
+        auto_suspended=auto_suspended,
         pull=peer.pull,
         serve=peer.serve,
         fingerprint=newest.fingerprint if newest else None,

@@ -2927,6 +2927,15 @@ export interface components {
              * @enum {string}
              */
             approval_mode: "review" | "auto";
+            /** Approval Mode At */
+            approval_mode_at?: string | null;
+            /** Approval Mode By */
+            approval_mode_by?: string | null;
+            /**
+             * Auto Suspended
+             * @default false
+             */
+            auto_suspended: boolean;
             /** Base Url */
             base_url: string;
             /** Blocked Reason */

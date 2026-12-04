@@ -559,6 +559,10 @@ class FederationPeer(Base):
     name: Mapped[str] = mapped_column(String(200), default="")
     trust_cap: Mapped[str] = mapped_column(String(1), default="B")
     approval_mode: Mapped[str] = mapped_column(String(20), default="review")
+    # The editor who chose the current approval policy; used as the approver for an
+    # `auto` import (PROTOCOL §17.6, D106).
+    approval_mode_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    approval_mode_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pull: Mapped[bool] = mapped_column(Boolean, default=False)
     serve: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="active")

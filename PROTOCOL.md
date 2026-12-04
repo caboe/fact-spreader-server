@@ -710,7 +710,8 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `zip_sanitized`, `summary_consistency_failed`, `partial_batch`, `peer_unavailable` (v2),
 `federation_excerpt_fallback` (v2), `federation_version_conflict` (v2),
 `federation_no_content` (v2), `federation_content_mismatch` (v2),
-`federation_content_too_large` (v2), `summary_unavailable` (v2).
+`federation_content_too_large` (v2), `federation_auto_refused` (v2),
+`summary_unavailable` (v2).
 
 Unknown warning codes must be ignored by clients.
 

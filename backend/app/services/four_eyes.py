@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.ids import new_id, utcnow
-from app.db.models import AuditLog, Instance
+from app.db.models import AuditLog, FederationPeer, Instance
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,20 @@ async def set_four_eyes(
     previous = await effective_four_eyes(session, settings)
     instance.four_eyes_enabled = enabled
     instance.updated_at = utcnow()
+    suspended: list[str] = []
+    if enabled:
+        suspended = list(
+            (
+                await session.execute(
+                    select(FederationPeer.id).where(
+                        FederationPeer.approval_mode == "auto",
+                        FederationPeer.status == "active",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -57,6 +71,7 @@ async def set_four_eyes(
                 "enabled": enabled,
                 "previous_enabled": previous.enabled,
                 "previous_source": previous.source,
+                "suspended_auto_peers": suspended,
             },
             created_at=utcnow(),
         )

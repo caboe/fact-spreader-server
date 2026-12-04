@@ -2979,6 +2979,34 @@
             "title": "Approval Mode",
             "type": "string"
           },
+          "approval_mode_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Mode At"
+          },
+          "approval_mode_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Mode By"
+          },
+          "auto_suspended": {
+            "default": false,
+            "title": "Auto Suspended",
+            "type": "boolean"
+          },
           "base_url": {
             "title": "Base Url",
             "type": "string"

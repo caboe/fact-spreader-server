@@ -4,6 +4,7 @@
     ApiError,
     type DocumentInfo,
     type EditorContradiction,
+    type FederationPeerInfo,
     type EditorGap,
     approveDocument,
     bulkUpdateDocumentQuality,
@@ -12,6 +13,7 @@
     getDocumentContent,
     getIndexingStatus,
     listContradictions,
+    listFederationPeers,
     listGaps,
     listReviewQueue,
     rejectDocument,
@@ -38,7 +40,15 @@
   let indexingStatus = $state<IndexingStatusResponse>({ active: [], aborted: [] });
   let counts = $state<Record<string, number>>({});
   let progressTimer: ReturnType<typeof setInterval> | null = null;
-  let filters = $state({ state: '', q: '', source_quality: '', publisher: '', language: '' });
+  let filters = $state({
+    state: '',
+    q: '',
+    source_quality: '',
+    publisher: '',
+    language: '',
+    origin: '' as '' | 'local' | 'imported',
+  });
+  let peers = $state<FederationPeerInfo[]>([]);
   let selectedIds = $state<string[]>([]);
   let detail = $state<DocumentInfo | null>(null);
   let content = $state('');
@@ -119,7 +129,7 @@
   const failedCount = $derived(counts.failed ?? 0);
 
   onMount(async () => {
-    await Promise.all([loadQueue(), loadContradictions(), loadGaps()]);
+    await Promise.all([loadQueue(), loadContradictions(), loadGaps(), loadPeers()]);
     await loadIndexing();
     const requested = new URLSearchParams(window.location.search).get('document');
     if (requested) await openDocumentById(requested);
@@ -131,6 +141,33 @@
   onDestroy(() => {
     if (progressTimer) clearInterval(progressTimer);
   });
+
+  async function loadPeers(): Promise<void> {
+    try {
+      peers = (await listFederationPeers()).data ?? [];
+    } catch {
+      /* the origin labels are optional; the queue must still render */
+    }
+  }
+
+  const peerByInstance = $derived(
+    new Map(peers.map((peer) => [peer.instance_id, peer])),
+  );
+
+  function peerLabel(document: DocumentInfo): string {
+    if (!document.via_instance_id) return '';
+    return peerByInstance.get(document.via_instance_id)?.name || document.via_instance_id;
+  }
+
+  function peerMode(document: DocumentInfo): string {
+    if (!document.via_instance_id) return '';
+    return peerByInstance.get(document.via_instance_id)?.approval_mode ?? '';
+  }
+
+  function basisValue(document: DocumentInfo, key: string): string {
+    const value = document.source_quality_basis?.[key];
+    return value === undefined || value === null ? '—' : String(value);
+  }
 
   async function loadIndexing(): Promise<void> {
     try {
@@ -745,6 +782,14 @@
           {#each ['en', 'de', 'fr', 'es'] as code}<option value={code}>{code}</option>{/each}
         </select>
       </label>
+      <label>
+        <span>{tr('editorial.origin')}</span>
+        <select bind:value={filters.origin} onchange={loadQueue}>
+          <option value="">{tr('editorial.origin_all')}</option>
+          <option value="local">{tr('editorial.origin_local')}</option>
+          <option value="imported">{tr('editorial.origin_imported')}</option>
+        </select>
+      </label>
       <button type="submit" class="ghost">{tr('editorial.search')}</button>
     </form>
 
@@ -825,6 +870,11 @@
                   {#if (document.warnings?.length ?? 0) > 0}
                     · <span class="warn">{document.warnings?.length} {tr('editorial.warnings')}</span>
                   {/if}
+                  {#if document.via_instance_id}
+                    · <span class="imported"
+                      >{tr('editorial.imported_from', { peer: peerLabel(document) })}</span
+                    >
+                  {/if}
                   {#if document.approval_preselected}
                     · <span class="preselect">{tr('editorial.preselected')}</span>
                   {/if}
@@ -901,6 +951,23 @@
             <dt>{tr('editorial.source_quality')}</dt><dd>{detail.source_quality}</dd>
             <dt>{tr('editorial.submitted_by')}</dt><dd>{detail.submitted_by ?? '—'}</dd>
             <dt>{tr('editorial.state')}</dt><dd>{stateLabel(detail.state)}</dd>
+            {#if detail.via_instance_id}
+              <dt>{tr('editorial.origin')}</dt>
+              <dd>{peerLabel(detail)} · <code>{detail.origin_instance_id}</code></dd>
+              <dt>{tr('editorial.declared_grade')}</dt>
+              <dd>
+                {basisValue(detail, 'declared_grade')} · {tr('editorial.effective_grade')}:
+                {detail.source_quality}
+              </dd>
+              <dt>{tr('editorial.peer_approved')}</dt>
+              <dd>
+                {detail.peer_approved_at
+                  ? new Date(detail.peer_approved_at).toLocaleString()
+                  : '—'}
+              </dd>
+              <dt>{tr('editorial.peer_policy')}</dt>
+              <dd>{peerMode(detail) ? tr(`federation.mode_${peerMode(detail)}`) : '—'}</dd>
+            {/if}
             {#if detail.extraction}
               <dt>{tr('editorial.extraction')}</dt>
               <dd>
@@ -951,6 +1018,14 @@
                   >
                 </div>
               {/each}
+            </div>
+          {/if}
+
+          {#if detail.peer_summary}
+            <div class="peer-summary">
+              <h3>{tr('editorial.peer_summary')}</h3>
+              <p>{detail.peer_summary.text}</p>
+              <p class="hint">{tr('editorial.peer_summary_hint')}</p>
             </div>
           {/if}
 
@@ -1441,6 +1516,23 @@
   .preselect {
     color: var(--fs-accent);
     font-weight: 600;
+  }
+  .imported {
+    color: var(--fs-accent);
+    font-weight: 600;
+  }
+  .peer-summary {
+    background: var(--fs-accent-soft);
+    border-radius: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    margin: 0.8rem 0;
+  }
+  .peer-summary h3 {
+    margin: 0 0 0.3rem;
+    font-size: 0.95rem;
+  }
+  .peer-summary p {
+    margin: 0.2rem 0;
   }
   .detail header h2 {
     margin: 0 0 0.2rem;

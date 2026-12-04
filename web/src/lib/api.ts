@@ -505,9 +505,60 @@ export interface ReviewQueueFilters {
   source_quality?: string;
   publisher?: string;
   language?: string;
+  origin?: 'local' | 'imported' | '';
   published_from?: string;
   published_to?: string;
   limit?: number;
+}
+
+export type FederationPeerInfo = components['schemas']['FederationPeerInfo'];
+export type FederationPeerList = components['schemas']['FederationPeerList'];
+export type FederationPeerCreate = components['schemas']['FederationPeerCreate'];
+export type FederationPeerUpdate = components['schemas']['FederationPeerUpdate'];
+export type FederationSyncAccepted = components['schemas']['FederationSyncAccepted'];
+
+export async function listFederationPeers(): Promise<FederationPeerList> {
+  return request<FederationPeerList>('/api/federation/peers?limit=200');
+}
+
+export async function createFederationPeer(
+  body: FederationPeerCreate,
+): Promise<FederationPeerInfo> {
+  return request<FederationPeerInfo>('/api/federation/peers', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateFederationPeer(
+  id: string,
+  body: FederationPeerUpdate,
+): Promise<FederationPeerInfo> {
+  return request<FederationPeerInfo>(`/api/federation/peers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function verifyFederationPeer(id: string): Promise<FederationPeerInfo> {
+  return request<FederationPeerInfo>(
+    `/api/federation/peers/${encodeURIComponent(id)}/verify`,
+    { method: 'POST', body: '{}' },
+  );
+}
+
+export async function syncFederationPeer(id: string): Promise<FederationSyncAccepted> {
+  return request<FederationSyncAccepted>(
+    `/api/federation/peers/${encodeURIComponent(id)}/sync`,
+    { method: 'POST', body: '{}' },
+  );
+}
+
+export async function deleteFederationPeer(id: string, reason: string): Promise<void> {
+  return request<void>(
+    `/api/federation/peers/${encodeURIComponent(id)}?reason=${encodeURIComponent(reason)}`,
+    { method: 'DELETE' },
+  );
 }
 
 export async function listReviewQueue(filters: ReviewQueueFilters = {}): Promise<ReviewQueue> {

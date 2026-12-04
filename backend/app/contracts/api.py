@@ -1568,6 +1568,10 @@ class FederationPeerInfo(ApiModel):
     blocked_reason: str | None = None
     trust_cap: SourceGrade = "B"
     approval_mode: Literal["review", "auto"] = "review"
+    approval_mode_by: str | None = None
+    approval_mode_at: datetime | None = None
+    # True when auto is configured but the effective four-eyes policy suspends it.
+    auto_suspended: bool = False
     pull: bool = False
     serve: bool = False
     # The newest active key's fingerprint, for out-of-band confirmation.

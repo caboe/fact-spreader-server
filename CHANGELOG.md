@@ -18,6 +18,10 @@ the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
   narrowing, generated summaries through the optional `fs-summary` role with a versioned
   cache, version upgrades that reset approval, and peer withdrawal tombstones that withdraw
   an imported document through the normal path.
+- Federation Phase 3: the per-peer `approval_mode` with a recorded acting editor and
+  four-eyes suspension, duplicate imports that stay visible without entering the corpus, the
+  `/admin/federation` page for operators and editors, an origin filter and peer summary in
+  the editorial queue, and the federation handbook page.
 
 ## [0.1.1] - 2026-12-04
 

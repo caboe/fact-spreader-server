@@ -2022,3 +2022,40 @@ for a real content change. It is an additive optional field under the `fcp-fed/1
 sync with many metadata changes); trusting `version` alone (a same-version content change
 is exactly the integrity error the protocol requires detecting); a separate metadata
 endpoint (another round trip for the same bytes).
+
+## D111 — An adopted import records the editor who enabled adoption, not a system actor
+
+**What:** `federation_peers.approval_mode_by` and `approval_mode_at` record the editor who
+last set the policy. An import approved by `approval_mode = auto` stores that editor in
+`approved_by`, sets `approval_method = peer_adoption`, and writes an audit row with the peer,
+the document, the origin version and the effective grade. A local approval through the
+queue sets `approval_method = editor` on the same field.
+
+**Why:** the invariant requires an explicit approval by a named person; "the software
+approved it" is exactly what the invariant forbids. Persisting the policy author makes the
+adoption attributable even when the importing worker had no session, and it answers the
+editorial question "who decided this peer is trusted?". The field is the local approval
+method, so a manual approval of a formerly auto-approved document cannot keep claiming
+`peer_adoption`.
+
+**Rejected:** recording a system user (unattributable and visible in reports); reading the
+latest audit entry at import time (fragile and racy); a boolean `adopt_approvals` (cannot
+name the acting editor, D106).
+
+## D112 — A duplicate import stays visible as `duplicate` and is never adopted
+
+**What:** an imported document whose verified content hash matches a local, non-deleted
+document is stored in state `duplicate` with `duplicate_of` set, its origin kept and a
+`duplicate_suspected` warning. It can be linked or dismissed like any duplicate submission,
+and it never enters the corpus on its own. The `auto` policy refuses it.
+
+**Why:** the same report can arrive through a submission and through a peer, or through two
+peers. Approving both would index the same content twice, double its weight in retrieval and
+create two citation paths for one source. Keeping the row visible tells the editor what
+happened and lets them choose the canonical copy; silently dropping it would hide a peer's
+delivery and make withdrawal propagation unpredictable.
+
+**Rejected:** rejecting the duplicate outright (the editor cannot see which peer delivered
+it); merging into the existing document (the origin and approval records of two instances
+would collide); using the title as the key (two different reports can share a title, and the
+same report can have two).

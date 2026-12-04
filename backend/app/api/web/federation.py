@@ -67,6 +67,7 @@ async def list_peers(
     offset: int = Query(default=0, ge=0),
 ) -> FederationPeerList:
     settings = request.app.state.settings
+    four_eyes = await effective_four_eyes(session, settings)
     total = (await session.execute(select(func.count(FederationPeer.id)))).scalar_one()
     peers = list(
         (
@@ -96,7 +97,15 @@ async def list_peers(
         for row in rows:
             keys_by_peer[row.peer_id].append(row)
     return FederationPeerList(
-        data=[peer_to_api(peer, keys_by_peer[peer.id], settings=settings) for peer in peers],
+        data=[
+            peer_to_api(
+                peer,
+                keys_by_peer[peer.id],
+                settings=settings,
+                auto_suspended=four_eyes.enabled and peer.approval_mode == "auto",
+            )
+            for peer in peers
+        ],
         total=int(total),
     )
 
@@ -153,7 +162,13 @@ async def create_peer(
     )
     await session.commit()
     keys = await peer_keys(session, peer.id)
-    return peer_to_api(peer, keys, settings=settings)
+    four_eyes = await effective_four_eyes(session, settings)
+    return peer_to_api(
+        peer,
+        keys,
+        settings=settings,
+        auto_suspended=four_eyes.enabled and peer.approval_mode == "auto",
+    )
 
 
 @router.patch("/peers/{peer_id}", response_model=FederationPeerInfo)
@@ -197,6 +212,9 @@ async def update_peer(
     previous = {name: getattr(peer, name) for name in changes}
     for name, value in changes.items():
         setattr(peer, name, value)
+    if "approval_mode" in changes and changes["approval_mode"] != previous["approval_mode"]:
+        peer.approval_mode_by = principal.user_id
+        peer.approval_mode_at = utcnow()
     peer.updated_at = utcnow()
     session.add(
         AuditLog(
@@ -212,7 +230,13 @@ async def update_peer(
     )
     await session.commit()
     keys = await peer_keys(session, peer.id)
-    return peer_to_api(peer, keys, settings=settings)
+    four_eyes = await effective_four_eyes(session, settings)
+    return peer_to_api(
+        peer,
+        keys,
+        settings=settings,
+        auto_suspended=four_eyes.enabled and peer.approval_mode == "auto",
+    )
 
 
 @router.post("/peers/{peer_id}/verify", response_model=FederationPeerInfo)
@@ -248,7 +272,13 @@ async def verify_peer_endpoint(
     )
     await session.commit()
     keys = await peer_keys(session, peer.id)
-    return peer_to_api(peer, keys, settings=settings)
+    four_eyes = await effective_four_eyes(session, settings)
+    return peer_to_api(
+        peer,
+        keys,
+        settings=settings,
+        auto_suspended=four_eyes.enabled and peer.approval_mode == "auto",
+    )
 
 
 @router.post("/peers/{peer_id}/sync", status_code=202, response_model=FederationSyncAccepted)
