@@ -61,10 +61,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.1.0
+git checkout v0.2.0
 ```
 
-Replace `0.1.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.2.0` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -105,7 +105,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.1.0`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.2.0`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
@@ -284,6 +284,27 @@ sudo ufw enable
 Docker publishes container ports directly, so the firewall is not what keeps the internal
 services private; their `127.0.0.1` bindings in Compose are.
 
+A cloud firewall can also filter **outbound** traffic. Hetzner Cloud, for example, allows
+all outbound traffic only while its outbound rule list is empty; as soon as one outbound
+rule exists, every other new outbound connection is dropped. The stack needs these rules:
+
+| Direction | Protocol | Port | Why |
+| --- | --- | --- | --- |
+| Inbound | TCP | 22 | SSH; restrict the source to your admin addresses when possible |
+| Inbound | TCP | 80 | ACME HTTP-01 challenge and the redirect to HTTPS |
+| Inbound | TCP | 443 | the application, API and bundled handbook |
+| Inbound | UDP | 443 | optional HTTP/3; clients fall back to TCP when it is closed |
+| Inbound | ICMP | — | path MTU discovery and diagnostics |
+| Outbound | TCP | 80 | package repositories and certificate status |
+| Outbound | TCP | 443 | GHCR, Docker Hub, model providers and the ACME API |
+| Outbound | UDP and TCP | 53 | DNS for the host and the containers |
+| Outbound | UDP | 123 | NTP; TOTP and TLS need the correct clock |
+
+Do not open 5432, 6379, 8000, 9621 or 8443 from the internet. The Compose stack binds them
+to loopback, and ports 80 and 443 are the only public entry points. Cloud firewalls are
+stateful, so replies to an allowed connection need no separate rule; the rules above apply
+to new connections only.
+
 ## Start the stack
 
 ```bash
@@ -379,8 +400,8 @@ downgrade.
 cd /opt/fact-spreader
 make backup
 git fetch --tags
-git checkout v0.1.1
-# set APP_VERSION=0.1.1 in .env
+git checkout v0.2.0
+# set APP_VERSION=0.2.0 in .env
 docker compose pull
 docker compose up -d --no-build
 docker compose restart caddy
