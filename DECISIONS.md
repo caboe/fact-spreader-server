@@ -2133,3 +2133,24 @@ the acceptance path); running the backend on the host (LightRAG reaches the gate
 `http://backend:8000`, so the host process would not be the one it talks to); removing the
 version from `pyproject.toml` (release-check mirrors it, and the stage fixes the cause
 without changing the release rule).
+
+## D116 — The 0.2.0 gate is a local two-instance run, not two hosts
+
+**What:** On 2026-12-07 the 0.2.0 release gate ran as two independent Compose projects on
+the development host, each with its own Postgres, Redis, LightRAG, backend, two workers and
+signing key, exposed over two public HTTPS Cloudflare quick tunnels. The operator accepted
+that this replaces the two-host prerequisite for 0.2.0. The results and the exact instance,
+peer and document ids are in `docs/FEDERATION_LOCAL_ACCEPTANCE.md`; the acceptance table in
+`docs/FEDERATION_LIVE_CHECK.md` records the run.
+
+**Why:** the VPS is reserved for production and must not receive the candidate image, test
+documents, peers or instance keys. The local pair still exercised real HTTP, public TLS and
+DNS, separate databases, the real worker, both content modes, review and `auto` approval,
+withdrawal and rotation. It cannot exercise two physical hosts or independent clocks/NTP,
+so the deviation is recorded rather than presented as a two-host check.
+
+**Rejected:** installing the candidate on the production VPS (would put test data and test
+keys on the production host); calling the in-process two-app harness a release gate (no
+real HTTP, TLS or worker); treating two containers on one host as equivalent to two hosts
+(it does not cover the clock or host boundary). The default gate for later releases stays
+the two-host check.

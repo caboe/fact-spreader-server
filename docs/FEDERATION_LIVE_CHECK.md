@@ -145,22 +145,35 @@ A peer that exceeds 300 requests per minute receives `429 rate_limited` with `Re
 The sync client honours it and does not count it as a failure; five consecutive failures
 pause that peer for five minutes (`circuit_open`).
 
+## 0.2.0 local acceptance (documented deviation)
+
+The 0.2.0 gate was run on 2026-12-07 as two independent Compose instances on one development
+host, each exposed over a public HTTPS Cloudflare quick tunnel, so the production VPS stayed
+clean. The operator accepted the deviation: the run covers real HTTP, public TLS/DNS, two
+databases, two key pairs and the real worker, but not two physical hosts or independent
+clocks. The evidence is in `docs/FEDERATION_LOCAL_ACCEPTANCE.md`; the decision is D116.
+A later release should use two hosts again unless the operator repeats this decision.
+
 ## Acceptance
 
-Fill this in and keep it with the release notes:
+The table below records the 2026-12-07 local run. A later release should fill it from two
+hosts.
 
 | Check | Result |
 | --- | --- |
-| Fingerprints compared out of band, both registrations accepted | |
-| A imported B's full-text document; origin and peer approval visible | |
-| Approving the metadata-only import returned `409 no_content` | |
-| B imported A's document (reverse direction) | |
-| `auto` approved an import with `peer_adoption` and the acting editor | |
-| Withdrawal on the origin withdrew the import | |
-| Rotation: two keys published, sync still works, old key valid during overlap | |
-| Spend stayed below USD 1.00 (report the actual sum) | |
-| Two-host check accepted by the operator | |
+| Fingerprints compared out of band, both registrations accepted | Passed. B `_5k8zS3MOoRZ4nAXJnbEf2fHze00vaYJRKsrPj6ChC4`; A `m0Rxv8RcpVVl1vFYgDnfea0DAX0tCEro9ZH4_3Oumnk`; both peers `active` with `review`, trust cap B. |
+| A imported B's full-text document; origin and peer approval visible | Passed. B `doc_01M986WTYY8M05VCC6J3SXQF0K` → A `doc_01M986Y04GDXWAA0DM9C2PG5CC`; origin B, origin version 1, peer approval `2026-12-07T12:15:53.032798Z`, declared A/effective B; locally approved and indexed. |
+| Approving the metadata-only import returned `409 no_content` | Passed. A `doc_01M986ZA6NDRPZ0KHJCPN1FKTX` was `received`; approve returned 409 with `no_content`. |
+| B imported A's document (reverse direction) | Passed. A `doc_01M987501G19QAG7W9WS5A5X6D` → B `doc_01M9875PDX33MRQ5JP0DJJZMJG`; approved and indexed. |
+| `auto` approved an import with `peer_adoption` and the acting editor | Passed. B `doc_01M986ZQ7QN6HSKKE809BNB5BQ` → A `doc_01M9870AZQAK7KJ232DJX65J1F`; `approval.method=peer_adoption`, acting editor `usr_01M986REP02KVWK46G44N3AKRX`, peer approval B. |
+| Withdrawal on the origin withdrew the import | Passed after fix `29c43c3`. The first sync returned `index_removal_unavailable`; after the worker fix A `doc_01M9870AZQAK7KJ232DJX65J1F` became `withdrawn` with its origin kept. Repeated on the final image with B `doc_01M987BZSARDCX91ZJZ6656ZCV` → A `doc_01M987CXV9XQJS3YCDDS6FHE7V`. |
+| Rotation: two keys published, sync still works, old key valid during overlap | Passed. A old `key_01M986REQWN03K1WY4S3HYGE9G` retired `2026-12-08T12:21:00.781148Z`, new `key_01M9876GQD3130094TY5TYPFH5`; B refreshed both; a request signed with the old key returned 200; final syncs clean. |
+| Spend stayed below USD 1.00 (report the actual sum) | Passed. A `$0.015828`, B `$0.021411`, total `$0.037239`. |
+| Two-host check accepted by the operator | Accepted as a documented local two-instance deviation (one host; public HTTPS via two quick tunnels). The production VPS stayed clean. See `docs/FEDERATION_LOCAL_ACCEPTANCE.md` and D116. |
 
-Only after the table is accepted: bump nothing else, tag the tested commit
-(`git tag -a v0.2.0 -m "Fact Spreader 0.2.0"` when no signing key), push the tag and let the
+The tested code is `29c43c3`; the acceptance commit adds only documentation. The candidate
+is not tagged yet.
+
+Only after the table is accepted: bump nothing else, tag the release commit (the tested
+code is `29c43c3`; the acceptance commit adds documentation), push the tag and let the
 release workflow publish the images.

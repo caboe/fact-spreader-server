@@ -1,9 +1,13 @@
 # Federation Phase 4 report — hardening, operations and the release gate
 
 Date: 2026-12-04. Every Phase 4 `[agent]` check ran. The live two-host check that is the
-release gate is open: this environment is one host. No live model call was made and no
-spend was incurred; the evaluation ran in recorded mode and Schemathesis only reads the
-public API.
+release gate was open at the time: this environment is one host. No live model call was made
+and no spend was incurred; the evaluation ran in recorded mode and Schemathesis only reads
+the public API.
+
+> **Update 2026-12-07:** the 0.2.0 gate was accepted as a local two-instance run on one host
+> with two public HTTPS tunnels; see `docs/FEDERATION_LOCAL_ACCEPTANCE.md` and D116. The
+> two-host check remains the default for later releases. The candidate is still untagged.
 
 ## What was built
 
@@ -75,5 +79,7 @@ single instance (D101). The two-instance harness remains the automated evidence.
 
 ## Human check
 
-Open. Provide two hosts for the live check or accept a single-host demonstration; the release
-tag follows the two-host acceptance.
+Resolved for 0.2.0: the operator accepted a local two-instance demonstration on
+2026-12-07 (one host, public HTTPS via two tunnels; see
+`docs/FEDERATION_LOCAL_ACCEPTANCE.md`). The two-host acceptance remains the default for
+later releases. The tag is still pending operator review.
