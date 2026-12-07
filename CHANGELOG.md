@@ -5,6 +5,28 @@ All notable changes to this project are documented here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes
 the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
 
+## [0.2.1] - 2026-12-07
+
+Patch release: the federation admin page shipped without its panel and form styles, and
+the Linux install page now explains how a deployment checkout and its image tag relate.
+
+### Fixed
+
+- `/admin/federation` defined only its peer cards in the route style block, so the
+  register form, the signing-key panel and the hint and error text were transparent,
+  borderless and unspaced. The page now defines the panel, hint, label, input, select,
+  checkbox, button, details and separator rules like the other admin pages, stacks the
+  form below 720 px and wraps long key fingerprints. An e2e test checks the computed
+  panel and input styles.
+
+### Changed
+
+- The "Install on a Linux server" handbook page says that the checkout, `APP_VERSION`
+  and image tag must name the same release, that fetching tags does not switch the
+  checkout and that a released instance upgrades with `pull` and `up --no-build`. The
+  named volumes survive an upgrade; migrations are forward-only, and a change to an
+  immutable corpus model still needs an explicit re-index.
+
 ## [0.2.0] - 2026-12-07
 
 Federation (v2): two independently operated instances exchange editorially approved
@@ -50,6 +72,7 @@ Documentation-only patch: no API, contract or schema change.
   mounted from `/etc/fact-spreader/Caddyfile`, and `docker-compose.override.yml` stays out
   of Git.
 
+[0.2.1]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.2.1
 [0.2.0]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.2.0
 [0.1.1]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.1.1
 
