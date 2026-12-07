@@ -306,6 +306,57 @@ checklist, the changelog rule and the two changes that need an explicit step (a 
 model change needs a re-index; publisher and methodology list changes are versioned with
 the release).
 
+## Fast development loop
+
+The built images are the acceptance path; they are not the editing path. While a change is
+in progress, use the loop that matches it and rebuild the images once at the end
+(DECISIONS.md D115).
+
+| Change | Inner loop | Typical turnaround |
+| --- | --- | --- |
+| Backend logic | `make verify-fast`, or `make test PYTEST_ARGS="tests/unit/test_gate.py"` / `PYTEST_ARGS=--lf` | seconds |
+| Backend against the live stack | `make dev-up` once, then edit; uvicorn and the workers reload | about 1 s per save |
+| Web UI | `make web-dev`, open <http://127.0.0.1:5173> | instant (hot reload) |
+| One browser flow | `make web-e2e E2E_ARGS="tests/e2e/<spec>.spec.ts"` | one spec instead of the suite |
+| Integration tests | `make test-integration PYTEST_ARGS="tests/integration/test_api.py"` | a subset instead of 40 s |
+
+`make verify-fast` runs format check, lint, mypy, the unit tests and the OpenAPI drift check,
+without containers. `make verify` remains the gate before a commit, and the full `make
+web-e2e` plus `make stack-up` remain the live evidence.
+
+**Backend dev overlay.** `make dev-up` starts the same stack with `compose.dev.yml` on top.
+Backend and workers keep their images, ports, users and secrets, but run the checkout's
+`backend/app`, `backend/alembic`, `methodology/`, `PERSONAS.md` and the fixture corpus from
+read-only bind mounts. uvicorn reloads on a change under `backend/app`; the workers restart
+through `watchfiles`, which sends SIGINT and waits up to 30 s for the current job before it
+kills the worker (an index job killed that way appears under "Aborted indexing" and is
+restarted there). Three changes still need a step:
+
+- a new migration: `make migrate`;
+- a dependency change (`backend/uv.lock`): `make dev-up` again, which rebuilds the image;
+- a change to `methodology/` or `PERSONAS.md`: `docker compose restart backend worker`,
+  because they are read at start.
+
+`make stack-up` returns to the built images: Compose sees the different command and mounts
+and recreates backend and workers. Do that before recording live evidence; a result from
+the overlay is not evidence for the image. The overlay mounts the checkout it is started
+from, so `make dev-up` belongs to the main checkout like `make stack-up`.
+`make compose-check` keeps the overlay narrow: only `backend` and `worker`, only `command`
+and read-only bind mounts from inside the repository.
+
+**Web dev server.** `make web-dev` serves the SPA from `web/src` with hot reload and proxies
+`/v1`, `/api` and `/healthz` to the backend on `127.0.0.1:8000`, so it works against the
+image stack and the overlay alike. The handbook (`/handbook/`) and the Caddy headers exist
+only behind the edge on <https://localhost:8443>; a web change reaches the edge only through
+`make stack-up`. Playwright uses the same port with `reuseExistingServer`, so a running
+`make web-dev` is the server the end-to-end tests run against.
+
+**Image rebuilds.** A change to `backend/app` rebuilds the backend image in about two
+seconds. The dependency layer is keyed on the third-party requirements exported from
+`uv.lock`, not on `pyproject.toml`, so a release bump of the project version no longer
+reinstalls every wheel. Two builds at the same time wait for each other on the shared uv
+cache mount (`sharing=locked`); start one build at a time.
+
 ## Parallel work in Git worktrees
 
 Use a worktree for an isolated checkout, but keep **one** live stack: the one started from
@@ -329,7 +380,7 @@ the deterministic fakes, and `migrate-check` uses a second throwaway container. 
 involved, so several worktrees can run it at the same time.
 
 Run these targets only from the main checkout, because they act on the shared project or
-its fixed loopback ports: `make stack-up`, `stack-down`, `bootstrap`, `seed-fixtures`,
+its fixed loopback ports: `make stack-up`, `dev-up`, `stack-down`, `bootstrap`, `seed-fixtures`,
 `stack-smoke`, `spend`, `retention`, `backup`, `schemathesis` and `eval-live`.
 `make backup-test` and `make clean-start-test` are safe from a worktree: both create their
 own Compose project with their own ports and volumes.

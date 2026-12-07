@@ -1,0 +1,51 @@
+# Development overlay for the live stack (DECISIONS D115). Never used in production and
+# never auto-loaded: start it explicitly with `make dev-up`, return to the built images with
+# `make stack-up`.
+#
+# The backend and the workers run the checkout's code instead of the code baked into the
+# image: the source directories are bind-mounted read-only, uvicorn reloads on a change under
+# backend/app, and the workers restart through watchfiles. A Python change is live in
+# seconds without a rebuild. Everything else stays the production compose file: images,
+# network, ports, volumes, users and secrets.
+#
+# What still needs a step: a new migration (`make migrate`), a dependency change (`make
+# dev-up` rebuilds the image), and a change to methodology/ or PERSONAS.md (`docker compose
+# restart backend worker`, the files are read at start). Live acceptance evidence comes from
+# the built images (`make stack-up`), not from this overlay (docs/OPERATING.md).
+#
+# `make compose-check` validates this file: only backend and worker, read-only bind mounts
+# from inside the repository, no Docker socket, no privileges, no host network.
+
+services:
+  backend:
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --no-access-log
+      - --reload
+      - --reload-dir
+      - /app/app
+    volumes: &dev-source
+      - ./backend/app:/app/app:ro
+      - ./backend/alembic:/app/alembic:ro
+      - ./methodology:/methodology:ro
+      - ./PERSONAS.md:/PERSONAS.md:ro
+      - ./tests/fixtures/corpus:/tests/fixtures/corpus:ro
+
+  worker:
+    # SIGINT lets the worker finish its current job (app/worker.py). A job still running
+    # after the timeout is killed, exactly as in a worker crash: an index job then appears
+    # as abandoned in the editorial queue and is restarted there (docs/OPERATING.md).
+    command:
+      - watchfiles
+      - --filter
+      - python
+      - --sigint-timeout
+      - "30"
+      - python -m app.worker
+      - /app/app
+    volumes: *dev-source

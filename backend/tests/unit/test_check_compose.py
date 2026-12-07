@@ -1,0 +1,59 @@
+"""The Compose checks: production pins and the narrow development overlay (DECISIONS D115)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from app.tools.check_compose import check_dev_overlay, check_production
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _load(name: str) -> dict[str, Any]:
+    data = yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
+
+
+def test_the_committed_compose_files_pass_their_checks() -> None:
+    assert check_production(_load("docker-compose.yml")) == []
+    assert check_dev_overlay(_load("compose.dev.yml")) == []
+
+
+def test_the_dev_overlay_may_only_touch_backend_and_worker() -> None:
+    errors = check_dev_overlay({"services": {"postgres": {"command": ["postgres"]}}})
+    assert errors == ["dev overlay: service 'postgres' is not allowed"]
+
+
+def test_the_dev_overlay_cannot_change_image_ports_user_or_privileges() -> None:
+    service = {
+        "image": "python:3.12",
+        "ports": ["0.0.0.0:8000:8000"],
+        "user": "root",
+        "privileged": True,
+        "environment": {"X": "1"},
+    }
+    errors = check_dev_overlay({"services": {"backend": service}})
+    assert len(errors) == 5
+    assert all("is not allowed" in error for error in errors)
+
+
+def test_the_dev_overlay_mounts_only_read_only_sources_from_the_repository() -> None:
+    volumes = [
+        "./backend/app:/app/app",
+        "../secrets:/secrets:ro",
+        "/var/run/docker.sock:/var/run/docker.sock:ro",
+        {"type": "bind", "source": "./backend/app", "target": "/app/app"},
+    ]
+    errors = check_dev_overlay({"services": {"worker": {"volumes": volumes}}})
+    assert any("must be a read-only bind mount" in error for error in errors)
+    assert any("'../secrets' must be inside the repository" in error for error in errors)
+    assert any("Docker socket" in error for error in errors)
+    assert any("short 'src:dst:ro' syntax" in error for error in errors)
+
+
+def test_the_dev_overlay_cannot_add_top_level_volumes_or_networks() -> None:
+    errors = check_dev_overlay({"services": {}, "networks": {"host": {}}})
+    assert errors == ["dev overlay: top-level key 'networks' is not allowed"]

@@ -130,6 +130,11 @@ wrong there is summarised in §10 of the redesign notes.
    handbook from the app: `site-check` proves that the site builds and its links resolve,
    not that the prose is current. Regenerate screenshots with Playwright instead of editing
    them by hand.
+10. **Iterate fast, accept on the image.** While a change is in progress, use
+   `make verify-fast`, narrowed runs (`PYTEST_ARGS=...`, `E2E_ARGS=...`), `make web-dev`
+   and `make dev-up`. Before the commit, run `make verify`, `make stack-up` and the full
+   live checks once. A result from the dev overlay or the Vite server is not live evidence
+   (`docs/OPERATING.md`, "Fast development loop"; DECISIONS.md D115).
 
 ## Hard invariants
 
@@ -200,18 +205,22 @@ CI must run exactly them. `.env` is required for compose and is never committed.
 cp .env.example .env      # fill secrets and provider values
 make install              # uv sync --frozen (and pnpm when the web app exists)
 make stack-up             # docker compose up -d --build
+make dev-up               # same stack, backend/worker run the checkout with live reload
+make web-dev              # SPA with hot reload on 127.0.0.1:5173, proxied to the backend
 # fresh install: open the wizard with SETUP_TOKEN from .env (admin, TOTP, providers,
 # models, moderation test); make bootstrap remains the CI path
 make bootstrap            # instance, admin, providers/models, smoke API key
 make seed-fixtures        # explicitly approve and index the synthetic crime fixtures
 make stack-smoke          # live canonical, no-evidence and moderation-block checks
 make verify               # fmt/lint/typecheck, unit + integration, migrations, OpenAPI, compose
+make verify-fast          # inner loop: fmt/lint/typecheck, unit tests, OpenAPI drift
+make test PYTEST_ARGS=--lf  # narrow any pytest target; web-e2e takes E2E_ARGS="<spec>"
 make release-check        # VERSION, tag, OpenAPI, changelog and Compose images agree
 make test-integration     # Testcontainers Postgres; fake model and retrieval
 make federation-check     # two in-process instances: register, sign, sync, import
 make migrate-check        # Alembic up/down/up + drift check on a disposable Postgres
 make openapi-check        # generated docs/openapi.json is current
-make compose-check        # pinned images, no Docker socket, no host network
+make compose-check        # pinned images, no Docker socket, no host network, narrow dev overlay
 make site-check           # handbook typecheck, build, link check, public composition
 ```
 

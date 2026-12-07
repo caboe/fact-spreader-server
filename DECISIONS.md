@@ -2105,3 +2105,31 @@ repeating); an in-memory breaker (a restart would forget the failures; the peer 
 them); a global rate limit (one noisy peer must not starve the others); resolving and then
 letting the HTTP client resolve again (DNS rebinding); following redirects (a redirect
 would bypass the checked address).
+
+## D115 — A dev overlay and a version-independent dependency layer shorten the edit loop
+
+**What:** `backend/Dockerfile` installs the dependencies from a requirements file that an
+extra stage exports from `uv.lock` (`uv export --no-emit-project --no-header`, with
+hashes, installed by `uv pip sync --require-hashes`), instead of `uv sync` after copying
+`pyproject.toml` and `uv.lock`. `compose.dev.yml` is an explicit overlay (`make dev-up`)
+that runs the checkout's backend code in the existing backend and worker containers through
+read-only bind mounts, with `uvicorn --reload` and `watchfiles` for the workers.
+`make verify-fast`, `PYTEST_ARGS`, `E2E_ARGS` and `make web-dev` are the inner loop;
+`make verify`, `make stack-up` and the full live checks remain the gate and the evidence.
+
+**Why:** both lock files carry the project's own version, so the release bump to 0.2.0
+invalidated the whole dependency layer and the rebuild took 20 minutes while a second build
+held the uv cache lock. The exported list is identical across version bumps (checked by
+building with a bumped version: the install step is `CACHED`) and installs the same 60
+packages as before. A Python change otherwise means a rebuild and a container recreate per
+edit; with the overlay it is live in under a second. The overlay changes only `command` and
+read-only mounts, so the stack it runs is otherwise the production one, and
+`make compose-check` enforces that.
+
+**Rejected:** `docker compose watch` (needs a running foreground watcher per session and
+syncs into the container layer, which a recreate silently discards); an auto-loaded
+`docker-compose.override.yml` (every `docker compose up` would run unbaked code, including
+the acceptance path); running the backend on the host (LightRAG reaches the gateway at
+`http://backend:8000`, so the host process would not be the one it talks to); removing the
+version from `pyproject.toml` (release-check mirrors it, and the stage fixes the cause
+without changing the release rule).

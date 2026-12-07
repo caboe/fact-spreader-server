@@ -13,15 +13,21 @@ export TESTCONTAINERS_RYUK_DISABLED := true
 # Astro telemetry writes outside the workspace and is irrelevant in tests and builds.
 export ASTRO_TELEMETRY_DISABLED := 1
 COMPOSE := docker compose
+# The development overlay (compose.dev.yml, DECISIONS D115): checkout code, live reload.
+COMPOSE_DEV := $(COMPOSE) -f docker-compose.yml -f compose.dev.yml
 WEB := web
 SITE := site
 API_KEY_FILE := .local/api-key
 EVAL_API_KEY_FILE ?= .local/eval-api-key
+# Narrow a test run while iterating, e.g. PYTEST_ARGS="tests/unit/test_gate.py -k stale"
+# or PYTEST_ARGS=--lf; E2E_ARGS="tests/e2e/check.spec.ts". Empty means the whole suite.
+PYTEST_ARGS ?=
+E2E_ARGS ?=
 
 .PHONY: install fmt fmt-check lint typecheck test test-integration federation-check \
 	migrate migrate-check \
 	openapi openapi-check compose-check web-install web-check web-e2e site-install site-check \
-	verify stack-up \
+	verify verify-fast stack-up dev-up web-dev \
 	stack-down stack-logs bootstrap seed-fixtures stack-smoke spend clean \
 	eval-check eval-recorded eval-live backup backup-test clean-start-test schemathesis \
 	release-check
@@ -47,10 +53,10 @@ typecheck:
 	cd $(BACKEND) && uv run mypy app
 
 test:
-	cd $(BACKEND) && uv run pytest -m "not integration and not live"
+	cd $(BACKEND) && uv run pytest -m "not integration and not live" $(PYTEST_ARGS)
 
 test-integration:
-	cd $(BACKEND) && uv run pytest -m "integration and not federation and not live"
+	cd $(BACKEND) && uv run pytest -m "integration and not federation and not live" $(PYTEST_ARGS)
 
 # Two real application instances, two databases, signed pulls and an import. The harness
 # injects the transport, so it opens no socket and uses no model (IMPLEMENT_V2 §1).
@@ -77,6 +83,7 @@ release-check:
 
 compose-check:
 	$(COMPOSE) config -q
+	$(COMPOSE_DEV) config -q
 	cd $(BACKEND) && uv run python -m app.tools.check_compose
 
 web-install:
@@ -88,7 +95,13 @@ web-check:
 	git diff --exit-code -- $(WEB)/src/lib/openapi.d.ts
 
 web-e2e:
-	cd $(WEB) && pnpm test:e2e
+	cd $(WEB) && pnpm test:e2e $(E2E_ARGS)
+
+# The SPA from source with hot reload on http://127.0.0.1:5173; /v1, /api and /healthz are
+# proxied to the backend on 127.0.0.1:8000. Playwright reuses this server. The handbook and
+# the Caddy edge are only in the built stack (docs/OPERATING.md, "Fast development loop").
+web-dev:
+	cd $(WEB) && pnpm dev
 
 site-install:
 	cd $(SITE) && pnpm install --frozen-lockfile --store-dir $(CURDIR)/.local/pnpm-store
@@ -103,8 +116,16 @@ site-check:
 
 verify: fmt-check lint typecheck test test-integration federation-check migrate-check openapi-check compose-check web-check site-check
 
+# The inner loop: seconds, no containers. `make verify` is still the gate before a commit.
+verify-fast: fmt-check lint typecheck test openapi-check
+
 stack-up:
 	$(COMPOSE) up -d --build
+
+# The same stack with the development overlay: backend and workers run the checkout's code
+# and reload on change. `make stack-up` returns to the built images (main checkout only).
+dev-up:
+	$(COMPOSE_DEV) up -d --build
 
 stack-down:
 	$(COMPOSE) down
