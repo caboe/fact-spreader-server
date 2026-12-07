@@ -7,10 +7,10 @@
 > wins.
 
 **Status:** approved 2026-12-04 after a full review; Phases 1-3 accepted, Phase 4 agent
-checks complete, release candidate 0.2.0 prepared and not tagged. On 2026-12-07 the operator
-accepted a local two-instance run as the 0.2.0 gate (one host, public HTTPS via two tunnels;
-D116, `docs/FEDERATION_LOCAL_ACCEPTANCE.md`); the two-host check remains the default for
-later releases. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
+checks complete, 0.2.0 tagged `v0.2.0` and released on 2026-12-07. The operator accepted a
+local two-instance run as the 0.2.0 gate (one host, public HTTPS via two tunnels; D116,
+`docs/FEDERATION_LOCAL_ACCEPTANCE.md`); the two-host check remains the default for later
+releases. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
 approval required by invariant 5 (D106).
 
 ---

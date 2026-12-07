@@ -199,7 +199,7 @@ VPS.
 
 ## Next step
 
-The candidate is not tagged. After the operator reviews this report, tag the release
-commit (the tested code is `29c43c3`; this acceptance commit adds documentation), push it,
-and let the release workflow publish the images. Install the production VPS from those
-images with fresh volumes; it never receives the local test data or keys.
+The release is tagged `v0.2.0` (2026-12-07); the tested code is `29c43c3` and the
+acceptance and handbook commits add documentation. The release workflow published the
+images. Install the production VPS from those images with fresh volumes; it never receives
+the local test data or keys.

@@ -7,7 +7,7 @@ the public API.
 
 > **Update 2026-12-07:** the 0.2.0 gate was accepted as a local two-instance run on one host
 > with two public HTTPS tunnels; see `docs/FEDERATION_LOCAL_ACCEPTANCE.md` and D116. The
-> two-host check remains the default for later releases. The candidate is still untagged.
+> two-host check remains the default for later releases. 0.2.0 is released as `v0.2.0`.
 
 ## What was built
 
@@ -82,4 +82,4 @@ single instance (D101). The two-instance harness remains the automated evidence.
 Resolved for 0.2.0: the operator accepted a local two-instance demonstration on
 2026-12-07 (one host, public HTTPS via two tunnels; see
 `docs/FEDERATION_LOCAL_ACCEPTANCE.md`). The two-host acceptance remains the default for
-later releases. The tag is still pending operator review.
+later releases. 0.2.0 is tagged `v0.2.0` (2026-12-07).

@@ -171,8 +171,8 @@ hosts.
 | Spend stayed below USD 1.00 (report the actual sum) | Passed. A `$0.015828`, B `$0.021411`, total `$0.037239`. |
 | Two-host check accepted by the operator | Accepted as a documented local two-instance deviation (one host; public HTTPS via two quick tunnels). The production VPS stayed clean. See `docs/FEDERATION_LOCAL_ACCEPTANCE.md` and D116. |
 
-The tested code is `29c43c3`; the acceptance commit adds only documentation. The candidate
-is not tagged yet.
+The tested code is `29c43c3`; the release is `v0.2.0` (tagged 2026-12-07), and the release
+workflow published the images.
 
 Only after the table is accepted: bump nothing else, tag the release commit (the tested
 code is `29c43c3`; the acceptance commit adds documentation), push the tag and let the
