@@ -80,6 +80,20 @@ async def test_the_request_connects_to_the_checked_address_with_the_public_host(
 
 
 @pytest.mark.asyncio
+async def test_an_ipv6_address_keeps_the_host_header_brackets() -> None:
+    settings = _settings()
+    url, headers, extensions = await prepare_target(
+        "https://[2606:4700:4700::1111]:8443/v1/instance",
+        settings=settings,
+        transport=None,
+        resolver=_resolver("2606:4700:4700::1111"),
+    )
+    assert url == "https://[2606:4700:4700::1111]:8443/v1/instance"
+    assert headers == {"Host": "[2606:4700:4700::1111]:8443"}
+    assert extensions == {"sni_hostname": "2606:4700:4700::1111"}
+
+
+@pytest.mark.asyncio
 async def test_an_injected_transport_is_not_resolved_or_rewritten() -> None:
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={}))
     url, headers, extensions = await prepare_target(

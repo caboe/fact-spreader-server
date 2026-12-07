@@ -5,27 +5,27 @@ All notable changes to this project are documented here. The format follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes
 the section whose version matches the tagged `VERSION` (`docs/RELEASING.md`).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
-### Added
+Federation (v2): two independently operated instances exchange editorially approved
+documents by pull, with signed requests and a local approval decision for every import.
+This release adds the instance Ed25519 identity and key publication, peer registration and
+verification, the signed export surface (manifest, change feed, document bundle), an
+append-only change log with HMAC cursors, the `federation_sync` worker job, the three
+content modes (metadata only, excerpt, full text) with hash verification, generated
+summaries through the optional `fs-summary` role, withdrawal tombstones, per-peer
+`approval_mode` (`review`/`auto`), the trust cap, duplicate handling, key rotation with a
+24-hour overlap, per-peer rate limiting and a circuit breaker, the private-address guard
+with an exact CIDR allowlist, the `/admin/federation` page, the editorial origin badge and
+peer description, and the federation handbook page.
 
-- Federation (v2) Phase 1: the instance Ed25519 identity published in `GET /v1/instance`,
-  signed peer registration and verification, the signed export surface (manifest, change
-  feed, document bundle), an append-only change log with HMAC cursors, and a
-  `federation_sync` job that imports `metadata_only` documents into the review queue.
-  `make federation-check` runs two instances against each other.
-- Federation Phase 2: full-text and excerpt import with hash verification, receiver-side
-  narrowing, generated summaries through the optional `fs-summary` role with a versioned
-  cache, version upgrades that reset approval, and peer withdrawal tombstones that withdraw
-  an imported document through the normal path.
-- Federation Phase 3: the per-peer `approval_mode` with a recorded acting editor and
-  four-eyes suspension, duplicate imports that stay visible without entering the corpus, the
-  `/admin/federation` page for operators and editors, an origin filter and peer summary in
-  the editorial queue, and the federation handbook page.
-- Federation Phase 4: operator-triggered key rotation with a 24-hour overlap and peer
-  self-healing, per-peer rate limiting, retries and a circuit breaker, the private-address
-  guard with an exact CIDR allowlist, a blocked-peer alert in the editorial queue, and the
-  CSV content type documented for the audit export.
+`make federation-check` runs two in-process instances against each other. The live
+two-host check is the release gate described in `docs/FEDERATION_LIVE_CHECK.md`.
+
+### Fixed
+
+- `GET /v1/config/audit/export` documents `text/csv` in addition to JSON, so a contract
+  checker no longer reports the CSV response as undocumented.
 
 ## [0.1.1] - 2026-12-04
 
@@ -47,6 +47,7 @@ Documentation-only patch: no API, contract or schema change.
   mounted from `/etc/fact-spreader/Caddyfile`, and `docker-compose.override.yml` stays out
   of Git.
 
+[0.2.0]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.2.0
 [0.1.1]: https://github.com/caboe/fact-spreader-server/releases/tag/v0.1.1
 
 ## [0.1.0] - 2026-12-01

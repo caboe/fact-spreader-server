@@ -87,8 +87,11 @@ def normalize_base_url(base_url: str, settings: Settings) -> str:
     path = parsed.path.rstrip("/")
     if path:
         raise AppError(422, "invalid_base_url", "A base URL must be an origin without a path.")
+    host = parsed.hostname.lower()
+    if ":" in host:  # IPv6 literal: the URL needs brackets
+        host = f"[{host}]"
     port = f":{parsed.port}" if parsed.port else ""
-    return f"{parsed.scheme}://{parsed.hostname.lower()}{port}"
+    return f"{parsed.scheme}://{host}{port}"
 
 
 def _parse_datetime(value: Any, field: str) -> datetime:
@@ -125,10 +128,18 @@ def parse_instance_document(payload: dict[str, Any]) -> InstanceDocument:
     if not isinstance(raw_keys, list) or not raw_keys:
         raise AppError(422, "unsupported_version", "The peer publishes no federation keys.")
     keys: list[PublishedKey] = []
+    seen_kids: set[str] = set()
     for item in raw_keys:
         if not isinstance(item, dict):
             raise AppError(422, "unsupported_version", "A published key is malformed.")
         kid = str(item.get("kid") or "")
+        if not kid or kid in seen_kids:
+            raise AppError(
+                422,
+                "unsupported_version",
+                "The peer's key list has a missing or duplicate key id.",
+            )
+        seen_kids.add(kid)
         public_key = str(item.get("public_key") or "")
         if item.get("alg", "Ed25519") != "Ed25519":
             raise AppError(422, "unsupported_version", "Only Ed25519 keys are accepted.")

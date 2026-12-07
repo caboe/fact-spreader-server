@@ -7,7 +7,8 @@
 > wins.
 
 **Status:** approved 2026-12-04 after a full review; Phases 1-3 accepted, Phase 4 agent
-checks complete and the live two-host release gate open. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
+checks complete, release candidate 0.2.0 prepared and not tagged. The live two-host release
+gate is open. Budget approved on 2026-12-04 (§3). The human confirmed that the per-peer approval mode is the explicit
 approval required by invariant 5 (D106).
 
 ---

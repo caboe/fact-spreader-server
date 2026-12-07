@@ -75,8 +75,9 @@ Three kinds of request share one API:
 The v1 planning gate was satisfied before code was written. The v2 federation plan in
 `IMPLEMENT_V2.md` and `PROTOCOL.md` §17 was approved on 2026-12-04. Phases 1-3 are accepted (`docs/PHASE_V2_1_REPORT.md` through
 `docs/PHASE_V2_3_REPORT.md`). Phase 4's agent checks are complete
-(`docs/PHASE_V2_4_REPORT.md`); the live two-host check that is the release gate is open. At
-every `[human]` check, stop and ask; do not continue on your own.
+(`docs/PHASE_V2_4_REPORT.md`); release candidate 0.2.0 is prepared and not tagged. The live
+two-host check in `docs/FEDERATION_LIVE_CHECK.md` is the release gate and is open. At every
+`[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 

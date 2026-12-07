@@ -98,7 +98,8 @@ async def prepare_target(
     if parsed.port:
         netloc = f"{netloc}:{parsed.port}"
     send_url = urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, ""))
-    authority = host if parsed.port is None else f"{host}:{parsed.port}"
+    authority_host = f"[{host}]" if ":" in host else host
+    authority = authority_host if parsed.port is None else f"{authority_host}:{parsed.port}"
     headers = {"Host": authority}
     extensions: dict[str, Any] = {"sni_hostname": host} if parsed.scheme == "https" else {}
     return send_url, headers, extensions

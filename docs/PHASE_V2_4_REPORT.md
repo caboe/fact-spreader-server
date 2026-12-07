@@ -32,13 +32,16 @@ public API.
   no e-mail channel; the in-app banner and the audit row are the editor notification.
 - **Contract fix.** `GET /v1/config/audit/export` documents `text/csv` as well as JSON,
   which Schemathesis had reported as an undocumented content type.
+- **Peer-document validation.** A published key list with a missing or duplicate key id is
+  rejected before any key row is written, and an IPv6 base URL keeps its brackets in the
+  stored URL and the signed `Host` header.
 
 ## What ran
 
 | Check | Result |
 | --- | --- |
-| `make federation-check` | 35 passed (22 two-instance, 8 summary, 2 change-log/migration, 1 identity, 2 client/net unit) |
-| Unit suite | 211 passed |
+| `make federation-check` | 35 passed (23 two-instance, 8 summary, 2 change-log/migration, 2 identity) |
+| Unit suite | 215 passed (including 15 federation client/net/peer tests) |
 | Integration suite without the federation marker | 109 passed |
 | `make eval-recorded` | reproduces the committed baseline (accuracy 0.640, macro-F1 0.625, no live call) |
 | `make schemathesis` | **408 / 408 checks passed, 47 operations**, against the live stack |
@@ -59,8 +62,16 @@ the signed happy path and asserts the unsigned `401` for all three.
 The plan's release gate is a human live check on **two hosts**: confirm the fingerprint out
 of band, import one document each way, exercise `review` and `auto`, and accept the result
 inside the approved budget (USD 1.00, hard stop USD 2.00). This environment provides one
-host, so that check is not run and the release is not tagged. The project's own stack stays a
+host, so that check is not run and the release is not tagged. The exact commands and the
+acceptance table are in `docs/FEDERATION_LIVE_CHECK.md`. The project's own stack stays a
 single instance (D101). The two-instance harness remains the automated evidence.
+
+## Release candidate
+
+`VERSION`, the package metadata, Compose and the OpenAPI document are at 0.2.0, and
+`CHANGELOG.md` has the 0.2.0 section. `make release-check` passes for 0.2.0 and reports
+"not tagged". The exact two-host commands and the acceptance table are in
+`docs/FEDERATION_LIVE_CHECK.md`; nothing is tagged until that table is accepted.
 
 ## Human check
 
