@@ -26,6 +26,9 @@ two-host check is the release gate described in `docs/FEDERATION_LIVE_CHECK.md`.
 
 - `GET /v1/config/audit/export` documents `text/csv` in addition to JSON, so a contract
   checker no longer reports the CSV response as undocumented.
+- A `federation_sync` job now receives the worker's LightRAG client. Withdrawing an import
+  that was already indexed removes its corpus entry instead of retrying
+  `index_removal_unavailable` forever; the live gate found the missing argument.
 
 ## [0.1.1] - 2026-12-04
 

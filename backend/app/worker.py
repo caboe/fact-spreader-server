@@ -100,6 +100,22 @@ async def fail_or_retry(
     await session.commit()
 
 
+async def _run_federation_sync(session: AsyncSession, settings: Settings, job: JobRow) -> None:
+    """Run a sync job with a LightRAG client.
+
+    A tombstone has to remove the indexed content before the import is withdrawn. Without
+    the client the sync refuses with ``index_removal_unavailable`` and retries forever; the
+    first live gate run found exactly that because the worker omitted the argument.
+    """
+    await run_federation_sync_job(
+        session,
+        settings=settings,
+        transport=None,
+        job=job,
+        lightrag=LightRAGClient(settings),
+    )
+
+
 async def run_once(database: Database, settings: Settings, worker_id: str) -> bool:
     async with database.session_factory() as claim_session:
         job = await claim_job(claim_session, worker_id)
@@ -144,7 +160,7 @@ async def run_once(database: Database, settings: Settings, worker_id: str) -> bo
                 logger.info("job_done", extra={"event": "job", "job_id": job.id})
                 return True
             if job.kind == "federation_sync":
-                await run_federation_sync_job(session, settings=settings, transport=None, job=job)
+                await _run_federation_sync(session, settings, job)
                 await mark_job_done(session, job.id)
                 await session.commit()
                 logger.info("job_done", extra={"event": "job", "job_id": job.id})
