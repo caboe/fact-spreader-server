@@ -138,6 +138,9 @@ const en: Catalog = {
   'totp.re_enrol': 'Re-enrol authenticator',
   'totp.re_enrol_hint': 'Lost the authenticator? Enrol a new one here; the old secret stops working immediately.',
   'totp.done': 'Continue',
+  'totp.password': 'Account password',
+  'totp.current_code': 'Current code (or recovery code)',
+  'totp.reauth_hint': 'Confirm your password to change the second factor.',
   'totp.banner': 'Two-factor authentication is required for this account.',
   'totp.enable': 'Set up TOTP',
 
@@ -866,6 +869,9 @@ const de: Catalog = {
   'totp.re_enrol': 'Authenticator neu einrichten',
   'totp.re_enrol_hint': 'Authenticator verloren? Hier neu einrichten; das alte Geheimnis wird sofort ungültig.',
   'totp.done': 'Weiter',
+  'totp.password': 'Kontopasswort',
+  'totp.current_code': 'Aktueller Code (oder Wiederherstellungscode)',
+  'totp.reauth_hint': 'Bestätige dein Passwort, um den zweiten Faktor zu ändern.',
   'totp.banner': 'Für dieses Konto ist Zwei-Faktor-Authentifizierung erforderlich.',
   'totp.enable': 'TOTP einrichten',
 
@@ -1597,6 +1603,9 @@ const fr: Catalog = {
   'totp.re_enrol': 'Réenrôler l’authentificateur',
   'totp.re_enrol_hint': 'Authentificateur perdu ? Enrôlez-en un nouveau ici ; l’ancien secret cesse immédiatement de fonctionner.',
   'totp.done': 'Continuer',
+  'totp.password': 'Mot de passe du compte',
+  'totp.current_code': 'Code actuel (ou code de récupération)',
+  'totp.reauth_hint': 'Confirmez votre mot de passe pour modifier le second facteur.',
   'totp.banner': "L'authentification à deux facteurs est requise pour ce compte.",
   'totp.enable': 'Configurer le TOTP',
 
@@ -2328,6 +2337,9 @@ const es: Catalog = {
   'totp.re_enrol': 'Volver a registrar el autenticador',
   'totp.re_enrol_hint': '¿Perdiste el autenticador? Registra uno nuevo aquí; el secreto anterior deja de funcionar de inmediato.',
   'totp.done': 'Continuar',
+  'totp.password': 'Contraseña de la cuenta',
+  'totp.current_code': 'Código actual (o código de recuperación)',
+  'totp.reauth_hint': 'Confirma tu contraseña para cambiar el segundo factor.',
   'totp.banner': 'Esta cuenta requiere autenticación en dos pasos.',
   'totp.enable': 'Configurar TOTP',
 

@@ -28,7 +28,7 @@ from app.contracts.api import (
 from app.db.models import Document, DocumentVersion
 from app.retrieval.lightrag import RetrievalChunk
 from app.retrieval.relevance import RelevantRetriever
-from app.services.source_refs import parse_source
+from app.services.source_refs import parse_source, parse_sources
 
 
 @dataclass
@@ -63,9 +63,10 @@ class RawRetrievalService:
         if include_graph:
             for item in [*result.entities, *result.relationships]:
                 file_path = item.get("file_path")
-                source = parse_source(file_path if isinstance(file_path, str) else None)
-                if source is not None:
-                    sources.add(source)
+                if isinstance(file_path, str):
+                    # LightRAG joins shared graph records with ``<SEP>``; a record shared
+                    # with the kept document is live even when its first source is not.
+                    sources.update(parse_sources(file_path))
 
         live = await self._live_documents(sources)
         grouped: dict[tuple[str, int], RawRetrievalDocument] = {}
@@ -174,8 +175,8 @@ class RawRetrievalService:
         dropped = 0
         for item in items:
             file_path = item.get("file_path")
-            source = parse_source(file_path if isinstance(file_path, str) else None)
-            if source is not None and source in live:
+            item_sources = parse_sources(file_path if isinstance(file_path, str) else None)
+            if any(source in live for source in item_sources):
                 kept.append(item)
             else:
                 dropped += 1

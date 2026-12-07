@@ -11,9 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.core.ids import utcnow
+from app.core.ids import new_id, utcnow
+from app.core.ratelimit import (
+    LOGIN_PER_EMAIL_MINUTE,
+    LOGIN_PER_IP_MINUTE,
+    TOTP_PER_USER_MINUTE,
+)
 from app.core.security import hash_token, verify_password
-from app.db.models import SessionToken, User
+from app.db.models import AuditLog, SessionToken, User
 from app.db.session import get_session
 from app.services.auth import (
     SESSION_COOKIE,
@@ -29,12 +34,41 @@ from app.services.auth import (
     encrypt_totp_secret,
     hash_ip,
     new_recovery_codes,
+    require_session,
     totp_required,
+    verify_reauth,
     verify_totp,
 )
 
 router = APIRouter(prefix="/api", tags=["web-auth"])
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]
+SessionPrincipal = Annotated[Principal, Depends(require_session)]
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+async def _limit(request: Request, key: str, limit: int) -> None:
+    """Spend one auth attempt from the per-key budget (audit finding M2)."""
+    limiter = getattr(request.app.state, "auth_limiter", None)
+    if limiter is not None:
+        await limiter.hit(key, limit=limit)
+
+
+def _audit(session: AsyncSession, *, actor_id: str, action: str) -> None:
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action=action,
+            object_type="user",
+            object_id=actor_id,
+            detail={},
+            created_at=utcnow(),
+        )
+    )
 
 
 class LoginRequest(BaseModel):
@@ -43,8 +77,19 @@ class LoginRequest(BaseModel):
     totp_code: str | None = Field(default=None, max_length=64)
 
 
+class TotpSetupRequest(BaseModel):
+    # Re-authentication: the account password, plus the current code when TOTP is already
+    # active (re-enrollment). A stolen session alone cannot start a new enrollment.
+    password: str = Field(min_length=1, max_length=500)
+    code: str | None = Field(default=None, max_length=64)
+
+
 class TotpConfirmRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=500)
+    # The code from the new secret being enrolled.
     code: str = Field(min_length=6, max_length=64)
+    # The current factor, only required when replacing an active enrollment.
+    current_code: str | None = Field(default=None, max_length=64)
 
 
 class TotpDisableRequest(BaseModel):
@@ -58,7 +103,10 @@ async def login(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> JSONResponse:
-    user = await authenticate_password(session, body.email, body.password)
+    email = body.email.casefold().strip()
+    await _limit(request, f"login:ip:{_client_ip(request)}", LOGIN_PER_IP_MINUTE)
+    await _limit(request, f"login:email:{email}", LOGIN_PER_EMAIL_MINUTE)
+    user = await authenticate_password(session, email, body.password)
     if user is None:
         raise AppError(401, "invalid_credentials", "Email or password is incorrect.")
     effective = effective_permissions(user)
@@ -70,7 +118,7 @@ async def login(
         if not valid:
             raise AppError(401, "invalid_totp", "The TOTP or recovery code is invalid.")
         if recovery:
-            await session.commit()
+            _audit(session, actor_id=user.id, action="recovery_code_used")
     client = request.client.host if request.client else "unknown"
     _token, raw, csrf = await create_session(
         session,
@@ -91,6 +139,7 @@ async def login(
         },
         "csrf_token": csrf,
         "totp_setup_required": setup_required,
+        "totp_enabled": user.totp_enabled,
     }
     json_response = JSONResponse(content=payload)
     json_response.set_cookie(
@@ -141,6 +190,7 @@ async def session_info(
         },
         "csrf_token": csrf,
         "totp_setup_required": pending,
+        "totp_enabled": principal.totp_enabled,
     }
 
 
@@ -173,17 +223,32 @@ async def _load_user(session: AsyncSession, principal: Principal) -> User:
 
 @router.post("/auth/totp/setup")
 async def totp_setup(
+    body: TotpSetupRequest,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: SessionPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, str]:
+    """Stage a new TOTP secret; the active secret stays valid until ``confirm``.
+
+    Session-only plus password/TOTP re-authentication: a device token, an API key, or a
+    stolen cookie alone cannot replace the owner's second factor (audit finding H3).
+    """
     import pyotp
 
+    await _limit(request, f"totp:{principal.user_id}", TOTP_PER_USER_MINUTE)
     user = await _load_user(session, principal)
+    verify_reauth(
+        user,
+        password=body.password,
+        code=body.code,
+        settings=request.app.state.settings,
+    )
     secret = pyotp.random_base32()
-    user.totp_secret_enc = encrypt_totp_secret(request.app.state.settings, secret)
-    user.totp_enabled = False
+    # Never overwrite the active factor here: a caller who cannot confirm must not be able
+    # to lock the owner out. ``totp_enabled`` and ``totp_secret_enc`` are unchanged.
+    user.totp_pending_enc = encrypt_totp_secret(request.app.state.settings, secret)
     user.updated_at = utcnow()
+    _audit(session, actor_id=user.id, action="totp_setup_started")
     await session.commit()
     uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=TOTP_ISSUER)
     return {"secret": secret, "otpauth_uri": uri}
@@ -193,21 +258,32 @@ async def totp_setup(
 async def totp_confirm(
     body: TotpConfirmRequest,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: SessionPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, object]:
     import pyotp
 
+    await _limit(request, f"totp:{principal.user_id}", TOTP_PER_USER_MINUTE)
     user = await _load_user(session, principal)
-    if not user.totp_secret_enc:
+    verify_reauth(
+        user,
+        password=body.password,
+        code=body.current_code,
+        settings=request.app.state.settings,
+    )
+    if not user.totp_pending_enc:
         raise AppError(422, "totp_not_setup", "Start TOTP setup first.")
-    secret = decrypt_totp_secret(request.app.state.settings, user.totp_secret_enc)
-    if not pyotp.TOTP(secret).verify(body.code.strip(), valid_window=1):
+    pending = decrypt_totp_secret(request.app.state.settings, user.totp_pending_enc)
+    if not pyotp.TOTP(pending).verify(body.code.strip(), valid_window=1):
         raise AppError(401, "invalid_totp", "The TOTP code is invalid.")
     plain, hashed = new_recovery_codes()
+    user.totp_secret_enc = user.totp_pending_enc
+    user.totp_pending_enc = None
+    user.totp_last_counter = None
     user.totp_enabled = True
     user.totp_recovery_codes = hashed
     user.updated_at = utcnow()
+    _audit(session, actor_id=user.id, action="totp_enabled")
     await session.commit()
     return {"enabled": True, "recovery_codes": plain}
 
@@ -216,19 +292,23 @@ async def totp_confirm(
 async def totp_disable(
     body: TotpDisableRequest,
     request: Request,
-    principal: CurrentPrincipal,
+    principal: SessionPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, bool]:
+    await _limit(request, f"totp:{principal.user_id}", TOTP_PER_USER_MINUTE)
     user = await _load_user(session, principal)
     if not verify_password(body.password, user.password_hash):
         raise AppError(401, "invalid_credentials", "The password is incorrect.")
-    valid, _recovery = verify_totp(user, body.code, request.app.state.settings)
+    valid, _recovery = verify_totp(user, body.code, request.app.state.settings, single_use=False)
     if not valid:
         raise AppError(401, "invalid_totp", "The TOTP or recovery code is invalid.")
     user.totp_enabled = False
     user.totp_secret_enc = None
+    user.totp_pending_enc = None
+    user.totp_last_counter = None
     user.totp_recovery_codes = []
     user.updated_at = utcnow()
+    _audit(session, actor_id=user.id, action="totp_disabled")
     await session.commit()
     return {"enabled": False}
 
@@ -241,4 +321,5 @@ async def me(principal: CurrentPrincipal) -> dict[str, object]:
         "display_name": principal.display_name,
         "permissions": sorted(principal.permissions),
         "via": principal.via,
+        "totp_enabled": principal.totp_enabled,
     }

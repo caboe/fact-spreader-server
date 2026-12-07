@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.ids import sha256_text
 from app.services.federation.content import build_content, select_excerpt
+from app.services.federation.export import build_bundle
 from app.services.federation.sync import effective_grade
 
 
@@ -72,3 +75,35 @@ def test_the_trust_cap_is_the_worse_of_declared_and_cap() -> None:
         "declared_grade": "D",
         "trust_cap": "B",
     }
+
+
+@pytest.mark.parametrize(
+    ("via_instance_id", "origin_instance_id", "origin_document_id"),
+    [
+        ("inst_peer", "inst_peer", "doc_peer"),  # imported: never re-exported
+        (None, "inst_peer", "doc_peer"),  # the origin instance is not this one
+        (None, "inst_own", "doc_peer"),  # the origin document is not this row
+    ],
+)
+async def test_a_document_this_instance_does_not_own_cannot_be_exported(
+    via_instance_id: str | None, origin_instance_id: str, origin_document_id: str
+) -> None:
+    """H7: an imported or foreign document must never be served as locally authored."""
+    document = SimpleNamespace(
+        id="doc_own",
+        deleted=False,
+        state="approved",
+        via_instance_id=via_instance_id,
+        origin_instance_id=origin_instance_id,
+        origin_document_id=origin_document_id,
+    )
+    with pytest.raises(AppError) as refused:
+        await build_bundle(  # type: ignore[arg-type]
+            document,
+            None,
+            instance=SimpleNamespace(id="inst_own"),
+            settings=_settings(),
+            session=SimpleNamespace(),
+        )
+    assert refused.value.status == 403
+    assert refused.value.code == "not_owned"

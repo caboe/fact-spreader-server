@@ -10,8 +10,12 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# The placeholder that used to be accepted silently. Production must replace it: the same
+# value protects provider keys, TOTP seeds and the federation signing key (finding M5).
+INSECURE_DEFAULT_APP_SECRET = "dev-only-change-me-please-32-bytes-min"
 
 
 class Settings(BaseSettings):
@@ -26,7 +30,7 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     public_base_url: str = "http://127.0.0.1:8000"
-    app_secret_key: SecretStr = SecretStr("dev-only-change-me-please-32-bytes-min")
+    app_secret_key: SecretStr = SecretStr(INSECURE_DEFAULT_APP_SECRET)
 
     # --- storage ---------------------------------------------------------------
     database_url: str = "postgresql+asyncpg://factspreader:factspreader@localhost:5432/app"
@@ -99,6 +103,11 @@ class Settings(BaseSettings):
     url_fetch_timeout_seconds: float = 10.0
     url_fetch_max_bytes: int = 20_000_000
     upload_max_bytes: int = 20_000_000
+    # Parser bounds before extraction: a page cap keeps a 20k-page PDF from blocking the
+    # event loop, and the ZIP cap rejects a DOCX decompression bomb (finding H5).
+    pdf_max_pages: int = 200
+    docx_max_uncompressed_bytes: int = 100_000_000
+    zip_max_compression_ratio: int = 200
     # Extraction quality flags. Both are off until the real-document evaluation supports
     # enabling them; the legacy parser remains the fallback in either case.
     html_main_content_enabled: bool = False
@@ -174,6 +183,24 @@ class Settings(BaseSettings):
     def secret_material(self) -> bytes:
         """Derive Fernet/session material from the deployment secret."""
         return self.app_secret_key.get_secret_value().encode("utf-8")
+
+    @model_validator(mode="after")
+    def _production_must_not_use_dev_defaults(self) -> Settings:
+        """Refuse to start a production instance with the public placeholder secret.
+
+        The placeholder is fine for tests and a throwaway dev volume, but in production it
+        would mean every deployment shares the key that encrypts provider keys, TOTP seeds
+        and the federation signing key (finding M5).
+        """
+        if self.app_env != "production":
+            return self
+        secret = self.app_secret_key.get_secret_value()
+        if secret == INSECURE_DEFAULT_APP_SECRET or len(secret) < 32:
+            raise ValueError(
+                "APP_SECRET_KEY must be set to a random value of at least 32 characters "
+                "when APP_ENV=production."
+            )
+        return self
 
 
 @lru_cache(maxsize=1)

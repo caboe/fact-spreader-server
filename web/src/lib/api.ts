@@ -31,6 +31,7 @@ export interface SessionInfo {
   user: { id: string; email: string; display_name: string; permissions: string[] };
   csrf_token: string;
   totp_setup_required: boolean;
+  totp_enabled: boolean;
 }
 
 export class ApiError extends Error {
@@ -280,16 +281,27 @@ export async function chatStream(
   return { jobId };
 }
 
-export async function startTotpSetup(): Promise<{ secret: string; otpauth_uri: string }> {
-  return request('/api/auth/totp/setup', { method: 'POST' });
+// Changing the second factor re-authenticates the session: the server requires the account
+// password and, when a factor is already active, the current TOTP/recovery code. The new
+// secret stays pending until `confirmTotp` verifies a code from it (audit finding H3).
+export async function startTotpSetup(
+  password: string,
+  currentCode?: string,
+): Promise<{ secret: string; otpauth_uri: string }> {
+  return request('/api/auth/totp/setup', {
+    method: 'POST',
+    body: JSON.stringify({ password, code: currentCode || undefined }),
+  });
 }
 
 export async function confirmTotp(
   code: string,
+  password: string,
+  currentCode?: string,
 ): Promise<{ enabled: boolean; recovery_codes: string[] }> {
   return request('/api/auth/totp/confirm', {
     method: 'POST',
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, password, current_code: currentCode || undefined }),
   });
 }
 

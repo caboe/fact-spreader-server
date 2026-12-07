@@ -39,8 +39,8 @@ def check_production(data: dict[str, Any]) -> list[str]:
         if service.get("network_mode") == "host":
             errors.append(f"{name}: host network")
     lightrag = services.get("lightrag", {}).get("image", "")
-    if lightrag != "ghcr.io/hkuds/lightrag:v1.5.0":
-        errors.append(f"lightrag image must be pinned to v1.5.0, got {lightrag!r}")
+    if lightrag != "ghcr.io/hkuds/lightrag:v1.5.8":
+        errors.append(f"lightrag image must be pinned to v1.5.8, got {lightrag!r}")
     for name in ("backend", "worker"):
         build = services.get(name, {}).get("build") or {}
         if build.get("context") != "." or build.get("dockerfile") != "backend/Dockerfile":

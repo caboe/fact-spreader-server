@@ -1,6 +1,6 @@
 [project]
 name = "fact-spreader-server"
-version = "0.2.1"
+version = "0.3.0"
 description = "Fact Spreader — fact-check and research service over an approved corpus"
 readme = "../README.md"
 requires-python = ">=3.12"
@@ -15,7 +15,7 @@ dependencies = [
     "lingua-language-detector>=2.0,<3",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.7,<3",
-    "pillow>=11,<12",
+    "pillow>=13,<14",
     "pypdf>=5,<7",
     "python-docx>=1.1,<2",
     "python-multipart>=0.0.20,<1",

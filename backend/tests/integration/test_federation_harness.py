@@ -48,6 +48,7 @@ from app.services.federation.ratelimit import InMemoryRateLimiter
 from app.services.federation.signature import sign_headers
 from app.services.federation.sync import (
     FederationSyncError,
+    _local_document,
     enqueue_sync,
     run_federation_sync_job,
 )
@@ -63,6 +64,9 @@ pytestmark = [pytest.mark.integration, pytest.mark.federation]
 A_HOST = "a.test"
 B_HOST = "b.test"
 STUB_HOST = "fed2.test"
+# Fixed ``inst_<ULID>`` identities; in the wild ``new_id("inst")`` produces this shape.
+STUB_INSTANCE_ID = "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1W"
+OTHER_INSTANCE_ID = "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1Z"
 
 
 class RoutingTransport(httpx.AsyncBaseTransport):
@@ -109,7 +113,7 @@ def _settings_for(database_url: str, host: str) -> Settings:
         lightrag_internal_key=SecretStr("test-lightrag-key"),
         deepseek_api_key=SecretStr("test-provider-key"),
         bootstrap_admin_email="admin@test.invalid",
-        bootstrap_admin_password=SecretStr("test-admin-password"),
+        bootstrap_admin_password=SecretStr("correct-horse-battery-9"),
         publisher_list_path="../methodology/publishers.json",
         checklist_dir="../methodology/checklists",
         pattern_list_path="../methodology/patterns.json",
@@ -208,7 +212,7 @@ async def federation(postgres: str) -> AsyncIterator[FederationEnv]:
     api_key_b = await _api_key(settings_b)
     stub_payload = _stub_payload(
         protocol="fcp-fed/1",
-        instance_id="inst_stub",
+        instance_id=STUB_INSTANCE_ID,
         public_key=generate_key_pair()[1],
     )
     stub_transport = _stub_instance(stub_payload)
@@ -658,14 +662,139 @@ async def test_registration_guards_versions_fingerprints_and_identity(
             },
         )
         assert created.status_code == 201, created.text
-        assert created.json()["instance_id"] == "inst_stub"
+        assert created.json()["instance_id"] == STUB_INSTANCE_ID
 
-        payload["instance_id"] = "inst_other"
+        payload["instance_id"] = OTHER_INSTANCE_ID
         replaced = await client_a.post(
             "/api/federation/peers", json={"base_url": f"http://{STUB_HOST}"}
         )
         assert replaced.status_code == 409, replaced.text
         assert replaced.json()["code"] == "peer_identity_changed"
+
+
+async def test_registration_refuses_a_peer_that_claims_the_local_instance_id(
+    federation: FederationEnv,
+) -> None:
+    """H7: a peer claiming our own id would reach every local document through the importer."""
+    await mock_stub_registration(federation)
+    payload = federation.stub["payload"]
+    assert payload["instance_id"] == STUB_INSTANCE_ID
+    payload["instance_id"] = await _own_instance_id(federation.a)
+
+    async with _client(federation.a) as client_a:
+        refused = await client_a.post(
+            "/api/federation/peers", json={"base_url": f"http://{STUB_HOST}"}
+        )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "peer_identity_conflict"
+    async with federation.a.database.session_factory() as session:
+        peers = list((await session.execute(select(FederationPeer))).scalars())
+    assert peers == []
+
+
+@pytest.mark.parametrize(
+    "claimed",
+    [
+        "inst_stub",  # the pre-fix fixture: not a generated ``inst_<ULID>``
+        "inst_" + "0" * 200,  # oversized
+        "\x00\x01",  # control characters
+    ],
+)
+async def test_registration_refuses_a_malformed_instance_id(
+    federation: FederationEnv, claimed: str
+) -> None:
+    await mock_stub_registration(federation)
+    federation.stub["payload"]["instance_id"] = claimed
+    async with _client(federation.a) as client_a:
+        refused = await client_a.post(
+            "/api/federation/peers", json={"base_url": f"http://{STUB_HOST}"}
+        )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "invalid_instance_id"
+    async with federation.a.database.session_factory() as session:
+        peers = list((await session.execute(select(FederationPeer))).scalars())
+    assert peers == []
+
+
+async def test_a_peer_cannot_match_a_locally_authored_document(
+    federation: FederationEnv,
+) -> None:
+    """H7: the via_instance_id binding keeps the import lookup away from local documents."""
+    await _register_pair(federation)
+    local_id = await _add_content_document(
+        federation.a, title="Locally authored", content="Local text.\n\nSecond paragraph."
+    )
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_document_id = await _add_content_document(
+        federation.b, title="Peer document", content="Peer text.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+
+    own_instance_id = await _own_instance_id(federation.a)
+    async with federation.a.database.session_factory() as session:
+        # Registration refuses this peer (previous test); create the row directly to prove
+        # the importer's second line of defence: a local document has via_instance_id NULL
+        # and therefore never matches, whatever the claimed instance id.
+        impostor = FederationPeer(
+            id=new_id("peer"),
+            base_url="http://impostor.test",
+            instance_id=own_instance_id,
+            name="Impostor",
+            trust_cap="B",
+            approval_mode="review",
+            pull=True,
+            serve=False,
+            status="active",
+            consecutive_failures=0,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(impostor)
+        await session.flush()
+        assert await _local_document(session, peer=impostor, origin_document_id=local_id) is None
+        real_peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        imported = await _local_document(
+            session, peer=real_peer, origin_document_id=peer_document_id
+        )
+        assert imported is not None
+        assert imported.via_instance_id == b_instance_id
+        await session.rollback()
+
+
+async def test_a_deleted_peers_instance_id_stays_bound_to_its_imported_documents(
+    federation: FederationEnv,
+) -> None:
+    """H7: deleting a peer must not release its identity to a different registrant."""
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_document_id = await _add_content_document(
+        federation.b, title="Imported", content="Imported text.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    peer_id = await _peer_id(federation.a, b_instance_id)
+
+    async with _client(federation.a) as client_a:
+        deleted = await client_a.delete(
+            f"/api/federation/peers/{peer_id}", params={"reason": "H7 test"}
+        )
+        assert deleted.status_code == 204, deleted.text
+        re_registered = await client_a.post(
+            "/api/federation/peers", json={"base_url": f"http://{B_HOST}", "pull": True}
+        )
+    assert re_registered.status_code == 409, re_registered.text
+    assert re_registered.json()["code"] == "peer_identity_conflict"
+    async with federation.a.database.session_factory() as session:
+        imported = (
+            await session.execute(
+                select(Document).where(Document.origin_document_id == peer_document_id)
+            )
+        ).scalar_one_or_none()
+    assert imported is not None
+    assert imported.via_instance_id == b_instance_id
 
 
 async def _set_peer_redistribution(
@@ -1565,7 +1694,7 @@ async def test_a_missing_active_key_blocks_the_peer_with_an_audit_entry(
 async def mock_stub_registration(federation: FederationEnv) -> None:
     """Reset the stub to a publishable instance document with a known key."""
     payload = federation.stub["payload"]
-    payload["instance_id"] = "inst_stub"
+    payload["instance_id"] = STUB_INSTANCE_ID
     payload["federation"]["protocol_version"] = "fcp-fed/1"
     payload["federation"]["keys"] = [
         {
@@ -1688,7 +1817,7 @@ async def test_a_changed_instance_id_blocks_the_peer_and_is_not_unblocked(
         )
         assert created.status_code == 201, created.text
         peer_id = created.json()["id"]
-        federation.stub["payload"]["instance_id"] = "inst_changed"
+        federation.stub["payload"]["instance_id"] = OTHER_INSTANCE_ID
         verified = await client_a.post(f"/api/federation/peers/{peer_id}/verify", json={})
         assert verified.status_code == 200, verified.text
         assert verified.json()["status"] == "blocked"

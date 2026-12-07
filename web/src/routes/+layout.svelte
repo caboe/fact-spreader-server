@@ -151,7 +151,8 @@
         >{tr('nav.retrieval')}</a
       >
     {/if}
-    {#if $session?.user.permissions.includes('devices:manage')}
+    <!-- Every signed-in user manages their own device tokens (PROTOCOL §11.2). -->
+    {#if $session}
       <a href="/connect" aria-current={$page?.url?.pathname.startsWith('/connect') ? 'page' : undefined}
         >{tr('nav.connect')}</a
       >

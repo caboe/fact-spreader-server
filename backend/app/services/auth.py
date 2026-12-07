@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,6 +35,14 @@ SESSION_HOURS = 12
 # a write per read for a display-only timestamp.
 TOUCH_INTERVAL = timedelta(minutes=5)
 TOTP_ISSUER = "Fact Spreader"
+TOTP_STEP_SECONDS = 30
+# A real Argon2 hash of a value nobody knows. ``authenticate_password`` verifies against it
+# when the email does not exist, so an unknown account costs the same as a wrong password
+# and the response time does not enumerate users (audit finding M2).
+DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$6tO5JTzbTJrd8MsTBaFycQ$"
+    "7HF2lM1rA84K+rsEkIO+zJGLLok1foSwSTg/VixC8eU"
+)
 TOTP_REQUIRED_PERMISSIONS = frozenset(
     {
         "config:manage",
@@ -140,6 +149,18 @@ async def _authenticate_device(session: AsyncSession, token: str) -> Principal:
     if device.revoked_at is not None or not user.is_active:
         raise _authentication_error("The device token is revoked or the user is inactive.")
     permissions = frozenset(device.permissions) & effective_permissions(user)
+    if device.api_key_id is not None:
+        # A device minted by a bearer credential is bound to that key: revoking the key or
+        # letting it expire cuts the device immediately, and the device never holds more
+        # than the key did (findings M4 and hard invariant 9).
+        key = await session.get(ApiKey, device.api_key_id)
+        if (
+            key is None
+            or key.revoked_at is not None
+            or (key.expires_at is not None and key.expires_at <= now)
+        ):
+            raise _authentication_error("The API key that created the device is no longer valid.")
+        permissions = permissions & frozenset(key.permissions)
     if device.last_seen_at is None or now - device.last_seen_at >= TOUCH_INTERVAL:
         device.last_seen_at = now
         await session.commit()
@@ -248,6 +269,45 @@ async def current_principal(
     return await authenticate(request, session)
 
 
+async def require_session(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
+    """Only a signed-in browser session may change credentials or mint device tokens.
+
+    API keys and device tokens are bearer credentials: if one could call these endpoints it
+    could persist itself, re-enroll TOTP, or rotate its owner's factors (audit findings H3
+    and M4). Browser-session state-changing calls still go through CSRF validation.
+    """
+    if principal.via != "session":
+        raise AppError(
+            403,
+            "session_required",
+            "This action needs a signed-in browser session, not a bearer credential.",
+        )
+    return principal
+
+
+def verify_reauth(
+    user: User,
+    *,
+    password: str,
+    code: str | None,
+    settings: Settings,
+) -> None:
+    """Re-authenticate a session before a credential change.
+
+    The account password is always required. When TOTP is already active, a current TOTP or
+    recovery code is required too, so a stolen session cookie alone cannot replace the
+    second factor (audit finding H3). Recovery codes stay single-use.
+    """
+    if not verify_password(password, user.password_hash):
+        raise AppError(401, "invalid_credentials", "The password is incorrect.")
+    if user.totp_enabled:
+        if not code:
+            raise AppError(401, "invalid_totp", "A current TOTP or recovery code is required.")
+        valid, _recovery = verify_totp(user, code, settings, single_use=False)
+        if not valid:
+            raise AppError(401, "invalid_totp", "The TOTP or recovery code is invalid.")
+
+
 API_KEY_LIMIT_FIELDS = ("requests_per_day", "text_chars", "max_file_bytes", "max_batch_files")
 
 
@@ -323,7 +383,12 @@ async def authenticate_password(session: AsyncSession, email: str, password: str
     user = (
         await session.execute(select(User).where(User.email == email.casefold().strip()))
     ).scalar_one_or_none()
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+    if user is None or not user.is_active:
+        # Spend the same Argon2 work as a real password check so response timing does not
+        # reveal whether the account exists (audit finding M2).
+        verify_password(password, DUMMY_PASSWORD_HASH)
+        return None
+    if not verify_password(password, user.password_hash):
         return None
     return user
 
@@ -372,12 +437,23 @@ def decrypt_totp_secret(settings: Settings, encrypted: bytes) -> str:
 def new_recovery_codes(count: int = 8) -> tuple[list[str], list[str]]:
     import secrets
 
-    plain = [f"fc-rec-{secrets.token_hex(5)}" for _ in range(count)]
+    # 16 random bytes (128 bit) per code. The stored value is a SHA-256 hash; at this
+    # entropy a salt is not the limiting factor (audit finding M2: the old codes had 40
+    # bit).
+    plain = [f"fc-rec-{secrets.token_hex(16)}" for _ in range(count)]
     return plain, [hash_token(code) for code in plain]
 
 
-def verify_totp(user: User, code: str, settings: Settings) -> tuple[bool, bool]:
-    """Return (valid, used_recovery_code)."""
+def verify_totp(
+    user: User, code: str, settings: Settings, *, single_use: bool = True
+) -> tuple[bool, bool]:
+    """Return ``(valid, used_recovery_code)``.
+
+    ``single_use`` additionally rejects a TOTP code whose time step was already accepted,
+    which stops a captured login code from opening a second session inside its window
+    (audit finding M2). Re-authentication for a credential change passes ``False`` so the
+    code that just opened the session can be used for the change itself.
+    """
     import pyotp
 
     code = code.strip()
@@ -385,8 +461,20 @@ def verify_totp(user: User, code: str, settings: Settings) -> tuple[bool, bool]:
         return False, False
     if user.totp_enabled and user.totp_secret_enc:
         secret = decrypt_totp_secret(settings, user.totp_secret_enc)
-        if pyotp.TOTP(secret).verify(code, valid_window=1):
-            return True, False
+        totp = pyotp.TOTP(secret)
+        current_counter = int(time.time() // TOTP_STEP_SECONDS)
+        for offset in (0, -1, 1):
+            counter = current_counter + offset
+            if totp.at(counter * TOTP_STEP_SECONDS) == code:
+                if (
+                    single_use
+                    and user.totp_last_counter is not None
+                    and counter <= user.totp_last_counter
+                ):
+                    return False, False
+                user.totp_last_counter = counter
+                return True, False
+    # Recovery codes are always single-use regardless of ``single_use``.
     hashed = hash_token(code)
     codes = list(user.totp_recovery_codes or [])
     if hashed in codes:

@@ -23,8 +23,8 @@
   let extensionOrigin = $state('');
   let handoffSent = $state(false);
 
-  const canManage = $derived(Boolean($session?.user.permissions.includes('devices:manage')));
-
+  // Every signed-in user may list and revoke their own devices (PROTOCOL §1.1, §11.2);
+  // the server scopes the rows and only an operator with `devices:manage` sees all.
   onMount(async () => {
     const params = new URLSearchParams(window.location.search);
     stateParam = params.get('state') ?? '';
@@ -40,7 +40,7 @@
         session.set(null);
       }
     }
-    if (!$session?.user.permissions.includes('devices:manage')) return;
+    if (!$session) return;
     await load();
   });
 
@@ -116,9 +116,6 @@
 <h1>{tr('connect.title')}</h1>
 <p class="intro">{tr('connect.intro')}</p>
 
-{#if !canManage}
-  <p class="notice" role="alert">{tr('connect.forbidden')}</p>
-{:else}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p class="ok" role="status">{notice}</p>{/if}
 
@@ -188,7 +185,6 @@
     </ol>
     <p class="meta">{tr('connect.docs_hint')}</p>
   </section>
-{/if}
 
 <style>
   .intro {
@@ -304,11 +300,5 @@
   }
   .ok {
     color: var(--fs-true);
-  }
-  .notice {
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
-    padding: 1rem;
   }
 </style>

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
@@ -31,7 +31,9 @@ from app.contracts.api import (
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
+from app.core.urls import safe_http_url
 from app.db.models import (
+    AuditLog,
     Instance,
     ModelCapabilityTest,
     ModelRecord,
@@ -135,9 +137,60 @@ async def list_providers(session: AsyncSession) -> list[ProviderInfo]:
     return [_provider_info(row) for row in rows]
 
 
+def _validate_provider_base_url(base_url: str, *, is_local: bool) -> str:
+    """Accept only an absolute http(s) URL; external providers must use https.
+
+    A base_url is where the stored provider key is sent, so it is validated before it can
+    replace an existing origin (finding M6).
+    """
+    try:
+        normalized = safe_http_url(base_url)
+    except ValueError as exc:
+        raise AppError(422, "invalid_base_url", str(exc)) from exc
+    assert normalized is not None
+    scheme = normalized.split("://", 1)[0].lower()
+    if scheme != "https" and not is_local:
+        raise AppError(
+            422,
+            "insecure_base_url",
+            "An external provider must use an https base URL.",
+        )
+    return normalized.rstrip("/")
+
+
+def _registry_audit(
+    session: AsyncSession,
+    *,
+    actor_id: str | None,
+    action: str,
+    object_type: str,
+    object_id: str,
+    detail: dict[str, Any],
+) -> None:
+    if actor_id is None:
+        return
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action=action,
+            object_type=object_type,
+            object_id=object_id,
+            detail=detail,
+            created_at=utcnow(),
+        )
+    )
+
+
 async def create_provider(
-    session: AsyncSession, settings: Settings, body: ProviderCreate
+    session: AsyncSession,
+    settings: Settings,
+    body: ProviderCreate,
+    *,
+    actor_id: str | None = None,
 ) -> tuple[ProviderInfo, list[str]]:
+    body.base_url = _validate_provider_base_url(body.base_url, is_local=body.is_local)
     models: list[str] = []
     if body.test_connection:
         models = await probe_provider(body.base_url, body.api_key)
@@ -149,34 +202,85 @@ async def create_provider(
         api_key=body.api_key,
         is_local=body.is_local,
     )
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="provider_created",
+        object_type="provider",
+        object_id=provider.id,
+        detail={"base_url": provider.base_url, "is_local": provider.is_local},
+    )
     await session.commit()
     return _provider_info(provider), models
 
 
 async def update_provider(
-    session: AsyncSession, settings: Settings, provider_id: str, body: ProviderUpdate
+    session: AsyncSession,
+    settings: Settings,
+    provider_id: str,
+    body: ProviderUpdate,
+    *,
+    actor_id: str | None = None,
 ) -> ProviderInfo:
     provider = await session.get(Provider, provider_id)
     if provider is None:
         raise AppError(404, "not_found", "The provider does not exist.")
+    effective_local = body.is_local if body.is_local is not None else provider.is_local
+    previous_base_url = provider.base_url
+    key_cleared = False
     if body.name is not None:
         provider.name = body.name
     if body.base_url is not None:
-        provider.base_url = body.base_url.rstrip("/")
+        new_base_url = _validate_provider_base_url(body.base_url, is_local=effective_local)
+        if new_base_url != provider.base_url and body.api_key is None:
+            # Never carry an existing provider key to a new origin: an operator who can
+            # change the URL could otherwise exfiltrate the key with the next /test call
+            # (finding M6). Re-entering the key is a deliberate, audited action.
+            provider.api_key_enc = None
+            key_cleared = True
+        provider.base_url = new_base_url
     if body.api_key is not None:
         from app.services.providers import box
 
         provider.api_key_enc = box(settings).encrypt(body.api_key)
-    if body.is_local is not None:
+    if body.is_local is not None and body.is_local != provider.is_local:
+        # The gateway decides the data-flow policy from the stored model flag. A provider
+        # that moves from local to external must move its models with it, or user input
+        # would keep flowing to an external host (finding M9).
+        provider.is_local = body.is_local
+        await session.execute(
+            update(ModelRecord)
+            .where(ModelRecord.provider_id == provider.id)
+            .values(is_local=body.is_local)
+        )
+    elif body.is_local is not None:
         provider.is_local = body.is_local
     if body.enabled is not None:
         provider.enabled = body.enabled
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="provider_updated",
+        object_type="provider",
+        object_id=provider.id,
+        detail={
+            "previous_base_url": previous_base_url,
+            "base_url": provider.base_url,
+            "key_replaced": body.api_key is not None,
+            "key_cleared_on_origin_change": key_cleared,
+            "enabled": provider.enabled,
+        },
+    )
     await session.commit()
     return _provider_info(provider)
 
 
 async def test_provider(
-    session: AsyncSession, settings: Settings, provider_id: str
+    session: AsyncSession,
+    settings: Settings,
+    provider_id: str,
+    *,
+    actor_id: str | None = None,
 ) -> ProviderTestResult:
     provider = await session.get(Provider, provider_id)
     if provider is None:
@@ -189,6 +293,15 @@ async def test_provider(
     started = utcnow()
     models = await probe_provider(provider.base_url, api_key)
     latency_ms = int((utcnow() - started).total_seconds() * 1000)
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="provider_tested",
+        object_type="provider",
+        object_id=provider.id,
+        detail={"base_url": provider.base_url, "key_sent": api_key is not None},
+    )
+    await session.commit()
     return ProviderTestResult(
         provider_id=provider.id, reachable=True, models=models, latency_ms=latency_ms
     )

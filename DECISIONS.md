@@ -2154,3 +2154,225 @@ keys on the production host); calling the in-process two-app harness a release g
 real HTTP, TLS or worker); treating two containers on one host as equivalent to two hosts
 (it does not cover the clock or host boundary). The default gate for later releases stays
 the two-host check.
+
+## D117 — LightRAG is pinned to v1.5.8 and authentication is mandatory
+
+**What:** The stock LightRAG image moves to `v1.5.8`, and Compose now requires
+`AUTH_ACCOUNTS`, a random `TOKEN_SECRET`, `WHITELIST_PATHS=/health` and a restrictive
+`CORS_ORIGINS`; the 9621 port is no longer published. The backend also rejects a retrieved
+chunk unless its `<document_id>@v<version>` reference matches exactly and its text is a
+verbatim part of that approved version.
+
+**Why:** v1.5.0 with an empty `AUTH_ACCOUNTS` reported `auth_mode=disabled`, issued guest
+JWTs and left `/api/*` whitelisted; anyone who reached the port could read or write the
+corpus and spend the instance budget. The source check closes the backend half: a chunk
+injected through the open API would otherwise appear with an approved document's title,
+publisher and grade. See the 2026-12-07 audit (H2).
+
+**Rejected:** keeping a published port "for debugging" (the dev overlay and `exec` cover
+it); trusting LightRAG's file path alone (an unanchored match accepted `xdoc_…`); masking
+the issue in the backend by refusing all external addresses (LightRAG is an internal
+service).
+
+## D118 — The SSRF guard resolves once and connects to the checked address
+
+**What:** `fetch_readable` resolves the hostname once, validates every answer, and sends
+the request to the validated IP with the public `Host` header and TLS SNI, re-doing that
+for every redirect. Non-ASCII hostnames and ASCII hosts that IDNA would rewrite are
+refused. `httpx` runs with `trust_env=False`, and the circuit breaker is shared per origin
+across short-lived clients.
+
+**Why:** the previous guard resolved with `socket.getaddrinfo` (IDNA 2003) and then let
+`httpx` resolve again (IDNA 2008), so a check-then-use race or an IDN mismatch could pass a
+public name and connect to loopback or a metadata service. The audit proved both
+deterministically (H1).
+
+**Rejected:** blocking only private literals (does not stop rebinding); a second resolve
+with a short TTL cache (still two sources of truth); proxying through an egress service
+(adds a component and still needs the same pinning).
+
+## D119 — Credential changes need a session plus re-authentication, and TOTP is staged
+
+**What:** TOTP setup/confirm/disable require a browser session, the account password, and
+the current TOTP/recovery code when a factor is already active. A new secret is stored in
+`users.totp_pending_enc`; the active secret and `totp_enabled` stay untouched until the new
+code is confirmed. Login refuses a TOTP code whose time step was already accepted, recovery
+codes are 128-bit and single-use, and every TOTP change writes an audit row.
+
+**Why:** `current_principal` accepted API keys and device tokens and `setup` immediately
+set `totp_enabled=false`, so any credential could take over the second factor and lock the
+owner out. Staging fixes the denial-of-service half and re-authentication fixes the
+takeover half (H3, M2).
+
+**Rejected:** password-only TOTP reset for self-service (a stolen cookie is enough);
+overwriting the active secret on `setup` (locks the owner out before confirmation); strict
+one-time codes on the re-authentication path (the code that opened the session could not be
+used for the change; `single_use=False` there is deliberate).
+
+## D120 — Device tokens are owner-scoped and bound to the credential that minted them
+
+**What:** `devices:manage` leaves the user/researcher/editor role templates and becomes an
+operator permission again; a signed-in user lists and revokes only their own devices.
+Device creation needs a session or a bearer credential holding `devices:manage`, and a
+token minted by a key stores `device_tokens.api_key_id`, is cut when that key is revoked or
+expires, and never holds more than the key.
+
+**Why:** every role template carried `devices:manage`, and the route treated it as "see
+all", so any user could list and revoke every extension token in the instance; any
+credential could mint a non-expiring successor that survived its own revocation (H4, M4).
+PROTOCOL §1.1/§11 say "own devices; operator all".
+
+**Rejected:** adding a second permission for "own devices" (a signed-in user needs no
+permission to see their own rows); keeping operator visibility on the user template
+(contradicts the protocol).
+
+## D121 — The auth surface has rate limits and a constant-time unknown-account check
+
+**What:** an in-process fixed-window limiter on the application instance caps login per
+email and per IP and TOTP/setup per user and per IP, returning `429 rate_limited` with
+`Retry-After`. An unknown email still spends one Argon2 verification against a fixed dummy
+hash, and the setup token comparison encodes before comparing.
+
+**Why:** 40 failed logins and 30 wrong TOTP codes had no lockout, the undefined
+`rate_limit_per_minute` was unused, and an unknown email answered in 2–4 ms versus ~25 ms
+for a known one (M2). The limiter lives on the app instance so tests and restarts start
+clean; a replicated deployment would move it to Redis.
+
+**Rejected:** a module-global limiter (leaks state between tests and apps); a global
+`/v1` limiter in the same change (needs the authenticated principal and the protocol's
+header contract, tracked separately).
+
+## D122 — Index jobs re-verify approval and version, and lifecycle changes cancel them
+
+**What:** `run_document_index_job` locks the document row and refuses to insert unless the
+document is not deleted, its state is `approved`, the job's payload version equals the
+document version, and the version's content hash equals the document's. It re-checks after
+the LightRAG wait and deletes a source written after a concurrent reject/withdraw. Reject,
+withdraw, tombstone, reparse, soft delete and a federation upgrade cancel queued index
+jobs; a re-index only re-approves documents that are still `approved` or `indexed`.
+
+**Why:** the job indexed whatever version was current when it ran, so a rejection after
+approval, a peer v2 upgrade after v1 approval, or a tombstone could put unapproved content
+into LightRAG — a direct break of invariant 5 (H6).
+
+**Rejected:** trusting the job payload as the version source (the approve path has to
+carry it, and old queued jobs do not); relying only on LightRAG's async delete (the window
+is the bug).
+
+## D123 — Federation refuses the local instance id and binds imports to the peer
+
+**What:** a peer may not claim this instance's own `instance_id` (`409
+peer_identity_conflict`), ids must match the `inst_<ULID>` format, and registration is
+refused while imported documents still reference the id of a deleted peer. Imported-document
+lookups match `origin_instance_id`, `via_instance_id` and `origin_document_id`, and
+`documents` gets a unique constraint on `(origin_instance_id, origin_document_id)`.
+
+**Why:** `_local_document` matched only `origin_instance_id`, so a peer claiming our id
+could withdraw, overwrite or re-queue locally authored documents; reusing a deleted peer's
+id had the same effect on its imports (H7).
+
+**Rejected:** a per-peer id prefix (does not help already-imported rows); trusting the
+`by_instance` lookup after a hard peer delete (the row is gone).
+
+## D124 — Request bodies are capped at the edge and in the ASGI app
+
+**What:** Caddy rejects oversized bodies per route group (`/api` 2 MB, a fact-check upload
+32 MB, a document batch 220 MB) and `BodyLimitMiddleware` repeats the cap in the backend so
+the Vite dev proxy cannot bypass it. URL fetches stream with a decoded-byte cap and an
+overall deadline; PDFs get a page cap and DOCX/ZIP a declared-expansion and ratio cap.
+Images are opened with an explicit format allowlist and Pillow's pixel cap.
+
+**Why:** FastAPI read a declared 512 MiB JSON body before authentication, a gzip bomb
+expanded to hundreds of MB before the size check, and a large PDF or DOCX blocked the
+event loop (H5). Parser isolation in a worker/subprocess is still outstanding; these caps
+bound the damage in the meantime.
+
+**Rejected:** relying on the reverse proxy alone (the dev path bypasses it); buffering the
+body to count it (the memory is the problem); a single global cap (the batch contract
+allows 200 MB).
+
+## D125 — Pillow is pinned to 13.x and only decodes the accepted formats
+
+**What:** `pillow>=13,<14` (lockfile moved 11.3.0 → 13.0.0) and `Image.open` gets
+`formats=("PNG", "JPEG", "WEBP", "GIF")` plus `Image.MAX_IMAGE_PIXELS` from the settings.
+
+**Why:** 11.3.0 carried memory-corruption advisories in PSD, JPEG2000 and TIFF decoders,
+and every registered format was reachable through the image path (H8).
+
+**Rejected:** keeping 11.x and disabling individual formats (the advisories cover formats
+the product accepts); a second image library (no benefit for the accepted formats).
+
+## D126 — The archive redacts context metadata and retention clears it
+
+**What:** `GET /v1/claims/{id}` nulls `input.url`, `input.file_name` and
+`input.context.author` for callers without `quality:read`, and publishes nothing of a
+blocked input. Retention now also clears `url` and `file_name` at the context period.
+
+**Why:** the archive returned post URLs, author names, a file name and full file text to
+every credential; blocked sexual-minor inputs stayed readable, and retention never deleted
+`input.url` (M1). PROTOCOL §3 and §15 define the redaction.
+
+**Rejected:** redacting the claim text itself (the protocol keeps it public); role-gating
+the whole archive (the archive is a product feature for all signed-in users).
+
+## D127 — A provider key never follows a `base_url` change, and registry changes are audited
+
+**What:** changing a provider's base URL without supplying a new key clears the stored key;
+external providers must use `https`; provider create/update/test write audit rows. A
+provider's `is_local` flag now propagates to all of its model rows.
+
+**Why:** `PATCH provider {base_url: attacker}` kept the key and `/test` sent it there, and
+the gateway's data-flow decision read the per-model `is_local` copy, which a provider flip
+never updated (M6, M9).
+
+**Rejected:** a host allowlist (breaks operator-configured gateways); read-time join from
+model to provider (the model row is the assignment identity; updating it is simpler).
+
+## D128 — Untrusted text is delimiter-neutralised and injection results stay out of the cache
+
+**What:** a prompt copy escapes `<input>`, `<context>`, `<statement>`, `<substance>` and
+`<narrative>` tags and neutralises `[E#]` tokens in untrusted text. A result carrying the
+`prompt_injection` warning is not written to the shared semantic cache.
+
+**Why:** a value could close its delimiter and have the remainder read as instructions, and
+an injection-flagged result served from the cache became another user's preliminary answer
+(M7). This is defence in depth; flags are still detected and the model is still told the
+text is data.
+
+**Rejected:** stripping angle brackets from stored text (changes the checked content);
+per-request random delimiters (breaks deterministic prompt versions and caching).
+
+## D129 — Stored and rendered URLs must be absolute http(s)
+
+**What:** `DocumentMetadata.url` is validated where it enters the system, peer imports drop
+a non-http(s) URL, and the SPA only renders a source link when `safeHttpUrl` accepts it.
+
+**Why:** a `javascript:` document URL reached an `href`; Chrome's `target=_blank` saved the
+current page, but the next component without it would execute in the app origin (M13).
+
+**Rejected:** sanitising at render time only (other clients consume the API); stripping the
+scheme (turns a source into a relative path).
+
+## D130 — The 2026-12-07 audit is fixed in priority order; remaining findings are recorded
+
+**What:** The high findings (H1–H8) and the immediate medium findings (M1–M7, M9, M12,
+M13) are fixed with tests, docs and `docs/SECURITY.md` updated. The following remain open
+and are listed in the audit rather than silently closed: a global `/v1` token bucket with
+the protocol's rate headers (M2 remainder); per-secret key derivation instead of one
+Fernet key for provider keys, TOTP seeds and the federation key (M5 remainder);
+delimiter neutralisation is defence in depth, not a replacement for a robust injection
+detector, and research-query `[R#]` forgery is not separately hardened (M7 remainder);
+limits/moderation before every paid vision call, research budgets, batch daily limits and
+a budget reservation (M8); the remaining federation hardening sweep (M10: signed bundle
+responses, pre-auth fetch ordering, sync size/time/page caps, trust-cap on evidence);
+database role separation and OS/image currency (M11); CI action SHA-pinning and image
+signing/digests (M14); parsing in a bounded worker/subprocess; and a first-class TOTP
+re-enrolment notification.
+
+**Why:** the remaining items change deployment, schema or provider contracts and need a
+live stack and a budgeted run; claiming them fixed without that evidence would be worse
+than the honest list. AGENTS.md reserves hard-invariant changes and dependency/image bumps
+for explicit entries and (where named) human confirmation.
+
+**Rejected:** one large unreviewable change; marking the audit complete because the high
+findings are closed.

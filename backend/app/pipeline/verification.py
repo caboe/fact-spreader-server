@@ -18,6 +18,7 @@ from app.contracts.api import Evidence, Scope
 from app.contracts.enums import Verdict
 from app.llm.aliases import FS_VERIFY
 from app.llm.client import LLMOutputError, StructuredLLM
+from app.llm.prompt_safety import neutralise_candidate_refs, neutralise_tags
 from app.services.methodology import Confounder, Methodology
 from app.services.templates import no_matching_rationale
 
@@ -205,8 +206,12 @@ async def verify_statement(
         {"role": "system", "content": _SYSTEM},
         {
             "role": "user",
+            # The statement is data: escape its delimiter and candidate-like ids so it
+            # cannot close the block or pose as a candidate (audit finding M7).
             "content": (
-                f"Statement: {statement_text}\n"
+                "<statement>"
+                + neutralise_candidate_refs(neutralise_tags(statement_text, ("statement",)))
+                + "</statement>\n"
                 f"Scope: {scope_json}\n"
                 f"Response language: {language} ({_LANGUAGE_NAMES.get(language, language)})\n"
                 f"Topics: {topics}\n"

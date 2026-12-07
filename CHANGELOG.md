@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.3.0] - 2026-12-07
+
+Security release fixing the high and immediate findings of the 2026-12-07 audit
+(`DECISIONS.md` D117–D130). Deployment steps: set `LIGHTRAG_AUTH_ACCOUNTS` and
+`LIGHTRAG_TOKEN_SECRET` in `.env`, pull the LightRAG v1.5.8 image, run the migration and
+rebuild; Caddy now caps request bodies.
+
+### Security
+
+- URL checks resolve the host once and connect to the checked address, refuse
+  internationalised hostnames and re-pin every redirect, closing DNS-rebinding and IDNA
+  SSRF bypasses.
+- LightRAG v1.5.8 with mandatory authentication, a `/health`-only whitelist and no
+  published port; retrieved chunks are accepted only when their exact source reference
+  resolves to the current approved version and their text is part of it.
+- TOTP setup/confirm/disable require a browser session and password re-authentication; a
+  new secret is staged until confirmed; login codes are single-use and recovery codes are
+  128-bit. `POST /v1/users/{id}/totp/reset` recovers a lost factor.
+- `devices:manage` is operator-only again; users see only their own devices, and a device
+  token minted by a key is bound to it.
+- Login, TOTP and setup are rate-limited; unknown accounts no longer answer faster.
+- Index jobs re-verify approval and version, and reject/withdraw/upgrade/tombstone cancel
+  queued index jobs.
+- Federation refuses a peer claiming the local instance id and binds imported documents to
+  the peer row; `documents` has a unique origin constraint.
+- Request bodies are capped by Caddy and by the ASGI app; URL fetches stream with a
+  decoded-byte cap; PDF pages and DOCX/ZIP expansion are bounded.
+- Pillow 13 with an explicit PNG/JPEG/WEBP/GIF allowlist and a pixel cap.
+- The archive redacts URL, file name and author without `quality:read` and publishes
+  nothing of a blocked input; retention also clears those fields.
+- A provider key never follows a `base_url` change, external providers need https, and
+  provider changes are audited; `is_local` changes propagate to the provider's models.
+- Stored document URLs must be absolute http(s), and the SPA only links such URLs.
+- Delimiter tags and `[E#]` tokens are neutralised in prompt copies; injection-flagged
+  results stay out of the shared semantic cache.
+
+### Changed
+
+- Compose uses separate edge and internal networks, a non-published LightRAG port and
+  container memory/capability hardening.
+- The connect-plugin page and nav are available to every signed-in user; the device list is
+  scoped by ownership.
+- The TOTP setup page asks for the account password (and the current code when replacing an
+  active factor).
+
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html). The release workflow publishes

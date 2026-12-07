@@ -15,10 +15,41 @@ localhost:443 {
 		respond 404
 	}
 
+	# Request-body caps at the edge (audit finding H5). The backend repeats the same caps
+	# in BodyLimitMiddleware, because the dev proxy bypasses Caddy. Batches are allowed the
+	# published 200 MB; a fact-check upload gets the 20 MB file cap plus multipart overhead;
+	# everything else is a small JSON body.
 	handle /api/* {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy backend:8000
+	}
+	handle /v1/documents {
+		request_body {
+			max_size 220MB
+		}
+		reverse_proxy backend:8000
+	}
+	handle /v1/documents/* {
+		request_body {
+			max_size 220MB
+		}
+		reverse_proxy backend:8000 {
+			# Batch progress is streamed.
+			flush_interval -1
+		}
+	}
+	handle /v1/factcheck {
+		request_body {
+			max_size 32MB
+		}
 		reverse_proxy backend:8000
 	}
 	handle /v1/* {
+		request_body {
+			max_size 2MB
+		}
 		reverse_proxy backend:8000 {
 			# Server-sent events must not be buffered by the proxy.
 			flush_interval -1

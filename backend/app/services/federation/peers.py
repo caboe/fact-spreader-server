@@ -8,24 +8,31 @@ active key blocks the peer and never unblocks it automatically.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import FederationPeerInfo, FederationPeerKeyInfo
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
-from app.db.models import AuditLog, FederationPeer, FederationPeerKey
+from app.db.models import AuditLog, Document, FederationPeer, FederationPeerKey, Instance
 from app.services.federation import FEDERATION_PROTOCOL_MAJOR
 from app.services.federation.cursor import cursor_position
 from app.services.federation.identity import fingerprint, public_key_bytes
 from app.services.federation.net import prepare_target
+
+# ``new_id("inst")`` is ``inst_`` followed by a 26-character Crockford base32 ULID
+# (PROTOCOL §1). Anchoring the pattern rejects empty, oversized and control-character ids
+# and the ``(origin_instance_id, origin_document_id)`` key can never collide with a
+# ``doc_`` document id.
+INSTANCE_ID_PATTERN = re.compile(r"inst_[0-9A-HJKMNP-TV-Z]{26}")
 
 
 @dataclass(frozen=True)
@@ -94,6 +101,32 @@ def normalize_base_url(base_url: str, settings: Settings) -> str:
     return f"{parsed.scheme}://{host}{port}"
 
 
+def validate_instance_id(instance_id: str) -> str:
+    """Enforce the generated ``inst_<ULID>`` shape on a claimed instance id (PROTOCOL §1)."""
+    if not isinstance(instance_id, str) or not INSTANCE_ID_PATTERN.fullmatch(instance_id):
+        raise AppError(
+            422,
+            "invalid_instance_id",
+            "The peer's instance id is not a valid instance id.",
+        )
+    return instance_id
+
+
+def ensure_foreign_instance_id(instance_id: str, own_instance_id: str | None) -> None:
+    """Refuse a peer that claims this instance's own identity (finding H7).
+
+    Local documents are findable by their ``(origin_instance_id, origin_document_id)``
+    pair; a peer that claims our own instance id would otherwise be able to tombstone or
+    overwrite them through the import path.
+    """
+    if own_instance_id is not None and instance_id == own_instance_id:
+        raise AppError(
+            409,
+            "peer_identity_conflict",
+            "The peer claims this instance's own instance id; the registration is refused.",
+        )
+
+
 def _parse_datetime(value: Any, field: str) -> datetime:
     if not isinstance(value, str):
         raise AppError(422, "unsupported_version", f"The peer's {field} is missing.")
@@ -121,9 +154,10 @@ def parse_instance_document(payload: dict[str, Any]) -> InstanceDocument:
             f"The peer speaks {protocol_version or 'an unknown protocol'}, not "
             f"{FEDERATION_PROTOCOL_MAJOR}.",
         )
-    instance_id = str(payload.get("instance_id") or "")
-    if not instance_id:
-        raise AppError(422, "unsupported_version", "The peer's instance id is missing.")
+    instance_id = payload.get("instance_id")
+    if not isinstance(instance_id, str) or not instance_id:
+        raise AppError(422, "invalid_instance_id", "The peer's instance id is missing.")
+    validate_instance_id(instance_id)
     raw_keys = federation.get("keys")
     if not isinstance(raw_keys, list) or not raw_keys:
         raise AppError(422, "unsupported_version", "The peer publishes no federation keys.")
@@ -218,6 +252,13 @@ async def register_peer(
 ) -> FederationPeer:
     normalized = normalize_base_url(base_url, settings)
     document = await fetch_instance_document(normalized, settings=settings, transport=transport)
+    # Registration must never bind our own identity to a peer (finding H7): the importer
+    # resolves an existing document by the pair below, and a claimed own id would expose
+    # every local document to that peer.
+    local_instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
+    ensure_foreign_instance_id(
+        document.instance_id, local_instance.id if local_instance is not None else None
+    )
     newest = document.newest_active_key
     if expected_fingerprint and expected_fingerprint.strip() != newest.fingerprint:
         raise AppError(
@@ -247,6 +288,28 @@ async def register_peer(
             409,
             "peer_exists",
             "That instance is already registered under another URL.",
+        )
+    # Deleting a peer releases its row but not the documents it delivered. Registering a
+    # different peer under the same instance id would let it withdraw or overwrite those
+    # imported documents (finding H7), so the identity stays bound while they exist.
+    previously_imported = (
+        await session.execute(
+            select(Document.id)
+            .where(
+                or_(
+                    Document.via_instance_id == document.instance_id,
+                    Document.origin_instance_id == document.instance_id,
+                )
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if previously_imported is not None:
+        raise AppError(
+            409,
+            "peer_identity_conflict",
+            "Documents previously imported from that instance still exist; the instance "
+            "id cannot be registered again.",
         )
 
     now = utcnow()

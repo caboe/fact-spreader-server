@@ -254,7 +254,10 @@ async def test_a_device_token_cannot_manage_federation(app: Any) -> None:
 @pytest.mark.asyncio
 async def test_a_device_token_defaults_to_claims_submit_and_dies_on_revocation(app: Any) -> None:
     _user, user_token, _key = await _user_with_key(
-        app, roles=["user"], key_permissions=["devices:manage", "claims:submit"]
+        app,
+        roles=["user"],
+        permissions=["devices:manage"],
+        key_permissions=["devices:manage", "claims:submit"],
     )
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

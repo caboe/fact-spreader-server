@@ -13,7 +13,7 @@ import json
 import logging
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, NoReturn
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +37,7 @@ from app.core.ids import new_id, sha256_text, utcnow
 from app.db.models import AuditLog, Document, DocumentVersion, Instance, Result
 from app.db.models import Job as JobRow
 from app.llm.client import LLMClient
+from app.pipeline.runner import PipelineError
 from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.checks import create_check_job
 from app.services.federation.changes import record_document_change
@@ -626,6 +627,119 @@ async def update_corpus_version(session: AsyncSession, instance: Instance) -> No
     instance.updated_at = utcnow()
 
 
+# An index job may only insert a document that is still explicitly approved (hard
+# invariant 5). The review, restart and re-index flows all set the document back to
+# ``approved`` before they enqueue the job, so a job that finds any other state belongs
+# to a superseded approval and must not touch LightRAG (H6).
+_INDEX_JOB_ALLOWED_STATES = frozenset({"approved"})
+
+
+def index_job_abort_reason(
+    *,
+    deleted: bool,
+    state: str,
+    document_version: int,
+    job_version: int | None,
+) -> str | None:
+    """Why a queued index job must not insert into LightRAG, or ``None`` when it may.
+
+    A job was queued when a reviewer approved one version. If the document is then
+    rejected, withdrawn through its tombstone, deleted or upgraded by a peer, the queue
+    entry survives for a long time (document indexing has the lowest worker priority), so
+    the run itself has to re-check the approval it was queued for. The check is pure so
+    the unit gate can cover every state without a database.
+    """
+    if deleted:
+        return "document_deleted"
+    if job_version is not None and job_version != document_version:
+        return "stale_index_job"
+    if state not in _INDEX_JOB_ALLOWED_STATES:
+        return "document_not_approved"
+    return None
+
+
+def index_job_lost_approval_reason(
+    *,
+    deleted: bool,
+    state: str,
+    document_version: int,
+    job_version: int | None,
+) -> str | None:
+    """Why an index insert that already happened must be removed again.
+
+    Between the pre-check and the end of the LightRAG wait an editor can reject or
+    withdraw the document and a peer upgrade can replace it. The job set ``indexing``
+    itself before the insert, so any other state means the approval it started under is
+    gone and the inserted source would be evidence nobody approved.
+    """
+    if deleted:
+        return "document_deleted"
+    if job_version is not None and job_version != document_version:
+        return "stale_index_job"
+    if state != "indexing":
+        return "document_state_changed"
+    return None
+
+
+def _abort_index_job(*, code: str, detail: str) -> NoReturn:
+    """Fail the job through the worker with a code the review page can show.
+
+    ``PipelineError`` is the worker's structured job-failure channel, so the job ends as
+    ``failed`` with this code instead of silently indexing stale content.
+    """
+    raise PipelineError(code, detail, retryable=False)
+
+
+def _index_job_abort_detail(
+    *, code: str, state: str, document_version: int, job_version: int | None
+) -> str:
+    if code == "document_deleted":
+        return "The document was deleted after its index job was queued."
+    if code == "document_not_approved":
+        return f"The document is now {state!r}; only an approved document may be indexed."
+    if code == "stale_index_job":
+        return (
+            f"The job was queued for version {job_version}, "
+            f"the document is now version {document_version}."
+        )
+    return "The document changed after its index job was queued."
+
+
+async def cancel_queued_index_jobs(session: AsyncSession, document_id: str, *, reason: str) -> int:
+    """Cancel queued ``document_index`` jobs for one document and return the count.
+
+    A queued job was queued for the content the reviewer saw. Rejection, withdrawal,
+    deletion, a tombstone or a new version invalidates that approval, so the job must not
+    stay claimable while it waits behind interactive checks. Jobs already running
+    re-check their approval after the LightRAG wait; this only closes the queued window.
+    """
+    jobs = (
+        (
+            await session.execute(
+                select(JobRow).where(
+                    JobRow.kind == "document_index",
+                    JobRow.state == "queued",
+                    JobRow.payload["document_id"].astext == document_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    now = utcnow()
+    for job in jobs:
+        job.state = "cancelled"
+        job.error = {
+            "code": "index_job_cancelled",
+            "message": reason[:500],
+            "retryable": False,
+        }
+        job.finished_at = now
+        job.locked_by = None
+        job.locked_at = None
+    return len(jobs)
+
+
 async def run_document_index_job(
     session: AsyncSession,
     *,
@@ -634,12 +748,55 @@ async def run_document_index_job(
     job: JobRow,
 ) -> None:
     payload = job.payload or {}
-    document = await session.get(Document, str(payload.get("document_id") or ""))
+    document_id = str(payload.get("document_id") or "")
+    raw_version = payload.get("version")
+    if raw_version is None:
+        # The explicit re-index flow queues a job without a version: it only ever selects
+        # documents in ``approved`` or ``indexed`` and sets them back to ``approved``.
+        job_version: int | None = None
+    else:
+        try:
+            job_version = int(raw_version)
+        except (TypeError, ValueError):
+            _abort_index_job(
+                code="invalid_index_job",
+                detail=f"The index job carries an invalid version {raw_version!r}.",
+            )
+    # Lock the row before looking at the approval: a rejection, withdrawal, tombstone or
+    # peer upgrade commits a state change while this job is queued, and the check below
+    # must see it (H6).
+    document = await session.get(Document, document_id, with_for_update=True)
     if document is None:
-        raise ValueError("document_missing")
+        _abort_index_job(
+            code="document_missing", detail="The document of this index job no longer exists."
+        )
+    reason = index_job_abort_reason(
+        deleted=document.deleted,
+        state=document.state,
+        document_version=document.version,
+        job_version=job_version,
+    )
+    if reason is not None:
+        _abort_index_job(
+            code=reason,
+            detail=_index_job_abort_detail(
+                code=reason,
+                state=document.state,
+                document_version=document.version,
+                job_version=job_version,
+            ),
+        )
     version = await latest_version(session, document)
     if version is None:
-        raise ValueError("document_version_missing")
+        _abort_index_job(
+            code="document_version_missing",
+            detail="The approved version of this document has no stored text.",
+        )
+    if version.content_hash != document.content_hash:
+        _abort_index_job(
+            code="document_content_changed",
+            detail="The stored version does not match the approved content hash.",
+        )
     document.state = "indexing"
     document.updated_at = utcnow()
     await session.commit()
@@ -664,6 +821,55 @@ async def run_document_index_job(
         file_source=file_source,
         timeout_seconds=900,
     )
+    # Re-check under the row lock. A withdrawal/tombstone that lands during the LightRAG
+    # wait deletes the source only if the insert has already happened, so this job has to
+    # remove what it just wrote instead of leaving the content as evidence (H6).
+    document = (
+        await session.execute(
+            select(Document)
+            .where(Document.id == document_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    lost = index_job_lost_approval_reason(
+        deleted=document.deleted,
+        state=document.state,
+        document_version=document.version,
+        job_version=job_version,
+    )
+    current = await latest_version(session, document)
+    if current is None or current.content_hash != document.content_hash:
+        lost = lost or "document_content_changed"
+    if lost is not None:
+        try:
+            await lightrag.delete_by_file_source([file_source])
+            removed = await lightrag.wait_until_sources_absent([file_source])
+        except Exception as exc:
+            logger.warning(
+                "document_index_stale_cleanup_failed",
+                extra={"event": "document", "document_id": document_id},
+            )
+            raise PipelineError(
+                "index_cleanup_failed",
+                f"The stale LightRAG source {file_source} could not be removed.",
+                retryable=False,
+            ) from exc
+        if not removed:
+            raise PipelineError(
+                "index_cleanup_failed",
+                f"The stale LightRAG source {file_source} could not be removed.",
+                retryable=False,
+            )
+        _abort_index_job(
+            code=lost,
+            detail=_index_job_abort_detail(
+                code=lost,
+                state=document.state,
+                document_version=document.version,
+                job_version=job_version,
+            ),
+        )
     document.state = "indexed"
     document.updated_at = utcnow()
     instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
@@ -959,6 +1165,13 @@ async def withdraw_document_record(
     Approved content leaves LightRAG, the corpus version is refreshed and affected claims
     are re-checked within the daily budget. Provenance and historical results stay.
     """
+    # Cancel pending index work first: a tombstone must not be consumed while a queued
+    # index job could still publish the document later (H6). The cancellation and the
+    # state change commit together, so the worker either claims the job before either
+    # applies (the run-time guard catches it) or not at all.
+    cancelled_jobs = await cancel_queued_index_jobs(
+        session, document.id, reason=f"document_withdrawn: {reason}"
+    )
     counts = {"enqueued": 0, "skipped_budget": 0}
     if document.state in {"approved", "indexing", "indexed"}:
         try:
@@ -983,6 +1196,9 @@ async def withdraw_document_record(
     document.notes = reason
     document.updated_at = utcnow()
     await record_document_change(session, document=document, deleted=True)
+    detail: dict[str, Any] = {"reason": reason, **counts}
+    if cancelled_jobs:
+        detail["cancelled_index_jobs"] = cancelled_jobs
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -991,7 +1207,7 @@ async def withdraw_document_record(
             action="document_withdrawn",
             object_type="document",
             object_id=document.id,
-            detail={"reason": reason, **counts},
+            detail=detail,
             created_at=utcnow(),
         )
     )
@@ -1069,6 +1285,8 @@ async def reparse_document(
     document.approved_by = None
     document.approved_at = None
     document.updated_at = now
+    # A new version invalidates any queued index job: it was approved for the old text.
+    await cancel_queued_index_jobs(session, document.id, reason="document_version_changed")
     if parsed.title and document.title in {"", "Untitled document", version.file_path}:
         document.title = parsed.title[:500]
     session.add(new_version)

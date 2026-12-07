@@ -53,6 +53,7 @@ from app.services.batches import (
 )
 from app.services.documents import (
     apply_source_quality,
+    cancel_queued_index_jobs,
     create_document,
     document_is_deletable,
     document_to_api,
@@ -605,6 +606,14 @@ async def reject_document(
     document.state = "rejected"
     document.notes = body.reason
     document.updated_at = now
+    # Rejection may follow an approval whose index job is still queued; that job must not
+    # publish the document later (H6).
+    cancelled_jobs = await cancel_queued_index_jobs(
+        session, document.id, reason="document_rejected"
+    )
+    detail: dict[str, Any] = {"reason": body.reason}
+    if cancelled_jobs:
+        detail["cancelled_index_jobs"] = cancelled_jobs
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -613,7 +622,7 @@ async def reject_document(
             action="document_rejected",
             object_type="document",
             object_id=document.id,
-            detail={"reason": body.reason},
+            detail=detail,
             created_at=now,
         )
     )
@@ -671,6 +680,8 @@ async def delete_document(
     previous_state = document.state
     document.deleted = True
     document.updated_at = now
+    # A deleted submission must never be indexed, even if a stale job was still queued.
+    cancelled_jobs = await cancel_queued_index_jobs(session, document.id, reason="document_deleted")
     if document.approved_at is not None:
         await record_document_change(session, document=document, deleted=True)
     session.add(
@@ -685,6 +696,7 @@ async def delete_document(
                 "state": previous_state,
                 "duplicate_of": document.duplicate_of,
                 "batch_id": document.batch_id,
+                "cancelled_index_jobs": cancelled_jobs,
             },
             created_at=now,
         )
@@ -1267,6 +1279,13 @@ async def reject_batch(
         document.state = "rejected"
         document.notes = body.reason
         document.updated_at = now
+        # A bulk rejection can hit a document whose approval index job is still queued.
+        cancelled_jobs = await cancel_queued_index_jobs(
+            session, document.id, reason="document_rejected"
+        )
+        detail: dict[str, Any] = {"reason": body.reason, "batch": True}
+        if cancelled_jobs:
+            detail["cancelled_index_jobs"] = cancelled_jobs
         session.add(
             AuditLog(
                 id=new_id("aud"),
@@ -1275,7 +1294,7 @@ async def reject_batch(
                 action="document_rejected",
                 object_type="document",
                 object_id=document.id,
-                detail={"reason": body.reason, "batch": True},
+                detail=detail,
                 created_at=now,
             )
         )

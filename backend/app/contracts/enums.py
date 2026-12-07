@@ -100,6 +100,10 @@ def is_truth_bearing(value: Verdict | str | None) -> bool:
     return value in TRUTH_BEARING
 
 
+# Templates are starting grants (PURPOSE §3.5). ``devices:manage`` and ``usage:read`` are
+# operator permissions: every signed-in user still reads their own devices and usage
+# without them (PROTOCOL §1.1, §11.2). Granting ``devices:manage`` to the user, researcher
+# and editor templates made every account "see all" in the device routes (audit finding H4).
 ROLE_TEMPLATES: dict[str, tuple[str, ...]] = {
     "admin": PERMISSIONS,
     "editor": (
@@ -110,20 +114,15 @@ ROLE_TEMPLATES: dict[str, tuple[str, ...]] = {
         "documents:submit",
         "documents:review",
         "quality:read",
-        "devices:manage",
-        "usage:read",
     ),
     "researcher": (
         "chat:use",
         "claims:submit",
         "search:use",
-        "devices:manage",
-        "usage:read",
     ),
     "user": (
         "chat:use",
         "claims:submit",
         "search:use",
-        "devices:manage",
     ),
 }

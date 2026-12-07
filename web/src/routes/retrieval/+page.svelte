@@ -10,6 +10,7 @@
   } from '$lib/api';
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
+  import { safeHttpUrl } from '$lib/urls';
 
   const tr = $derived($t);
   const MODES: RetrievalMode[] = ['mix', 'local', 'global', 'hybrid', 'naive'];
@@ -172,8 +173,8 @@
         <article class="document">
           <header>
             <h2>
-              {#if item.document.url}
-                <a href={item.document.url} target="_blank" rel="noreferrer"
+              {#if safeHttpUrl(item.document.url)}
+                <a href={safeHttpUrl(item.document.url) ?? undefined} target="_blank" rel="noreferrer"
                   >{item.document.title}</a
                 >
               {:else}

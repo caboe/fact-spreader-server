@@ -29,12 +29,21 @@ from app.contracts.api import (
 )
 from app.core.errors import AppError
 from app.core.ids import utcnow
+from app.core.ratelimit import SETUP_PER_IP_MINUTE
 from app.db.session import get_session
 from app.services import setup as wizard
 from app.services.auth import Principal, require_permission
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 ConfigManage = Annotated[Principal, Depends(require_permission("config:manage"))]
+
+
+async def _limit_setup(request: Request) -> None:
+    """Cap unauthenticated setup attempts per IP (audit finding M2)."""
+    limiter = getattr(request.app.state, "auth_limiter", None)
+    if limiter is not None:
+        client = request.client.host if request.client else "unknown"
+        await limiter.hit(f"setup:ip:{client}", limit=SETUP_PER_IP_MINUTE)
 
 
 async def _not_complete(session: AsyncSession) -> None:
@@ -57,6 +66,7 @@ async def create_admin(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SetupAdminCreated:
+    await _limit_setup(request)
     user, secret = await wizard.create_admin(
         session,
         request.app.state.settings,
@@ -79,6 +89,8 @@ async def confirm_admin_totp(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SetupTotpConfirmed:
+    await _limit_setup(request)
+    await _not_complete(session)
     codes = await wizard.confirm_admin_totp(
         session, request.app.state.settings, token=body.token, code=body.code
     )

@@ -104,7 +104,9 @@ async def create_provider(
     principal: ConfigManage,
     session: SessionDep,
 ) -> ProviderCreated:
-    info, models = await registry.create_provider(session, request.app.state.settings, body)
+    info, models = await registry.create_provider(
+        session, request.app.state.settings, body, actor_id=principal.user_id
+    )
     return ProviderCreated(provider=info, models=models)
 
 
@@ -116,7 +118,13 @@ async def update_provider(
     principal: ConfigManage,
     session: SessionDep,
 ) -> ProviderInfo:
-    return await registry.update_provider(session, request.app.state.settings, provider_id, body)
+    return await registry.update_provider(
+        session,
+        request.app.state.settings,
+        provider_id,
+        body,
+        actor_id=principal.user_id,
+    )
 
 
 @router.post("/providers/{provider_id}/test", response_model=ProviderTestResult)
@@ -126,7 +134,9 @@ async def test_provider(
     principal: ConfigManage,
     session: SessionDep,
 ) -> ProviderTestResult:
-    return await registry.test_provider(session, request.app.state.settings, provider_id)
+    return await registry.test_provider(
+        session, request.app.state.settings, provider_id, actor_id=principal.user_id
+    )
 
 
 @router.get("/models", response_model=list[ModelInfo])

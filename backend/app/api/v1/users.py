@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
@@ -19,12 +19,27 @@ from app.contracts.enums import PERMISSIONS, ROLE_TEMPLATES
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
 from app.core.security import hash_password, validate_password
-from app.db.models import AuditLog, SessionToken, User
+from app.db.models import ApiKey, AuditLog, DeviceToken, SessionToken, User
 from app.db.session import get_session
 from app.services.auth import Principal, effective_permissions, require_permission
 
 router = APIRouter(prefix="/v1", tags=["users"])
 UsersManage = Annotated[Principal, Depends(require_permission("users:manage"))]
+
+
+def _assert_can_manage(principal: Principal, target: User) -> None:
+    """A manager may not act on an account holding permissions the manager lacks.
+
+    ``users:manage`` is a separate operator grant, so the default operator holds every
+    permission and passes; an explicitly delegated manager cannot reset an admin (finding
+    M3).
+    """
+    if not effective_permissions(target) <= set(principal.permissions):
+        raise AppError(
+            403,
+            "permission_denied",
+            "A manager cannot change a user with permissions they do not hold.",
+        )
 
 
 def _info(user: User) -> UserInfo:
@@ -129,6 +144,35 @@ async def create_user(
     return _info(user)
 
 
+async def _guard_last_admin(
+    session: AsyncSession, user: User, *, roles: list[str], active: bool
+) -> None:
+    """Refuse to leave the instance without an active administrator.
+
+    Removing the last admin lockout is unrecoverable without database access (audit low
+    finding: no protection against removing the last admin).
+    """
+    was_admin = "admin" in (user.roles or []) and user.is_active
+    stays_admin = "admin" in roles and active
+    if not was_admin or stays_admin:
+        return
+    remaining = (
+        await session.execute(
+            select(func.count(User.id)).where(
+                User.id != user.id,
+                User.is_active.is_(True),
+                User.roles.contains(["admin"]),
+            )
+        )
+    ).scalar_one()
+    if int(remaining) == 0:
+        raise AppError(
+            409,
+            "last_admin",
+            "The instance needs at least one active administrator.",
+        )
+
+
 @router.patch("/users/{user_id}")
 async def update_user(
     user_id: str,
@@ -142,6 +186,8 @@ async def update_user(
     roles = list(user.roles or []) if body.roles is None else body.roles
     permissions = list(user.permissions or []) if body.permissions is None else body.permissions
     _validate_grants(principal, roles, permissions)
+    next_active = user.is_active if body.is_active is None else body.is_active
+    await _guard_last_admin(session, user, roles=roles, active=bool(next_active))
     if body.display_name is not None:
         user.display_name = body.display_name
     user.roles = roles
@@ -205,15 +251,18 @@ async def reset_password(
     """Set a new password without email and end every existing session of that user.
 
     ``users:manage`` is a privileged permission, so the resetter has TOTP; the target does
-    not need an email address. Old sessions and TOTP recovery codes are invalidated so a
-    compromised session cannot survive the reset.
+    not need an email address. Every credential that could survive the reset is revoked:
+    sessions, API keys and device tokens. TOTP recovery codes are cleared so an old code
+    cannot be used to sign in with the new password (findings M3 and M4).
     """
     user = await session.get(User, user_id)
     if user is None:
         raise AppError(404, "not_found", "The user does not exist.")
+    _assert_can_manage(principal, user)
     validate_password(body.password, user.email)
     user.password_hash = hash_password(body.password)
     user.updated_at = utcnow()
+    now = utcnow()
     sessions = (
         await session.execute(
             select(SessionToken).where(
@@ -222,13 +271,75 @@ async def reset_password(
         )
     ).scalars()
     for token in sessions:
-        token.revoked_at = utcnow()
+        token.revoked_at = now
+    keys = (
+        await session.execute(
+            select(ApiKey).where(ApiKey.user_id == user.id, ApiKey.revoked_at.is_(None))
+        )
+    ).scalars()
+    revoked_keys = 0
+    for key in keys:
+        key.revoked_at = now
+        revoked_keys += 1
+    devices = (
+        await session.execute(
+            select(DeviceToken).where(
+                DeviceToken.user_id == user.id, DeviceToken.revoked_at.is_(None)
+            )
+        )
+    ).scalars()
+    revoked_devices = 0
+    for device in devices:
+        device.revoked_at = now
+        revoked_devices += 1
+    recovery_codes_cleared = len(user.totp_recovery_codes or [])
+    user.totp_recovery_codes = []
     session.add(
         AuditLog(
             id=new_id("aud"),
             actor_id=principal.user_id,
             actor_type="user",
             action="user_password_reset",
+            object_type="user",
+            object_id=user.id,
+            detail={
+                "api_keys_revoked": revoked_keys,
+                "devices_revoked": revoked_devices,
+                "recovery_codes_cleared": recovery_codes_cleared,
+            },
+            created_at=now,
+        )
+    )
+    await session.commit()
+
+
+@router.post("/users/{user_id}/totp/reset", status_code=204)
+async def reset_totp(
+    user_id: str,
+    principal: UsersManage,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Remove a user's TOTP factor so they must enrol again on the next login.
+
+    PROTOCOL §1.1 names TOTP reset as a ``users:manage`` action. It is the recovery path
+    when a user loses their authenticator and recovery codes; it never grants a session.
+    """
+    user = await session.get(User, user_id)
+    if user is None:
+        raise AppError(404, "not_found", "The user does not exist.")
+    _assert_can_manage(principal, user)
+    user.totp_enabled = False
+    user.totp_secret_enc = None
+    user.totp_pending_enc = None
+    user.totp_last_counter = None
+    user.totp_recovery_codes = []
+    user.updated_at = utcnow()
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=principal.user_id,
+            actor_type="user",
+            action="user_totp_reset",
             object_type="user",
             object_id=user.id,
             detail={},

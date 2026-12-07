@@ -13,11 +13,13 @@ is true, what is missing and what cannot be settled.
 | --- | --- |
 | **Text** | Pasted text. Every checkworthy statement is extracted separately, with its exact position in the text. |
 | **File** | PDF, DOCX, HTML, Markdown or plain text. Tables in HTML and digital PDFs are converted; figures in PDFs get a vision-generated description. |
-| **URL** | The page is fetched once and the text is extracted. The fetch is guarded against internal addresses. |
+| **URL** | The page is fetched once and the text is extracted. The fetch is guarded against internal addresses. Use an ASCII hostname: an internationalised (non-ASCII) hostname is refused because its two possible encodings can resolve to different machines. |
 | **Image** | Visible text is read by a vision model. The check does not verify whether the image itself is authentic or manipulated. |
 
 Instance limits apply to the amount of text, the file size and the number of files in a
-batch. The input form shows the limits that are configured for your instance.
+batch. The input form shows the limits that are configured for your instance. A fetched
+page is capped in decoded size and time, and large PDFs are capped by page count, so an
+oversized input fails with a clear error instead of occupying the service.
 
 Submitting a check never writes to the corpus. Your text, the uploaded file and the fetched
 page stay outside the knowledge base.

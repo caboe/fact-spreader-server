@@ -17,6 +17,7 @@ from app.contracts.api import Scope, Span, TimeScope
 from app.contracts.enums import StatementKind
 from app.llm.aliases import FS_EXTRACT
 from app.llm.client import StructuredLLM
+from app.llm.prompt_safety import neutralise_tags
 
 EXTRACTION_PROMPT_VERSION = "1"
 
@@ -119,12 +120,18 @@ async def extract_statements(
         {"role": "system", "content": _SYSTEM},
         {
             "role": "user",
+            # Every untrusted value is delimiter-escaped before it goes into the prompt
+            # (audit finding M7).
             "content": (
                 f"Input language: {language}\n"
                 f"Known topics: {topics}\n"
                 f"Known domains: {domain_tags}\n"
-                + (f"<context>\n{context}\n</context>\n" if context else "")
-                + f"<input>\n{text}\n</input>"
+                + (
+                    f"<context>\n{neutralise_tags(context, ('input', 'context'))}\n</context>\n"
+                    if context
+                    else ""
+                )
+                + f"<input>\n{neutralise_tags(text, ('input', 'context'))}\n</input>"
             ),
         },
     ]

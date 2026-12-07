@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.ids import new_id, sha256_text, utcnow
-from app.core.security import hash_password
+from app.core.security import hash_password, validate_password
 from app.db.models import (
     ApiKey,
     Document,
@@ -110,6 +110,13 @@ async def bootstrap(settings: Settings, *, print_api_key: bool) -> int:
                 )
             ).scalar_one_or_none()
             if admin is None:
+                # The CLI is the alternative to the wizard; the same password policy
+                # applies, so the shipped placeholder cannot become a live admin password
+                # (finding M5).
+                validate_password(
+                    settings.bootstrap_admin_password.get_secret_value(),
+                    settings.bootstrap_admin_email.casefold(),
+                )
                 admin = User(
                     id=new_id("usr"),
                     email=settings.bootstrap_admin_email.casefold(),

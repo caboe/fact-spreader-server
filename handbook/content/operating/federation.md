@@ -106,6 +106,11 @@ A **peer description** (the generated summary) is shown as a labelled descriptio
 never a quotation, never document text and never evidence. The document text below it is
 what becomes citable after approval and indexing.
 
+Registration refuses a peer that publishes your own instance identifier, and it refuses to
+reuse the identifier of a deleted peer while documents imported from it still exist. Both
+would let a peer address your locally authored documents. Remove the old peer's imported
+documents first if you deliberately want to reuse its identifier.
+
 A peer withdrawal arrives as a tombstone and withdraws the imported document through the
 normal path: indexed content leaves the corpus, affected claims are re-checked and the
 provenance stays. Removing a peer does not delete the documents it delivered; withdraw them

@@ -29,7 +29,11 @@ async def _job_count(app: Any) -> int:
         return int((await session.execute(select(func.count(JobRow.id)))).scalar_one())
 
 
-async def _seed_approved_document(app: Any, settings: Any) -> str:
+async def _seed_approved_document(
+    app: Any,
+    settings: Any,
+    content: str = "Immigrants commit more crimes, according to the fixture.",
+) -> str:
     async with app.state.db.session_factory() as session:
         document_id = new_id("doc")
         now = utcnow()
@@ -63,8 +67,8 @@ async def _seed_approved_document(app: Any, settings: Any) -> str:
             document_id=document_id,
             version=1,
             content_hash="sha256:integration",
-            content_md="Immigrants commit more crimes, according to the fixture.",
-            size_bytes=64,
+            content_md=content,
+            size_bytes=len(content.encode("utf-8")),
             created_at=now,
         )
         session.add_all([document, version])
@@ -297,7 +301,7 @@ async def test_verification_prompt_uses_the_response_language(
             language=app.state.language,
             lightrag=FakeLightRAG(  # type: ignore[arg-type]
                 document_id=document_id,
-                passage="The approved passage is in English.",
+                passage="Immigrants commit more crimes, according to the fixture.",
             ),
             personas=app.state.personas,
             job=job,
@@ -894,7 +898,14 @@ async def test_raw_retrieval_reports_an_unavailable_lightrag(
 async def test_an_open_confounder_triggers_a_targeted_retrieval_and_a_second_verify(
     app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    document_id = await _seed_approved_document(app, settings)
+    document_id = await _seed_approved_document(
+        app,
+        settings,
+        content=(
+            "Immigrants commit more crimes, according to the fixture.\n\n"
+            "Registered offending peaks among young men in every group."
+        ),
+    )
     fake_llm = FakeLLM(audit_sequence=[False, True])
     fake_lightrag = FakeLightRAG(
         document_id=document_id,

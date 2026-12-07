@@ -17,12 +17,30 @@ from app.contracts.api import DeviceCreate, DeviceCreated, DeviceInfo
 from app.core.errors import AppError, permission_denied
 from app.core.ids import new_id, utcnow
 from app.core.security import new_device_token
-from app.db.models import DeviceToken
+from app.db.models import AuditLog, DeviceToken
 from app.db.session import get_session
 from app.services.auth import Principal, current_principal
 
 router = APIRouter(prefix="/v1/devices", tags=["devices"])
 CurrentPrincipal = Annotated[Principal, Depends(current_principal)]
+
+
+def _audit(
+    session: AsyncSession, *, actor_id: str, action: str, device_id: str, detail: dict[str, object]
+) -> None:
+    """Record a device change; there was no audit trail for these before (finding H4)."""
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action=action,
+            object_type="device",
+            object_id=device_id,
+            detail=detail,
+            created_at=utcnow(),
+        )
+    )
 
 
 def _info(row: DeviceToken) -> DeviceInfo:
@@ -42,6 +60,15 @@ async def create_device(
     principal: CurrentPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DeviceCreated:
+    # PROTOCOL §11.1: a browser session, or a bearer credential that holds devices:manage.
+    # Before this check any credential — even a claims:submit device token — could mint
+    # long-lived successors (finding M4).
+    if principal.via != "session" and not principal.has("devices:manage"):
+        raise AppError(
+            403,
+            "permission_denied",
+            "A device token can only be created from a session or an operator credential.",
+        )
     requested = body.permissions or ["claims:submit"]
     if "federation:manage" in requested:
         # PROTOCOL §17.5: the extension never manages peers, so a device token may not.
@@ -58,6 +85,7 @@ async def create_device(
     row = DeviceToken(
         id=new_id("dev"),
         user_id=principal.user_id,
+        api_key_id=principal.api_key_id,
         name=body.name,
         token_hash=digest,
         token_prefix=prefix,
@@ -65,6 +93,14 @@ async def create_device(
         created_at=utcnow(),
     )
     session.add(row)
+    await session.flush()
+    _audit(
+        session,
+        actor_id=principal.user_id,
+        action="device_created",
+        device_id=row.id,
+        detail={"permissions": sorted(set(requested))},
+    )
     await session.commit()
     return DeviceCreated(device=_info(row), token=plaintext)
 
@@ -74,6 +110,8 @@ async def list_devices(
     principal: CurrentPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[DeviceInfo]:
+    # PROTOCOL §11.2: own devices by default; only an operator with devices:manage sees
+    # every row (finding H4).
     statement = select(DeviceToken).where(DeviceToken.user_id == principal.user_id)
     if principal.has("devices:manage"):
         statement = select(DeviceToken)
@@ -93,4 +131,11 @@ async def revoke_device(
     if row.user_id != principal.user_id and not principal.has("devices:manage"):
         raise AppError(404, "not_found", "The device does not exist.")
     row.revoked_at = utcnow()
+    _audit(
+        session,
+        actor_id=principal.user_id,
+        action="device_revoked",
+        device_id=row.id,
+        detail={"owner_mismatch": row.user_id != principal.user_id},
+    )
     await session.commit()

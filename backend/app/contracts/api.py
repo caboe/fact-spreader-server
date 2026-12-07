@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.contracts.enums import (
     JobState,
@@ -21,6 +21,7 @@ from app.contracts.enums import (
     TurnType,
     Verdict,
 )
+from app.core.urls import safe_http_url
 from app.version import __version__
 
 SourceGrade = Literal["A", "B", "C", "D"]
@@ -1291,6 +1292,13 @@ class DocumentMetadata(RequestModel):
     domain_tags: list[str] = Field(default_factory=list)
     language: str | None = None
     source_quality_override: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _only_http_urls(cls, value: str | None) -> str | None:
+        # A stored URL is rendered as an "Open source" link; javascript:/file:/data: must
+        # never reach the client (finding M13).
+        return safe_http_url(value)
 
 
 class DocumentSubmitRequest(RequestModel):

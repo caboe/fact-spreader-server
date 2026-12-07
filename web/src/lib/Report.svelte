@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CheckResponse } from '$lib/api';
   import { t } from '$lib/i18n';
+  import { safeHttpUrl } from '$lib/urls';
   const tr = $derived($t);
 
   let { response }: { response: CheckResponse } = $props();
@@ -141,9 +142,11 @@
               · {item.provenance.source_quality}
             </p>
             <p class="passage">{plain(item.passage)}</p>
-            {#if item.provenance.url}
-              <a href={item.provenance.url} rel="noreferrer noopener" target="_blank"
-                >{tr('report.open_source')}</a
+            {#if safeHttpUrl(item.provenance.url)}
+              <a
+                href={safeHttpUrl(item.provenance.url) ?? undefined}
+                rel="noreferrer noopener"
+                target="_blank">{tr('report.open_source')}</a
               >
             {/if}
           </li>

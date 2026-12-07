@@ -244,13 +244,25 @@ def _prepare_content(
     return IncomingContent(mode=mode, markdown=markdown, sha256=computed, warnings=warnings)
 
 
+def _safe_import_url(value: Any) -> str | None:
+    """Drop a peer URL that is not an absolute http(s) URL (finding M13)."""
+    if not value:
+        return None
+    from app.core.urls import safe_http_url
+
+    try:
+        return safe_http_url(str(value))
+    except ValueError:
+        return None
+
+
 def _payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "title": str(payload.get("title") or "Untitled document")[:500],
         "publisher": str(payload.get("publisher") or "Unknown")[:300],
         "authors": [str(item) for item in (payload.get("authors") or [])][:100],
         "publication_date": _parse_date(payload.get("publication_date")),
-        "url": str(payload["url"]) if payload.get("url") else None,
+        "url": _safe_import_url(payload.get("url")),
         "doi": str(payload["doi"]) if payload.get("doi") else None,
         "dataset_id": str(payload["dataset_id"]) if payload.get("dataset_id") else None,
         "domain_tags": [str(item) for item in (payload.get("domain_tags") or [])],
@@ -358,10 +370,17 @@ async def _audit(
 async def _local_document(
     session: AsyncSession, *, peer: FederationPeer, origin_document_id: str
 ) -> Document | None:
+    """Find the document an imported change refers to.
+
+    The ``via_instance_id`` predicate binds the lookup to the peer row's claimed identity
+    and excludes every locally authored document (``via_instance_id`` is NULL there), so a
+    peer can never tombstone or overwrite a local document by claiming its origin pair.
+    """
     return (
         await session.execute(
             select(Document).where(
                 Document.origin_instance_id == peer.instance_id,
+                Document.via_instance_id == peer.instance_id,
                 Document.origin_document_id == origin_document_id,
             )
         )
@@ -726,6 +745,12 @@ async def _upgrade(
         _append_warning(document, content.error)
         document.updated_at = now
         return False
+    # A queued index job for the old version must not run against the new, unapproved
+    # content (finding H6). The runtime version guard still fails it, but cancelling keeps
+    # the window short.
+    from app.services.documents import cancel_queued_index_jobs
+
+    await cancel_queued_index_jobs(ctx.session, document.id, reason="document_upgraded")
     previous_state = document.state
     if previous_state in CORPUS_STATES:
         if ctx.lightrag is None:

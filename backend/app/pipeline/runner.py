@@ -64,6 +64,7 @@ from app.retrieval.relevance import Embedder, build_retriever
 from app.services.language import LanguageService
 from app.services.methodology import Confounder, Methodology
 from app.services.publishers import PublisherRegistry
+from app.services.source_refs import parse_sources
 from app.services.templates import (
     gate_fallback_text,
     no_matching_rationale,
@@ -588,6 +589,53 @@ class CheckPipeline:
             return []
         return await self._candidates(retrieval.chunks, pool=pool, statement_text=statement)
 
+    async def _resolve_chunk_version(
+        self, chunk: RetrievalChunk
+    ) -> tuple[DocumentVersion, Document] | None:
+        """Resolve a retrieved chunk to the approved version whose text contains it.
+
+        ``file_path`` is ``<document_id>@v<version>`` (LightRAG joins shared chunks with
+        ``<SEP>``). The reference must match exactly and the chunk text must be a verbatim
+        part of the approved ``content_md``. Without the text check, a chunk inserted into
+        an open LightRAG instance would appear as evidence with an approved document's
+        title, publisher and grade (finding H2).
+        """
+        sources = parse_sources(chunk.file_path)
+        if not sources:
+            return None
+        chunk_text = _normalise_passage(chunk.content)
+        if not chunk_text:
+            return None
+        for document_id, version_number in sources:
+            row = (
+                await self.session.execute(
+                    select(DocumentVersion, Document)
+                    .join(Document, Document.id == DocumentVersion.document_id)
+                    .where(
+                        DocumentVersion.document_id == document_id,
+                        DocumentVersion.version == version_number,
+                    )
+                )
+            ).first()
+            if row is None:
+                continue
+            version_row, document = row
+            if document.deleted or document.state not in {"approved", "indexed"}:
+                continue
+            # The metadata shown with the passage belongs to the current approved version.
+            if (
+                version_row.version != document.version
+                or version_row.content_hash != document.content_hash
+            ):
+                continue
+            if chunk_text in _normalise_passage(version_row.content_md):
+                return version_row, document
+        logger.warning(
+            "lightrag_chunk_unverified",
+            extra={"event": "retrieval", "file_path": (chunk.file_path or "")[:200]},
+        )
+        return None
+
     async def _candidates(
         self,
         chunks: list[RetrievalChunk],
@@ -598,25 +646,10 @@ class CheckPipeline:
         candidates: list[Evidence] = []
         seen_keys: set[str] = set()
         for chunk in chunks:
-            match = _FILE_SOURCE_RE.search(chunk.file_path or "")
-            if match is None:
+            resolved = await self._resolve_chunk_version(chunk)
+            if resolved is None:
                 continue
-            document_id, version_text = match.group(1), match.group(2)
-            row = (
-                await self.session.execute(
-                    select(DocumentVersion, Document)
-                    .join(Document, Document.id == DocumentVersion.document_id)
-                    .where(
-                        DocumentVersion.document_id == document_id,
-                        DocumentVersion.version == int(version_text),
-                    )
-                )
-            ).first()
-            if row is None:
-                continue
-            version_row, document = row
-            if document.deleted or document.state not in {"approved", "indexed"}:
-                continue
+            version_row, document = resolved
             passage_hash = sha256_text(chunk.content)
             existing = pool.by_hash.get(passage_hash)
             if existing is not None:
@@ -753,9 +786,6 @@ class CheckPipeline:
         )
 
 
-_FILE_SOURCE_RE = re.compile(r"(doc_[A-Za-z0-9]+)@v(\d+)")
-
-
 def _retrieval_query(
     statement: str, extraction: ExtractionResult, local_keywords: list[str]
 ) -> str:
@@ -763,6 +793,10 @@ def _retrieval_query(
     if keywords:
         return f"{statement} {' '.join(keywords[:8])}"
     return statement
+
+
+def _normalise_passage(value: str) -> str:
+    return " ".join(value.split()).casefold()
 
 
 def _dedupe(values: list[str]) -> list[str]:

@@ -24,6 +24,7 @@ from app.core.errors import AppError
 from app.core.ids import utcnow
 from app.llm.aliases import FS_CHAT
 from app.llm.client import LLMError, RenderLLM
+from app.llm.prompt_safety import neutralise_tags
 from app.services.moderation import ModerationService
 from app.services.personas import PersonaConfig, PersonaRegistry
 from app.services.templates import (
@@ -126,8 +127,11 @@ class RenderingService:
                 {"role": "system", "content": system},
                 {
                     "role": "user",
+                    # Substance and narrative contain quoted/untrusted text; escape the
+                    # delimiter words before wrapping them (audit finding M7).
                     "content": (
-                        f"<substance>\n{substance}\n</substance>\n\n"
+                        f"<substance>\n{neutralise_tags(substance, ('substance', 'narrative'))}"
+                        "\n</substance>\n\n"
                         + (
                             "The previous attempt failed these checks. Fix them and return "
                             "the full corrected narrative:\n- " + "\n- ".join(feedback)
@@ -238,7 +242,7 @@ class RenderingService:
             f"Detected patterns: {patterns}\n"
             f"Response language: {language}\n"
             f"Evidence:\n{evidence}\n\n"
-            f"<narrative>\n{text}\n</narrative>\n\n"
+            f"<narrative>\n{neutralise_tags(text, ('substance', 'narrative'))}\n</narrative>\n\n"
             "Check: every factual sentence has a valid [E#] citation; cited evidence "
             "supports the sentence; the narrative does not contradict or soften the "
             "verdict; no pattern is named unless detected; direct quotes from another "

@@ -40,7 +40,11 @@ async def build_bundle(
 ) -> FederationBundle:
     if document.deleted or document.state == "withdrawn":
         raise AppError(410, "document_withdrawn", "The document has been withdrawn.")
-    if document.via_instance_id is not None or document.origin_document_id != document.id:
+    if (
+        document.via_instance_id is not None
+        or document.origin_instance_id != instance.id
+        or document.origin_document_id != document.id
+    ):
         raise AppError(
             403, "not_owned", "This instance does not own the document and cannot export it."
         )

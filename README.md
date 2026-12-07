@@ -127,9 +127,9 @@ make stack-smoke       # live check of the canonical case, no-evidence case and 
 make verify            # unit + integration, migrations, OpenAPI drift, compose checks
 ```
 
-The stack is bound to loopback: API `http://127.0.0.1:8000`, LightRAG
-`http://127.0.0.1:9621`, Postgres `5432`, Redis `6379`. Caddy/TLS and the web app arrive in
-Phase 9 and Phase 7 respectively.
+The stack is bound to loopback: API `http://127.0.0.1:8000`, Postgres `5432`, Redis
+`6379`. LightRAG has no host port; it is reachable only over the internal Compose network.
+Caddy/TLS and the web app arrive in Phase 9 and Phase 7 respectively.
 
 ## Layout
 

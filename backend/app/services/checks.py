@@ -405,7 +405,10 @@ async def run_check_job(
     job_row.progress = 1.0
     job_row.finished_at = utcnow()
     await session.flush()
-    if result.status == "complete" and not result.preliminary:
+    injection_flagged = any(warning.code == "prompt_injection" for warning in result.warnings)
+    if result.status == "complete" and not result.preliminary and not injection_flagged:
+        # A shared semantic cache entry is served to other users; an injection-flagged
+        # result must not become someone else's preliminary answer (finding M7).
         await remember_claim(
             session,
             LLMClient(settings, consumer="cache", api_key_id=api_key_id),

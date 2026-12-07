@@ -157,7 +157,13 @@ async def run_reindex_job(
     documents = (
         (
             await session.execute(
-                select(Document).where(Document.id.in_(document_ids), Document.deleted.is_(False))
+                select(Document).where(
+                    Document.id.in_(document_ids),
+                    Document.deleted.is_(False),
+                    # Re-read the state at execution time: a document rejected or withdrawn
+                    # between planning and running must not be re-approved here (finding H6).
+                    Document.state.in_(["approved", "indexed"]),
+                )
             )
         )
         .scalars()

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -93,7 +93,11 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
             select(func.count(Result.id)).where(
                 Result.created_at < context_cutoff,
                 Result.deleted.is_(False),
-                Result.input["context"].isnot(None),
+                or_(
+                    Result.input["context"].isnot(None),
+                    Result.input["url"].isnot(None),
+                    Result.input["file_name"].isnot(None),
+                ),
             )
         )
     ).scalar_one()
@@ -166,7 +170,11 @@ async def run_retention(
                 select(Result).where(
                     Result.created_at < context_cutoff,
                     Result.deleted.is_(False),
-                    Result.input["context"].isnot(None),
+                    or_(
+                        Result.input["context"].isnot(None),
+                        Result.input["url"].isnot(None),
+                        Result.input["file_name"].isnot(None),
+                    ),
                 )
             )
         )
@@ -175,12 +183,21 @@ async def run_retention(
     )
     for row in rows:
         payload = dict(row.input or {})
-        if payload.get("context") is None:
+        if (
+            payload.get("context") is None
+            and payload.get("url") is None
+            and payload.get("file_name") is None
+        ):
             continue
         report.contexts_redacted += 1
         if dry_run:
             continue
+        # PROTOCOL §15: author, URL, platform and post id are context metadata with the
+        # same 90-day period. The old job cleared only `context`, so a post URL and an
+        # uploaded file name stayed forever (finding M1).
         payload["context"] = None
+        payload["url"] = None
+        payload["file_name"] = None
         payload["context_redacted"] = True
         row.input = payload
     if rows and not dry_run:

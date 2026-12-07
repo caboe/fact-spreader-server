@@ -126,6 +126,9 @@ async def create_check(
             settings = request.app.state.settings
             if len(data) > settings.upload_max_bytes:
                 raise AppError(413, "payload_too_large", "The uploaded file is too large.")
+            # The per-credential file limit is enforced before the vision call, which is
+            # paid work (finding M8).
+            await enforce_limits(session, settings, principal, file_bytes=len(data))
             if media.startswith("image/") or filename.rsplit(".", 1)[-1].lower() in {
                 "png",
                 "jpg",

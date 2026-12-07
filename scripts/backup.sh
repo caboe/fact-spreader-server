@@ -3,12 +3,19 @@
 # so the dump is the complete authored state; LightRAG is derived and rebuilt from approved
 # documents (see docs/OPERATING.md).
 set -euo pipefail
+# A dump contains document content, user rows and hashed credentials. Create everything
+# owner-only so a world-readable backup directory cannot leak the instance (finding M12).
+umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-DIR="${BACKUP_DIR:-backups}/$STAMP"
+BASE_DIR="${BACKUP_DIR:-backups}"
+mkdir -p "$BASE_DIR"
+chmod 700 "$BASE_DIR"
+DIR="$BASE_DIR/$STAMP"
 mkdir -p "$DIR"
+chmod 700 "$DIR"
 
 echo "dumping the application database into $DIR/app.dump"
 docker compose exec -T postgres sh -ec \
@@ -22,6 +29,7 @@ echo "git=$GIT" >> "$DIR/summary.txt"
 echo "created_at=$CREATED_AT" >> "$DIR/summary.txt"
 DUMP_SHA="$(sha256sum "$DIR/app.dump" | awk '{print $1}')"
 ( cd "$DIR" && sha256sum app.dump summary.txt > SHA256SUMS )
+chmod 600 "$DIR/app.dump" "$DIR/summary.txt" "$DIR/SHA256SUMS"
 echo "backup written: $DIR"
 
 # Best effort: the dump is complete even if the admin status cannot be updated.

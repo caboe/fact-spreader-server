@@ -14,6 +14,8 @@ const REVIEW_SESSION = {
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
+
+  totp_enabled: false,
 };
 
 const MANAGE_SESSION = {
@@ -25,6 +27,8 @@ const MANAGE_SESSION = {
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
+
+  totp_enabled: false,
 };
 
 function peer(overrides: Record<string, unknown> = {}) {

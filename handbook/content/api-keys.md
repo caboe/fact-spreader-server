@@ -37,3 +37,8 @@ the secret.
 
 A key cannot create another key. Only a signed-in browser session can create or revoke
 keys, so revoking a leaked key also cuts off any attempt to mint a successor with it.
+
+Device tokens are tied to their owner and to the credential that created them. A signed-in
+user lists and revokes only their own devices; an operator with `devices:manage` sees all.
+A device token minted by a key stops working when that key is revoked or expires, and it
+never holds a permission the key did not have.

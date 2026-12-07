@@ -139,7 +139,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Totp Setup */
+        /**
+         * Totp Setup
+         * @description Stage a new TOTP secret; the active secret stays valid until ``confirm``.
+         *
+         *     Session-only plus password/TOTP re-authentication: a device token, an API key, or a
+         *     stolen cookie alone cannot replace the owner's second factor (audit finding H3).
+         */
         post: operations["totp_setup_api_auth_totp_setup_post"];
         delete?: never;
         options?: never;
@@ -1792,10 +1798,34 @@ export interface paths {
          * @description Set a new password without email and end every existing session of that user.
          *
          *     ``users:manage`` is a privileged permission, so the resetter has TOTP; the target does
-         *     not need an email address. Old sessions and TOTP recovery codes are invalidated so a
-         *     compromised session cannot survive the reset.
+         *     not need an email address. Every credential that could survive the reset is revoked:
+         *     sessions, API keys and device tokens. TOTP recovery codes are cleared so an old code
+         *     cannot be used to sign in with the new password (findings M3 and M4).
          */
         post: operations["reset_password_v1_users__user_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{user_id}/totp/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Totp
+         * @description Remove a user's TOTP factor so they must enrol again on the next login.
+         *
+         *     PROTOCOL §1.1 names TOTP reset as a ``users:manage`` action. It is the recovery path
+         *     when a user loses their authenticator and recovery codes; it never grants a session.
+         */
+        post: operations["reset_totp_v1_users__user_id__totp_reset_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3313,7 +3343,7 @@ export interface components {
             setup_complete: boolean;
             /**
              * Software Version
-             * @default 0.2.1
+             * @default 0.3.0
              */
             software_version: string;
             /** Supported Corpus Languages */
@@ -3792,7 +3822,7 @@ export interface components {
             publisher_list_version?: string | null;
             /**
              * Software Version
-             * @default 0.2.1
+             * @default 0.3.0
              */
             software_version: string;
         };
@@ -4787,11 +4817,22 @@ export interface components {
         TotpConfirmRequest: {
             /** Code */
             code: string;
+            /** Current Code */
+            current_code?: string | null;
+            /** Password */
+            password: string;
         };
         /** TotpDisableRequest */
         TotpDisableRequest: {
             /** Code */
             code: string;
+            /** Password */
+            password: string;
+        };
+        /** TotpSetupRequest */
+        TotpSetupRequest: {
+            /** Code */
+            code?: string | null;
             /** Password */
             password: string;
         };
@@ -5920,7 +5961,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpSetupRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -18456,6 +18501,116 @@ export interface operations {
                 "application/json": components["schemas"]["UserPasswordResetRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_totp_v1_users__user_id__totp_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

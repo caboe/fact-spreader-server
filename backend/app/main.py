@@ -37,9 +37,11 @@ from app.api.web.api_keys import router as api_keys_router
 from app.api.web.auth import router as auth_router
 from app.api.web.federation import router as federation_router
 from app.api.web.setup import router as setup_router
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, app_error_handler, problem
 from app.core.logging import RequestContextMiddleware, configure_logging
+from app.core.ratelimit import RateLimiter
 from app.db.models import Instance
 from app.db.session import Database
 from app.llm.client import LLMClient
@@ -125,6 +127,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json",
     )
     app.add_middleware(RequestContextMiddleware)
+    # Unauthenticated auth endpoints share this in-process limiter (finding M2). It lives
+    # on the application instance so tests and restarts start with an empty window.
+    app.state.auth_limiter = RateLimiter()
     if settings.cors_extension_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -134,6 +139,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "Idempotency-Key"],
             expose_headers=["ETag", "X-Request-Id", "RateLimit-Limit", "RateLimit-Remaining"],
         )
+    # Outermost application middleware: an oversized request is rejected before FastAPI
+    # parses it, so an anonymous body cannot exhaust memory (finding H5).
+    app.add_middleware(BodyLimitMiddleware)
 
     app.add_exception_handler(AppError, app_error_handler)
 

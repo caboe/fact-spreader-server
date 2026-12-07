@@ -5,9 +5,19 @@ from __future__ import annotations
 import pytest
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.ids import new_id
 from app.services.federation.identity import generate_key_pair
-from app.services.federation.peers import normalize_base_url, parse_instance_document
+from app.services.federation.peers import (
+    ensure_foreign_instance_id,
+    normalize_base_url,
+    parse_instance_document,
+    validate_instance_id,
+)
 from pydantic import SecretStr
+
+# A fixed, valid ``inst_<ULID>`` identity; ids in the wild are generated with
+# ``new_id("inst")`` (see the acceptance test below).
+INSTANCE_ID = "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1W"
 
 
 def _settings() -> Settings:
@@ -18,9 +28,9 @@ def _settings() -> Settings:
     )
 
 
-def _payload(*kids: str) -> dict[str, object]:
+def _payload(*kids: str, instance_id: str = INSTANCE_ID) -> dict[str, object]:
     return {
-        "instance_id": "inst_peer",
+        "instance_id": instance_id,
         "name": "Peer",
         "federation": {
             "protocol_version": "fcp-fed/1",
@@ -49,9 +59,71 @@ def test_duplicate_or_empty_key_ids_are_rejected() -> None:
 
 def test_a_valid_document_is_parsed_with_a_fingerprint() -> None:
     document = parse_instance_document(_payload("key_1"))
-    assert document.instance_id == "inst_peer"
+    assert document.instance_id == INSTANCE_ID
     assert document.newest_active_key.kid == "key_1"
     assert document.newest_active_key.fingerprint
+
+
+def test_the_parser_accepts_the_format_the_id_generator_produces() -> None:
+    # Proves the pattern tracks ``new_id("inst")`` rather than a hand-written sample.
+    generated = new_id("inst")
+    assert validate_instance_id(generated) == generated
+    assert parse_instance_document(_payload("key_1", instance_id=generated)).instance_id == (
+        generated
+    )
+
+
+@pytest.mark.parametrize(
+    "instance_id",
+    [
+        "",
+        "inst_",
+        "inst_peer",  # not a 26-character ULID
+        "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1",  # too short
+        "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1WX",  # too long
+        "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1I",  # I is not in the Crockford alphabet
+        "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1w",  # lowercase is never generated
+        "doc_01J8ZQ9K3M4N5P6Q7R8S9T0V1W",  # wrong prefix
+        "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1\n",  # control character at the right length
+        "inst_" + "0" * 200,  # oversized
+    ],
+)
+def test_a_malformed_instance_id_is_rejected(instance_id: str) -> None:
+    with pytest.raises(AppError) as malformed:
+        validate_instance_id(instance_id)
+    assert malformed.value.status == 422
+    assert malformed.value.code == "invalid_instance_id"
+
+    with pytest.raises(AppError) as document:
+        parse_instance_document(_payload("key_1", instance_id=instance_id))
+    assert document.value.code == "invalid_instance_id"
+
+
+def test_a_missing_or_non_string_instance_id_is_rejected() -> None:
+    payload = _payload("key_1")
+    del payload["instance_id"]
+    with pytest.raises(AppError) as missing:
+        parse_instance_document(payload)
+    assert missing.value.code == "invalid_instance_id"
+
+    numeric = _payload("key_1")
+    numeric["instance_id"] = 42  # type: ignore[assignment]
+    with pytest.raises(AppError) as wrong_type:
+        parse_instance_document(numeric)
+    assert wrong_type.value.code == "invalid_instance_id"
+
+
+def test_a_peer_may_not_claim_this_instances_own_id() -> None:
+    with pytest.raises(AppError) as own:
+        ensure_foreign_instance_id(INSTANCE_ID, INSTANCE_ID)
+    assert own.value.status == 409
+    assert own.value.code == "peer_identity_conflict"
+
+
+def test_a_foreign_or_uninitialised_instance_id_is_accepted() -> None:
+    assert ensure_foreign_instance_id(INSTANCE_ID, "inst_01J8ZQ9K3M4N5P6Q7R8S9T0V1Z") is None
+    # Before setup there is no own identity to conflict with; the format check still runs.
+    assert ensure_foreign_instance_id(INSTANCE_ID, None) is None
 
 
 def test_an_ipv6_base_url_keeps_its_brackets() -> None:

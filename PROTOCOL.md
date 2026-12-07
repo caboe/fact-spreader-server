@@ -59,6 +59,10 @@ carries a subset of its owner's permissions and never more.
 - Device tokens are created for the extension, default to `claims:submit`, are shown once,
   stored hashed, and are revocable. Prefix `fc_dev_`.
 - The first account has every permission and TOTP is required for it.
+- Changing the second factor requires a browser session and password re-authentication; a
+  new secret is staged and only replaces the active one after the user confirms it. A TOTP
+  login code is single-use. `POST /v1/users/{user_id}/totp/reset` (`users:manage`) clears
+  another user's TOTP and forces re-enrolment on the next login.
 - Password login is local only; there is no SSO in v1.
 
 ### 1.2 Public, authenticated and internal surfaces
@@ -502,8 +506,9 @@ result relying on an unchecked description carries `relies_on_figure_description
   persona narrative.
 - `input.text` is the normalized text the spans refer to: the submitted text, extracted
   file text, fetched page text, or OCR/vision text for an image. Raw uploads are not
-  retained beyond the archive retention rules. `input.context.author` and `input.url` are
-  redacted for callers without `quality:read`; `platform`, date and post id remain.
+  retained beyond the archive retention rules. `input.context.author`, `input.url` and
+  `input.file_name` are redacted for callers without `quality:read`; `platform`, date and
+  post id remain. A blocked input is not published: its text and context are empty.
 - `warnings[].code` is one of the machine-readable codes in §3.12.
 - A result with `contested`, or with `overall_verdict = insufficient_evidence` and no
   matching document, also creates an editor record (§7).
@@ -1388,6 +1393,9 @@ text is served as `text/markdown` with a sandboxing `Content-Security-Policy`.
 
 ### 8.1 `POST /v1/documents`
 
+`metadata.url`, when present, must be an absolute `http` or `https` URL; any other scheme is
+`422 validation_error` and peer imports drop it. It is rendered as an outbound link.
+
 JSON (URL or pasted text):
 
 ```json
@@ -1814,6 +1822,8 @@ Defaults; role/user bounds can lower them, never raise them above the deployment
 | Dimension | Applies to | Default |
 | --- | --- | --- |
 | Requests per minute (token bucket) | `/v1` keyed surfaces | 60/min, burst 20 |
+| Login attempts | per email / per IP | 8/min / 30/min |
+| TOTP and setup attempts | per user / per IP | 6/min / 10/min |
 | Concurrent jobs | per user | 4 |
 | Text length | check | 20,000 chars (sync 5,000) |
 | File size | check/document | 20 MB |
@@ -1827,6 +1837,11 @@ Defaults; role/user bounds can lower them, never raise them above the deployment
 | Re-check budget per day | corpus-change re-checks | operator-defined |
 | Requests to `/internal` | per consumer | deployment-defined |
 
+The unauthenticated auth surface (`/api/auth/*`, `/api/setup/*`) returns `429` with
+`Retry-After` and code `rate_limited`. The URL-fetch and upload paths cap the request body
+at the edge and in the app: 2 MB for `/api` and general `/v1`, 32 MB for a fact-check
+upload, 220 MB for a document batch.
+
 Headers on every authenticated response: `RateLimit-Limit`, `RateLimit-Remaining`,
 `RateLimit-Reset`. On exceed: `429`, `Retry-After`, problem type
 `rate_limit_exceeded`, `budget_exceeded` or `volume_quota_exceeded`. `Cache-Control:
@@ -1837,19 +1852,26 @@ no-store` on authenticated responses containing user data.
 ## 14. Security requirements (all surfaces)
 
 - **Prompt isolation:** any text that is not an operator instruction is delimited data.
-  Injection attempts are flagged (`injection_suspected`) and never obeyed. Evidence IDs,
-  verdicts, gate results and citations come from validated structures, never free text.
-- **SSRF:** for URL inputs and document URLs, resolve the hostname before connecting; block
-  private, link-local, loopback and cloud-metadata ranges unless explicitly allowlisted;
-  re-check after redirect or refuse redirects into those ranges; cap response size and
-  time.
-- **Uploads:** media-type and magic-byte validation, size limits, parser isolation, ZIP
-  protections, no HTML rendering of user content; filenames are metadata only.
+  Delimiter tags in untrusted text are escaped and candidate-style `[E#]` tokens are
+  neutralised before a prompt is built. Injection attempts are flagged
+  (`injection_suspected`) and never obeyed; an injection-flagged result never enters the
+  shared semantic cache. Evidence IDs, verdicts, gate results and citations come from
+  validated structures, never free text.
+- **SSRF:** for URL inputs and document URLs, resolve the hostname exactly once, check
+  every answer, and connect to the checked address (never let the client resolve again);
+  IDN hostnames whose encoding is ambiguous are refused. Block private, link-local,
+  loopback and cloud-metadata ranges unless explicitly allowlisted; re-check and re-pin
+  every redirect; stream with a decoded-byte cap and an overall deadline.
+- **Uploads:** media-type and magic-byte validation, size limits, parser bounds (page cap,
+  ZIP expansion and ratio caps), an image-format allowlist plus Pillow's pixel cap, no HTML
+  rendering of user content; filenames are metadata only.
 - **Secrets:** API keys, device tokens and provider keys are never logged or returned after
   creation. Provider keys are encrypted at rest. No application container mounts the Docker
   socket.
 - **Authorization:** every object access checks ownership/permission server side; 404 is
   used instead of 403 where existence itself is confidential (unapproved documents).
+  Credential changes and device-token creation require a browser session; a device token
+  is owned by one user and cannot exceed its owner or the key that minted it.
 - **TLS** is mandatory for non-loopback deployments and external providers.
 - **CSP** on the web app; no inline scripts from documents; `X-Content-Type-Options:
   nosniff`; `Referrer-Policy`; frame denial except the extension's own embedding.
@@ -2154,6 +2176,12 @@ verifies the excerpt rather than the whole document.
   `peer_adoption`.
 
 ### 17.5 Peer management
+
+A peer whose published `instance_id` equals this instance's own id is refused
+(`409 peer_identity_conflict`), as is reusing the id of a deleted peer while imported
+documents still reference it. Only explicitly approved documents enter the corpus, and a
+retrieved chunk is accepted as evidence only when its source reference matches exactly and
+its text is part of the approved version.
 
 Registration, key handling, `pull`, `serve` and deletion require `federation:manage`, which
 cannot be granted to a device token (the extension never manages peers).

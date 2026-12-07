@@ -11,7 +11,6 @@ from being claimed by the first visitor (DECISIONS D47).
 
 from __future__ import annotations
 
-import hmac
 import secrets
 from datetime import datetime
 from decimal import Decimal
@@ -26,7 +25,7 @@ from app.contracts.api import ModerationInfo
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
-from app.core.security import hash_password, validate_password
+from app.core.security import constant_time_equals, hash_password, validate_password
 from app.db.models import (
     AuditLog,
     Instance,
@@ -99,6 +98,10 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "moderation": moderation is not None,
     }
     next_step = next((name for name in STEPS if not steps[name]), None)
+    # The public instance document only publishes organization and contact when the
+    # operator opted in. The wizard may show them while setup is still open (the caller
+    # has the setup token or config:manage); after completion it follows the same rule.
+    reveal_identity = not complete or bool(instance and instance.overview_public)
     return {
         "started": admin is not None,
         "complete": complete,
@@ -109,8 +112,8 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         if instance is None
         else {
             "name": instance.name,
-            "organization": instance.organization,
-            "contact": instance.contact,
+            "organization": instance.organization if reveal_identity else None,
+            "contact": instance.contact if reveal_identity else None,
         },
     }
 
@@ -123,7 +126,7 @@ def verify_setup_token(settings: Settings, token: str) -> None:
             "setup_token_not_configured",
             "Set SETUP_TOKEN on the deployment before opening the setup wizard.",
         )
-    if not hmac.compare_digest(expected, token):
+    if not constant_time_equals(expected, token):
         raise AppError(403, "invalid_setup_token", "The setup token is invalid.")
 
 
@@ -229,6 +232,7 @@ async def confirm_admin_totp(
     session: AsyncSession, settings: Settings, *, token: str, code: str
 ) -> list[str]:
     verify_setup_token(settings, token)
+    await require_setup_open(session)
     admin = await _read_setting(session, "admin")
     if admin is None:
         raise AppError(409, "setup_step_missing", "Create the administrator account first.")

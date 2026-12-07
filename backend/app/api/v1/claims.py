@@ -36,7 +36,42 @@ ClaimsRecheck = Annotated[Principal, Depends(require_permission("claims:recheck"
 QualityRead = Annotated[Principal, Depends(require_permission("quality:read"))]
 
 
+def _is_blocked(row: Result) -> bool:
+    moderation = row.moderation or {}
+    return str(moderation.get("action") or "") == "block"
+
+
+def _archive_input(payload: dict[str, Any], row: Result, principal: Principal) -> dict[str, Any]:
+    """Redact the archive's context metadata for callers without ``quality:read``.
+
+    PROTOCOL §3: ``input.context.author`` and ``input.url`` are redacted for those callers;
+    the claim text, verdict and evidence stay public. A file name is context metadata too
+    and is withheld for the same reason. A blocked input (``sexual_minors``) is not
+    published at all: the archive keeps the refusal record, not the text (finding M1).
+    """
+    if _is_blocked(row):
+        return {
+            **payload,
+            "text": "",
+            "url": None,
+            "file_name": None,
+            "context": None,
+        }
+    if principal.has("quality:read"):
+        return payload
+    redacted = dict(payload)
+    redacted["url"] = None
+    redacted["file_name"] = None
+    context = redacted.get("context")
+    if isinstance(context, dict):
+        context = {key: value for key, value in context.items() if key != "author"}
+        redacted["context"] = context or None
+    return redacted
+
+
 def _claim_text(row: Result) -> str:
+    if _is_blocked(row):
+        return ""
     statements = row.statements or []
     texts = [
         str(statement.get("text", ""))
@@ -180,8 +215,12 @@ async def get_claim(
     submitted_by = None
     if current.user_id and (current.user_id == principal.user_id or principal.has("quality:read")):
         submitted_by = current.user_id
+    serialized = response.model_dump(mode="json", by_alias=True)
+    serialized["result"]["input"] = _archive_input(
+        serialized["result"].get("input") or {}, current, principal
+    )
     return {
-        "result": response.model_dump(mode="json", by_alias=True),
+        "result": serialized,
         "versions": [
             {
                 "result_id": item.id,

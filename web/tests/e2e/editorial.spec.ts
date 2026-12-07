@@ -14,6 +14,8 @@ const SESSION = {
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
+
+  totp_enabled: false,
 };
 
 function document(overrides: Record<string, unknown>) {

@@ -91,6 +91,7 @@ for name in (
     "POSTGRES_PASSWORD",
     "LIGHTRAG_DB_PASSWORD",
     "LIGHTRAG_API_KEY",
+    "LIGHTRAG_TOKEN_SECRET",
     "INTERNAL_LLM_KEY",
     "LIGHTRAG_INTERNAL_KEY",
     "SETUP_TOKEN",
@@ -109,8 +110,14 @@ Set these values in `.env`:
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
+| `LIGHTRAG_AUTH_ACCOUNTS` | `operator:` plus a generated secret; LightRAG runs with authentication enabled. Never leave it empty |
+| `LIGHTRAG_TOKEN_SECRET` | a generated secret; LightRAG signs its session tokens with it |
 | `SETUP_TOKEN` | a generated secret; you enter it in the setup wizard |
 | `MONTHLY_BUDGET_USD` | the instance budget you want to allow |
+
+LightRAG's port 9621 is not published; the backend and worker reach it over the internal
+Compose network. An empty `LIGHTRAG_AUTH_ACCOUNTS` or the stock `TOKEN_SECRET` makes
+LightRAG report `auth_mode=disabled` and issue guest tokens, so both values are required.
 
 Set `APP_SECRET_KEY` once and keep it. It encrypts the provider keys stored in the
 database; changing it later makes those keys unreadable.
@@ -300,8 +307,9 @@ rule exists, every other new outbound connection is dropped. The stack needs the
 | Outbound | UDP and TCP | 53 | DNS for the host and the containers |
 | Outbound | UDP | 123 | NTP; TOTP and TLS need the correct clock |
 
-Do not open 5432, 6379, 8000, 9621 or 8443 from the internet. The Compose stack binds them
-to loopback, and ports 80 and 443 are the only public entry points. Cloud firewalls are
+Do not open 5432, 6379, 8000 or 8443 from the internet. The Compose stack binds them to
+loopback, and ports 80 and 443 are the only public entry points. LightRAG has no host
+port; it is reachable only from the backend and worker over the internal Compose network. Cloud firewalls are
 stateful, so replies to an allowed connection need no separate rule; the rules above apply
 to new connections only.
 

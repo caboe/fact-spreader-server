@@ -54,7 +54,7 @@ async def settings(postgres: str) -> Settings:
         lightrag_internal_key=SecretStr("test-lightrag-key"),
         deepseek_api_key=SecretStr("test-provider-key"),
         bootstrap_admin_email="admin@test.invalid",
-        bootstrap_admin_password=SecretStr("test-admin-password"),
+        bootstrap_admin_password=SecretStr("correct-horse-battery-9"),
         publisher_list_path="../methodology/publishers.json",
         checklist_dir="../methodology/checklists",
         pattern_list_path="../methodology/patterns.json",

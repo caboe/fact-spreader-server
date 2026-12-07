@@ -9,9 +9,15 @@
   let secret = $state('');
   let uri = $state('');
   let code = $state('');
+  let password = $state('');
+  let currentCode = $state('');
   let recoveryCodes = $state<string[]>([]);
   let error = $state('');
   let busy = $state(false);
+
+  // Changing the second factor requires re-authentication: the password, and the current
+  // code when TOTP is already active. The server enforces it; the form only explains it.
+  const needsCurrent = $derived(Boolean($session?.totp_enabled));
 
   onMount(async () => {
     try {
@@ -27,7 +33,7 @@
     error = '';
     busy = true;
     try {
-      const setup = await startTotpSetup();
+      const setup = await startTotpSetup(password, needsCurrent ? currentCode.trim() : undefined);
       secret = setup.secret;
       uri = setup.otpauth_uri;
     } catch (cause) {
@@ -42,10 +48,14 @@
     error = '';
     busy = true;
     try {
-      const result = await confirmTotp(code.trim());
+      const result = await confirmTotp(
+        code.trim(),
+        password,
+        needsCurrent ? currentCode.trim() : undefined,
+      );
       recoveryCodes = result.recovery_codes;
       session.update((current) =>
-        current ? { ...current, totp_setup_required: false } : current,
+        current ? { ...current, totp_setup_required: false, totp_enabled: true } : current,
       );
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -77,6 +87,21 @@
         <dd><code class="uri">{uri}</code></dd>
       </dl>
       <form onsubmit={confirm}>
+        <p class="hint">{tr('totp.reauth_hint')}</p>
+        {#if needsCurrent}
+          <label>
+            <span>{tr('totp.current_code')}</span>
+            <input
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              spellcheck="false"
+              autocapitalize="off"
+              bind:value={currentCode}
+              required
+            />
+          </label>
+        {/if}
         <label>
           <span>{tr('totp.code')}</span>
           <input
@@ -91,26 +116,60 @@
             required
           />
         </label>
+        <label>
+          <span>{tr('totp.password')}</span>
+          <input type="password" autocomplete="current-password" bind:value={password} required />
+        </label>
         <button class="button" type="submit" disabled={busy}>
           {tr('totp.confirm')}
         </button>
       </form>
-  {:else if $session && !$session.totp_setup_required}
+  {:else if $session?.totp_enabled}
     <p class="status">{tr('totp.enabled')}</p>
     <p class="hint">{tr('totp.re_enrol_hint')}</p>
-    <div class="actions">
-      <button class="button" type="button" onclick={begin} disabled={busy}>
-        {tr('totp.re_enrol')}
-      </button>
-      <a class="button secondary" href="/">{tr('totp.done')}</a>
-    </div>
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        void begin();
+      }}
+    >
+      <p class="hint">{tr('totp.reauth_hint')}</p>
+      <label>
+        <span>{tr('totp.current_code')}</span>
+        <input
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          spellcheck="false"
+          autocapitalize="off"
+          bind:value={currentCode}
+          required
+        />
+      </label>
+      <label>
+        <span>{tr('totp.password')}</span>
+        <input type="password" autocomplete="current-password" bind:value={password} required />
+      </label>
+      <div class="actions">
+        <button class="button" type="submit" disabled={busy}>{tr('totp.re_enrol')}</button>
+        <a class="button secondary" href="/">{tr('totp.done')}</a>
+      </div>
+    </form>
   {:else}
     <p>{tr('totp.intro')}</p>
-    <div class="actions">
-      <button class="button" type="button" onclick={begin} disabled={busy}>
-        {tr('totp.start')}
-      </button>
-    </div>
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        void begin();
+      }}
+    >
+      <p class="hint">{tr('totp.reauth_hint')}</p>
+      <label>
+        <span>{tr('totp.password')}</span>
+        <input type="password" autocomplete="current-password" bind:value={password} required />
+      </label>
+      <button class="button" type="submit" disabled={busy}>{tr('totp.start')}</button>
+    </form>
   {/if}
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}

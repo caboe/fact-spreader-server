@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 from app.services.input_reader import (
     UrlFetchError,
@@ -10,6 +12,30 @@ from app.services.input_reader import (
     sniff_media_type,
     validate_public_url,
 )
+
+_HTML = b"<html><head><title>Public page</title></head><body><p>Body.</p></body></html>"
+
+
+class _CappedOutboundHTTP:
+    """Test double base: the reader streams through ``request_capped`` since finding H5."""
+
+    async def request_capped(self, method: str, url: str, *, max_bytes: int, **_kwargs: object):
+        response = await self.request(method, url, **_kwargs)  # type: ignore[attr-defined]
+        return response.status_code, dict(response.headers), response.content
+
+
+def _fake_resolver(mapping: dict[str, list[str]]):
+    """Return an async resolver for ``mapping`` plus the (host, port) calls it received."""
+    calls: list[tuple[str, int]] = []
+
+    async def resolve(host: str, port: int, **_kwargs: object) -> list[tuple[object, ...]]:
+        calls.append((host, port))
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port))
+            for address in mapping[host]
+        ]
+
+    return resolve, calls
 
 
 @pytest.mark.parametrize(
@@ -20,6 +46,8 @@ from app.services.input_reader import (
         "http://192.168.1.1/",
         "http://169.254.169.254/latest/meta-data/",
         "http://[::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::ffff:169.254.169.254]/",
         "http://localhost/",
         "http://metadata.google.internal/",
         "file:///etc/passwd",
@@ -72,7 +100,7 @@ def test_fetch_readable_parses_a_pdf_mislabeled_as_text(
     from app.core.config import Settings
     from app.services import input_reader
 
-    class PdfHTTP:
+    class PdfHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -88,7 +116,7 @@ def test_fetch_readable_parses_a_pdf_mislabeled_as_text(
     monkeypatch.setattr(
         input_reader,
         "_extract_pdf_full",
-        lambda _data: input_reader.ExtractedContent(
+        lambda _data, _settings=None: input_reader.ExtractedContent(
             text="PDF body", title=None, extraction={"engine": "pypdf"}
         ),
     )
@@ -109,7 +137,7 @@ def test_fetch_readable_parses_html_mislabeled_as_binary(
 
     html = b"<html><head><title>Mislabeled</title></head><body><p>Body.</p></body></html>"
 
-    class HtmlHTTP:
+    class HtmlHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -137,7 +165,7 @@ def test_fetch_readable_rejects_an_image_even_when_declared_as_binary(
     from app.core.config import Settings
     from app.services import input_reader
 
-    class ImageHTTP:
+    class ImageHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -303,7 +331,7 @@ def test_a_redirect_to_a_private_address_is_rejected() -> None:
     from app.core.config import Settings
     from app.services import input_reader
 
-    class RedirectingHTTP:
+    class RedirectingHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -334,7 +362,7 @@ def test_fetch_readable_keeps_the_original_response_body(
 
     html = b"<html><head><title>Stored original</title></head><body><p>Body.</p></body></html>"
 
-    class StaticHTTP:
+    class StaticHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -381,7 +409,7 @@ def test_fetch_readable_uses_ocr_for_a_scanned_pdf(
     from app.services import input_reader
     from app.services.pdf_ocr import PdfOcr
 
-    class PdfHTTP:
+    class PdfHTTP(_CappedOutboundHTTP):
         def __init__(self, **_kwargs: object) -> None:
             pass
 
@@ -400,7 +428,7 @@ def test_fetch_readable_uses_ocr_for_a_scanned_pdf(
     monkeypatch.setattr(
         input_reader,
         "_extract_pdf_full",
-        lambda _data: input_reader.ExtractedContent(
+        lambda _data, _settings=None: input_reader.ExtractedContent(
             text="", title=None, extraction={"engine": "pypdf"}
         ),
     )
@@ -417,3 +445,301 @@ def test_fetch_readable_uses_ocr_for_a_scanned_pdf(
     assert page.extraction["engine"] == "pypdf+vision-ocr"
     assert page.extraction["ocr_pages"] == 1
     assert page.extraction["fallback"] is True
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["10.0.0.7", "127.0.0.1", "169.254.169.254", "fd00:ec2::254", "192.168.1.1"],
+)
+def test_fetch_readable_refuses_a_private_resolution_before_connecting(address: str) -> None:
+    """H1: a hostname answer in a private or link-local range is refused, not connected to."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver({"internal.example": [address]})
+    connected: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        connected.append(request)
+        return httpx.Response(200, content=_HTML)
+
+    with pytest.raises(UrlSafetyError):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://internal.example/report",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert calls == [("internal.example", 443)]
+    assert connected == []
+
+
+def test_fetch_readable_refuses_a_partially_public_dns_answer() -> None:
+    """H1: a mixed answer is refused wholesale; the public address is not silently picked."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver({"rebind.example": ["93.184.216.34", "10.0.0.7"]})
+    connected: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        connected.append(request)
+        return httpx.Response(200, content=_HTML)
+
+    with pytest.raises(UrlSafetyError):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://rebind.example/report",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert calls == [("rebind.example", 443)]
+    assert connected == []
+
+
+def test_fetch_readable_connects_to_the_validated_address_with_the_public_host() -> None:
+    """H1: the request goes to the checked IP with the original Host header and TLS SNI."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_HTML)
+
+    page = asyncio.run(
+        input_reader.fetch_readable(
+            "https://public.example/report?q=1",
+            Settings(),
+            resolver=resolver,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    assert calls == [("public.example", 443)]
+    request = seen[0]
+    assert request.url.host == "93.184.216.34"
+    assert request.url.path == "/report"
+    assert request.url.query == b"q=1"
+    assert request.headers["Host"] == "public.example"
+    assert request.extensions["sni_hostname"] == "public.example"
+    assert page.url == "https://public.example/report?q=1"
+    assert page.text == "Body."
+
+
+@pytest.mark.parametrize("hostname", ["straße.attacker.example"])
+def test_a_non_ascii_hostname_is_refused_before_any_resolution(hostname: str) -> None:
+    """H1 regression: IDNA 2003 'strasse' vs IDNA 2008 'xn--strae-oqa' must never split."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    encoded = hostname.encode("idna").decode("ascii")
+    resolver, calls = _fake_resolver({hostname: ["93.184.216.34"], encoded: ["93.184.216.34"]})
+    connected: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        connected.append(request)
+        return httpx.Response(200, content=_HTML)
+
+    with pytest.raises(UrlSafetyError):
+        validate_public_url(f"http://{hostname}/report")
+    with pytest.raises(UrlSafetyError):
+        asyncio.run(
+            input_reader.fetch_readable(
+                f"http://{hostname}/report",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert calls == []
+    assert connected == []
+
+
+def test_an_ascii_punycode_hostname_is_resolved_verbatim() -> None:
+    """An already-encoded punycode name is unambiguous, so it is checked and pinned normally."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver({"xn--strae-oqa.example": ["93.184.216.34"]})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_HTML)
+
+    asyncio.run(
+        input_reader.fetch_readable(
+            "https://xn--strae-oqa.example/",
+            Settings(),
+            resolver=resolver,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    assert calls == [("xn--strae-oqa.example", 443)]
+    assert seen[0].url.host == "93.184.216.34"
+    assert seen[0].headers["Host"] == "xn--strae-oqa.example"
+
+
+def test_fetch_readable_refuses_a_redirect_to_a_private_destination() -> None:
+    """H1: a redirect target is resolved and checked before it is fetched."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver(
+        {"public.example": ["93.184.216.34"], "internal.example": ["169.254.169.254"]}
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            302, headers={"Location": "https://internal.example/latest/meta-data/"}
+        )
+
+    with pytest.raises(UrlSafetyError):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://public.example/start",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert calls == [("public.example", 443), ("internal.example", 443)]
+    assert len(seen) == 1
+    assert seen[0].url.host == "93.184.216.34"
+
+
+def test_fetch_readable_revalidates_and_repins_each_redirect() -> None:
+    """H1: each redirect is resolved once and the redirected request is pinned to that answer."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, calls = _fake_resolver(
+        {"first.example": ["93.184.216.34"], "second.example": ["1.1.1.1"]}
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(302, headers={"Location": "https://second.example/final"})
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_HTML)
+
+    page = asyncio.run(
+        input_reader.fetch_readable(
+            "https://first.example/start",
+            Settings(),
+            resolver=resolver,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    assert calls == [("first.example", 443), ("second.example", 443)]
+    assert [request.url.host for request in seen] == ["93.184.216.34", "1.1.1.1"]
+    assert [request.headers["Host"] for request in seen] == ["first.example", "second.example"]
+    assert [request.extensions["sni_hostname"] for request in seen] == [
+        "first.example",
+        "second.example",
+    ]
+    assert page.url == "https://second.example/final"
+
+
+def test_the_outbound_client_ignores_proxy_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Low finding: proxy env vars must not redirect an already checked connection."""
+    import asyncio
+
+    import httpx
+    from app.core import http as http_module
+    from app.core.http import OutboundHTTP
+
+    captured: dict[str, object] = {}
+
+    class RecordingClient:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        async def __aenter__(self) -> RecordingClient:
+            return self
+
+        async def __aexit__(self, *_exc: object) -> bool:
+            return False
+
+        async def request(self, method: str, url: str, **_kwargs: object) -> httpx.Response:
+            return httpx.Response(200, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(http_module.httpx, "AsyncClient", RecordingClient)
+    asyncio.run(OutboundHTTP(timeout=1.0).request("GET", "http://proxy-env.test/resource"))
+    assert captured["trust_env"] is False
+    assert captured["follow_redirects"] is False
+
+
+def test_the_circuit_breaker_is_shared_per_origin_across_instances() -> None:
+    """Low finding: fetch_readable builds a new client per call, so the breaker must be shared."""
+    import asyncio
+
+    import httpx
+    from app.core import http as http_module
+    from app.core.config import Settings
+    from app.core.http import CircuitOpenError, OutboundHTTP
+    from app.services import input_reader
+
+    http_module._shared_breaker.cache_clear()
+    assert OutboundHTTP().breaker_for("https://shared-breaker.test") is OutboundHTTP().breaker_for(
+        "https://shared-breaker.test"
+    )
+
+    resolver, _calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+
+    def failing_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    transport = httpx.MockTransport(failing_handler)
+    try:
+        for _ in range(5):
+            with pytest.raises(UrlFetchError):
+                asyncio.run(
+                    input_reader.fetch_readable(
+                        "https://public.example/report",
+                        Settings(),
+                        resolver=resolver,
+                        transport=transport,
+                    )
+                )
+        with pytest.raises(CircuitOpenError):
+            asyncio.run(
+                input_reader.fetch_readable(
+                    "https://public.example/report",
+                    Settings(),
+                    resolver=resolver,
+                    transport=transport,
+                )
+            )
+    finally:
+        http_module._shared_breaker.cache_clear()

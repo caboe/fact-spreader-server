@@ -1,8 +1,11 @@
 """SSRF-guarded URL reader for check inputs (AGENTS.md invariant 14, PURPOSE §3.1).
 
 A URL submitted for checking is subject matter, never a corpus document. The guard resolves
-the host before connecting, rejects non-public addresses and private DNS answers, validates
-redirect targets again, caps the body and extracts readable text without executing scripts.
+the host exactly once, rejects non-public addresses and private DNS answers, and connects to
+the checked address with the public ``Host`` header and TLS SNI. That closes the check-then-use
+gap (DNS rebinding) and the IDNA 2003/2008 encoding gap that a second resolution in httpx
+would open. Redirect targets are checked and pinned the same way. The body is capped and
+extracted without executing scripts.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import logging
 import re
 import socket
 import warnings
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -20,14 +24,24 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from io import BytesIO
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 import httpx
 
 from app.core.config import Settings
-from app.core.http import OutboundHTTP
+from app.core.http import OutboundHTTP, ResponseTooLargeError
 
 logger = logging.getLogger(__name__)
+
+Resolver = Callable[..., Awaitable[list[tuple[Any, ...]]]]
+
+_USER_AGENT = "FactSpreader/0.1 (+https://fact-spreader.org)"
+_LOCAL_HOSTNAMES = frozenset({"localhost", "localhost.localdomain"})
+_METADATA_HOSTNAMES = frozenset({"metadata.google.internal", "metadata.google.com"})
+# Instance metadata endpoints are link-local and already refused by the is_global check;
+# naming them keeps the refusal explicit for the audit trail.
+_METADATA_ADDRESSES = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200"})
+_HOSTNAME_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
 @lru_cache(maxsize=16)
@@ -66,8 +80,37 @@ class ExtractedContent:
     extraction: dict[str, Any]
 
 
-def validate_public_url(url: str) -> None:
-    parsed = urlparse(url)
+def _check_hostname_encoding(host: str) -> None:
+    """Refuse a host whose literal and IDNA-encoded forms could name different hosts.
+
+    Python's ``idna`` codec is IDNA 2003, while httpx encodes URL hosts with IDNA 2008. For
+    ``straße.attacker.example`` an IDNA-2003 guard resolves the public
+    ``strasse.attacker.example``, while httpx connects to ``xn--strae-oqa.attacker.example``.
+    Refusing every non-ASCII name, and every ASCII name the codec would rewrite, removes that
+    ambiguity instead of trying to keep two encoders in sync.
+    """
+    if not host.isascii():
+        raise UrlSafetyError("Internationalised hostnames are not accepted.")
+    try:
+        encoded = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise UrlSafetyError("The hostname is not a valid DNS name.") from exc
+    if encoded != host:
+        raise UrlSafetyError("The hostname changes under IDNA encoding.")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return
+    labels = host[:-1].split(".") if host.endswith(".") else host.split(".")
+    if not labels or any(_HOSTNAME_LABEL.fullmatch(label) is None for label in labels):
+        raise UrlSafetyError("The hostname is not a valid DNS name.")
+
+
+def _split_checked_url(url: str) -> tuple[SplitResult, str, int]:
+    """Parse a URL and apply the scheme, host and port rules shared by every fetch."""
+    parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"}:
         raise UrlSafetyError("Only http and https URLs are accepted.")
     if not parsed.hostname:
@@ -75,30 +118,130 @@ def validate_public_url(url: str) -> None:
     if parsed.username or parsed.password:
         raise UrlSafetyError("Credentials in a URL are not accepted.")
     host = parsed.hostname.lower()
-    if host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+    if host in _LOCAL_HOSTNAMES or host.endswith(".local"):
         raise UrlSafetyError("Local hostnames are not accepted.")
-    if host in {"metadata.google.internal", "metadata.google.com"}:
+    if host in _METADATA_HOSTNAMES:
         raise UrlSafetyError("Cloud metadata hosts are not accepted.")
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+    _check_hostname_encoding(host)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise UrlSafetyError("The URL has an invalid port.") from exc
+    return parsed, host, port or (443 if parsed.scheme == "https" else 80)
+
+
+def _refuse_non_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    """Refuse one resolved address; IPv4-mapped IPv6 answers are judged as IPv4."""
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        _refuse_non_public(address.ipv4_mapped)
+        return
+    if str(address) in _METADATA_ADDRESSES or address.is_link_local:
+        raise UrlSafetyError("The URL resolves to a link-local or metadata address.")
+    if not address.is_global:
+        raise UrlSafetyError("The URL resolves to a non-public address.")
+
+
+def _check_public_addresses(addresses: Sequence[str]) -> None:
+    """Require every resolved address to be public; a partially public answer is refused."""
+    if not addresses:
+        raise UrlSafetyError("The hostname has no IP address.")
+    for raw in addresses:
+        try:
+            address = ipaddress.ip_address(raw)
+        except ValueError as exc:
+            raise UrlSafetyError("The hostname has no IP address.") from exc
+        _refuse_non_public(address)
+
+
+def _addresses_from_infos(infos: Sequence[tuple[Any, ...]]) -> list[str]:
+    addresses: list[str] = []
+    for info in infos:
+        if len(info) < 5:
+            continue
+        sockaddr = info[4]
+        if not isinstance(sockaddr, tuple) or not sockaddr:
+            continue
+        address = str(sockaddr[0])
+        try:
+            ipaddress.ip_address(address)
+        except ValueError:
+            continue
+        if address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
+def validate_public_url(url: str) -> None:
+    """Refuse a URL whose host is not a public, unambiguously encoded name.
+
+    This synchronous guard answers "is this URL allowed?" for callers that only need the
+    verdict. Fetching uses :func:`_prepare_target`, which returns the checked address so the
+    connection cannot be steered to a second DNS answer.
+    """
+    _parsed, host, port = _split_checked_url(url)
     try:
         literal = ipaddress.ip_address(host)
-        addresses = [literal]
     except ValueError:
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except socket.gaierror as exc:
             raise UrlSafetyError("The hostname could not be resolved.") from exc
-        for info in infos:
-            try:
-                addresses.append(ipaddress.ip_address(info[4][0]))
-            except ValueError:
-                continue
-    if not addresses:
-        raise UrlSafetyError("The hostname has no IP address.")
-    for address in addresses:
-        if not address.is_global:
-            raise UrlSafetyError("The URL resolves to a non-public address.")
+        addresses = _addresses_from_infos(infos)
+    else:
+        addresses = [str(literal)]
+    _check_public_addresses(addresses)
+
+
+async def _system_resolver(*args: Any, **kwargs: Any) -> list[tuple[Any, ...]]:
+    return await asyncio.get_running_loop().getaddrinfo(*args, **kwargs)
+
+
+async def _resolve_public_addresses(host: str, port: int, resolver: Resolver | None) -> list[str]:
+    resolve = resolver or _system_resolver
+    try:
+        infos = await resolve(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise UrlSafetyError("The hostname could not be resolved.") from exc
+    addresses = _addresses_from_infos(infos)
+    _check_public_addresses(addresses)
+    return addresses
+
+
+def _preferred_address(addresses: Sequence[str]) -> str:
+    # Every answer is public, so any of them is safe; prefer IPv4 for reachability.
+    for candidate in addresses:
+        if ipaddress.ip_address(candidate).version == 4:
+            return candidate
+    return addresses[0]
+
+
+async def _prepare_target(
+    url: str, *, resolver: Resolver | None
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """Resolve ``url`` once and return the pinned request URL, headers and extensions.
+
+    The returned URL uses the validated IP, while ``Host`` and ``sni_hostname`` keep the
+    public name, so httpx never resolves the hostname again between the check and the
+    connection. Every address in the answer is validated before one is chosen.
+    """
+    parsed, host, port = _split_checked_url(url)
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        addresses = await _resolve_public_addresses(host, port, resolver)
+        address = _preferred_address(addresses)
+    else:
+        _check_public_addresses([str(literal)])
+        address = str(literal)
+    netloc = f"[{address}]" if ":" in address else address
+    if parsed.port is not None:
+        netloc = f"{netloc}:{parsed.port}"
+    send_url = urlunsplit((parsed.scheme, netloc, parsed.path or "/", parsed.query, ""))
+    authority_host = f"[{host}]" if ":" in host else host
+    authority = authority_host if parsed.port is None else f"{authority_host}:{parsed.port}"
+    headers = {"Host": authority}
+    extensions: dict[str, Any] = {"sni_hostname": host} if parsed.scheme == "https" else {}
+    return send_url, headers, extensions
 
 
 async def fetch_readable(
@@ -108,38 +251,49 @@ async def fetch_readable(
     user_id: str | None = None,
     request_id: str | None = None,
     api_key_id: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    resolver: Resolver | None = None,
 ) -> FetchedDocument:
-    await asyncio.to_thread(validate_public_url, url)
+    """Fetch and extract readable text, re-validating and re-pinning every redirect.
+
+    ``transport`` and ``resolver`` are injection points for the tests; production callers
+    leave both unset. Each attempt resolves the host once through :func:`_prepare_target` and
+    connects to that address, so no second lookup can differ from the checked one.
+    """
     current = url
-    http = OutboundHTTP(timeout=settings.url_fetch_timeout_seconds, retries=0)
+    http = OutboundHTTP(timeout=settings.url_fetch_timeout_seconds, retries=0, transport=transport)
     for _ in range(4):
+        send_url, pinned_headers, extensions = await _prepare_target(current, resolver=resolver)
         try:
-            response = await http.request(
+            # Stream and cap: the cap counts decoded bytes, so a gzip bomb is aborted while
+            # it expands instead of being read into memory in full (finding H5).
+            status, response_headers, content = await http.request_capped(
                 "GET",
-                current,
-                headers={"User-Agent": "FactSpreader/0.1 (+https://fact-spreader.org)"},
+                send_url,
+                max_bytes=settings.url_fetch_max_bytes,
+                headers={"User-Agent": _USER_AGENT, **pinned_headers},
+                extensions=extensions,
             )
+        except ResponseTooLargeError as exc:
+            raise UrlFetchError("The URL response is too large.") from exc
         except httpx.HTTPError as exc:
             raise UrlFetchError(f"The URL could not be fetched: {type(exc).__name__}.") from exc
-        if response.is_redirect:
-            location = response.headers.get("Location")
+        if status in {301, 302, 303, 307, 308}:
+            location = response_headers.get("location")
             if not location:
                 raise UrlFetchError("The URL redirected without a location.")
             current = urljoin(current, location)
-            await asyncio.to_thread(validate_public_url, current)
             continue
-        if response.status_code >= 400:
-            raise UrlFetchError(f"The URL returned HTTP {response.status_code}.")
-        if len(response.content) > settings.url_fetch_max_bytes:
-            raise UrlFetchError("The URL response is too large.")
-        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-        effective_type = sniff_media_type(response.content, content_type)
-        parsed = _extract_full(response.content, effective_type, settings)
+        if status >= 400:
+            raise UrlFetchError(f"The URL returned HTTP {status}.")
+        content_type = response_headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        effective_type = sniff_media_type(content, content_type)
+        parsed = _extract_full(content, effective_type, settings)
         if effective_type == "application/pdf" and (
             settings.pdf_ocr_enabled and settings.vision_enabled
         ):
             parsed = await _add_pdf_ocr(
-                response.content,
+                content,
                 parsed,
                 settings=settings,
                 user_id=user_id,
@@ -153,8 +307,8 @@ async def fetch_readable(
             text=parsed.text.strip(),
             title=parsed.title,
             content_type=effective_type,
-            size_bytes=len(response.content),
-            raw_bytes=response.content,
+            size_bytes=len(content),
+            raw_bytes=content,
             extraction=parsed.extraction,
         )
     raise UrlFetchError("The URL redirected too many times.")
@@ -268,11 +422,11 @@ def read_file_bytes_with_meta(
     if suffix in {"png", "jpg", "jpeg", "webp", "gif"}:
         raise UrlFetchError("Image uploads need the vision path, which is not wired yet.")
     if effective == "application/pdf":
-        return _extract_pdf_full(data)
+        return _extract_pdf_full(data, settings)
     if effective == "text/html":
         return _extract_html_full(data, settings)
     if media in {"application/pdf", "application/x-pdf"} or suffix == "pdf":
-        return _extract_pdf_full(data)
+        return _extract_pdf_full(data, settings)
     if suffix in {"html", "htm"}:
         return _extract_html_full(data, settings)
     if (
@@ -280,7 +434,7 @@ def read_file_bytes_with_meta(
         or suffix == "docx"
     ):
         return ExtractedContent(
-            text=_extract_docx(data),
+            text=_extract_docx(data, settings),
             title=None,
             extraction={"engine": "python-docx", "version": _package_version("python-docx")},
         )
@@ -300,7 +454,30 @@ def read_file_bytes_with_meta(
     )
 
 
-def _extract_docx(content: bytes) -> str:
+def _check_zip_bomb(content: bytes, settings: Settings | None) -> None:
+    """Refuse a ZIP container whose declared expansion is implausible (finding H5)."""
+    if settings is None:
+        return
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            uncompressed = 0
+            for info in archive.infolist():
+                uncompressed += max(0, info.file_size)
+                if uncompressed > settings.docx_max_uncompressed_bytes:
+                    raise UrlFetchError("The DOCX expands to too much data.")
+            compressed = max(1, len(content))
+            if uncompressed > compressed * settings.zip_max_compression_ratio:
+                raise UrlFetchError("The DOCX has an implausible compression ratio.")
+    except UrlFetchError:
+        raise
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise UrlFetchError("The DOCX could not be parsed.") from exc
+
+
+def _extract_docx(content: bytes, settings: Settings | None = None) -> str:
+    _check_zip_bomb(content, settings)
     try:
         from docx import Document as DocxDocument
     except ImportError as exc:  # pragma: no cover - dependency is pinned
@@ -328,7 +505,7 @@ def _extract_full(
 ) -> ExtractedContent:
     effective = sniff_media_type(content, content_type)
     if effective == "application/pdf":
-        return _extract_pdf_full(content)
+        return _extract_pdf_full(content, settings)
     if effective == "text/html" or effective.endswith("+html"):
         return _extract_html_full(content, settings)
     if effective.startswith("image/"):
@@ -353,14 +530,21 @@ def _extract_pdf(content: bytes) -> str:
     return _extract_pdf_full(content).text
 
 
-def _extract_pdf_full(content: bytes) -> ExtractedContent:
+def _extract_pdf_full(content: bytes, settings: Settings | None = None) -> ExtractedContent:
     try:
         from pypdf import PdfReader
     except ImportError as exc:  # pragma: no cover - dependency is pinned
         raise UrlFetchError("PDF support is not installed.") from exc
+    # A page cap bounds the synchronous parser before it walks an attacker-sized document
+    # (finding H5).
+    max_pages = settings.pdf_max_pages if settings is not None else 200
     try:
         reader = PdfReader(BytesIO(content))
+        if len(reader.pages) > max_pages:
+            raise UrlFetchError("The PDF has too many pages.")
         pages = [page.extract_text() or "" for page in reader.pages]
+    except UrlFetchError:
+        raise
     except Exception as exc:
         raise UrlFetchError("The PDF could not be parsed.") from exc
     return ExtractedContent(

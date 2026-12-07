@@ -30,6 +30,8 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+    networks:
+      - internal
 
   redis:
     image: redis:7.4-alpine
@@ -44,12 +46,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    networks:
+      - internal
 
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.2.1}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.3.0}
     restart: unless-stopped
     env_file:
       # Optional for `docker compose config` (CI has no secrets file). The required
@@ -68,7 +72,13 @@ services:
       LIGHTRAG_API_KEY: ${LIGHTRAG_API_KEY:?LIGHTRAG_API_KEY is required}
       INTERNAL_LLM_KEY: ${INTERNAL_LLM_KEY:?INTERNAL_LLM_KEY is required}
       LIGHTRAG_INTERNAL_KEY: ${LIGHTRAG_INTERNAL_KEY:?LIGHTRAG_INTERNAL_KEY is required}
+      # Required: the placeholder default protects provider keys, TOTP seeds and the
+      # federation key, so Compose must refuse to start without a real value (finding M5).
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required}
       INTERNAL_GATEWAY_URL: http://backend:8000/internal/llm/v1
+      # Caddy fronts the API, so trust its X-Forwarded-For/Proto. The backend port is
+      # bound to loopback only; a local host user already owns the machine.
+      FORWARDED_ALLOW_IPS: "*"
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,6 +88,17 @@ services:
       - "127.0.0.1:8000:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      - edge
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    # The parsing path keeps uploads in memory; a runaway parser must not take the host
+    # down with it (finding H5).
+    pids_limit: 512
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)\""]
       interval: 5s
@@ -86,13 +107,24 @@ services:
       start_period: 15s
 
   lightrag:
-    image: ghcr.io/hkuds/lightrag:v1.5.0
+    # v1.5.8 carries the fixes for GHSA-hgv8-x3fw-pr5g and GHSA-829j-phvc-2r2x; v1.5.0
+    # accepted guest JWTs and left /api/* open (audit finding H2, DECISIONS D119).
+    image: ghcr.io/hkuds/lightrag:v1.5.8
     restart: unless-stopped
     env_file:
       - ./deploy/lightrag/lightrag.env
     environment:
       # Secrets and deployment-specific connection details: never baked into the image.
       LIGHTRAG_API_KEY: ${LIGHTRAG_API_KEY:?LIGHTRAG_API_KEY is required}
+      # With AUTH_ACCOUNTS empty LightRAG reports auth_mode=disabled and issues a guest
+      # JWT; a non-empty account set plus a random TOKEN_SECRET turns authentication on.
+      # The backend still authenticates with the X-API-Key header (LIGHTRAG_API_KEY).
+      AUTH_ACCOUNTS: ${LIGHTRAG_AUTH_ACCOUNTS:?LIGHTRAG_AUTH_ACCOUNTS is required}
+      TOKEN_SECRET: ${LIGHTRAG_TOKEN_SECRET:?LIGHTRAG_TOKEN_SECRET is required}
+      # Only the health probe is public; /api/* is no longer whitelisted. CORS stays
+      # restrictive because no browser talks to LightRAG directly.
+      WHITELIST_PATHS: /health
+      CORS_ORIGINS: "http://127.0.0.1:9621"
       EMBEDDING_BINDING_API_KEY: ${LIGHTRAG_INTERNAL_KEY:?LIGHTRAG_INTERNAL_KEY is required}
       EXTRACT_LLM_BINDING_API_KEY: ${LIGHTRAG_INTERNAL_KEY:?LIGHTRAG_INTERNAL_KEY is required}
       QUERY_LLM_BINDING_API_KEY: ${LIGHTRAG_INTERNAL_KEY:?LIGHTRAG_INTERNAL_KEY is required}
@@ -104,8 +136,10 @@ services:
       POSTGRES_DATABASE: ${LIGHTRAG_DB_NAME:-lightrag}
     volumes:
       - lightrag-data:/app/data
-    ports:
-      - "127.0.0.1:9621:9621"
+    # No host port: only the backend and worker talk to LightRAG over the internal
+    # network. The development overlay may publish it for debugging (compose.dev.yml).
+    networks:
+      - internal
     depends_on:
       postgres:
         condition: service_healthy
@@ -122,7 +156,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.2.1}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.3.0}
     restart: unless-stopped
     # Two workers were benchmarked at about 1.5x the one-worker indexing throughput; the
     # worker still claims one job at a time, so this is the process-level parallelism.
@@ -145,6 +179,7 @@ services:
       LIGHTRAG_BASE_URL: http://lightrag:9621
       LIGHTRAG_API_KEY: ${LIGHTRAG_API_KEY:?LIGHTRAG_API_KEY is required}
       INTERNAL_LLM_KEY: ${INTERNAL_LLM_KEY:?INTERNAL_LLM_KEY is required}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required}
       INTERNAL_GATEWAY_URL: http://backend:8000/internal/llm/v1
     depends_on:
       backend:
@@ -155,24 +190,45 @@ services:
         condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    pids_limit: 512
 
   caddy:
     build:
       context: .
       dockerfile: deploy/caddy/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/edge:${APP_VERSION:-0.2.1}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/edge:${APP_VERSION:-0.3.0}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8443:443"
     depends_on:
       backend:
         condition: service_healthy
+    networks:
+      - edge
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
     healthcheck:
       test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://localhost:443/healthz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 10s
+
+networks:
+  # Only Caddy and the backend share the edge network.
+  edge:
+  # The data plane: Postgres, Redis, LightRAG, backend and worker. `internal: true` keeps
+  # it off the host and off the internet; only the backend and worker bridge to it.
+  internal:
+    internal: true
 
 volumes:
   postgres-data:

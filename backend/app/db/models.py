@@ -70,6 +70,13 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     totp_secret_enc: Mapped[bytes | None] = mapped_column()
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A new secret is staged here until the user confirms it with a current code. The
+    # active `totp_secret_enc` stays valid during enrollment, so an attacker who can call
+    # setup cannot lock the owner out before the owner confirms (finding H3).
+    totp_pending_enc: Mapped[bytes | None] = mapped_column()
+    # The last accepted TOTP time step, so a captured login code cannot be replayed into a
+    # second session within its validity window.
+    totp_last_counter: Mapped[int | None] = mapped_column(Integer)
     totp_recovery_codes: Mapped[list[str]] = mapped_column(JSONB, default=list)
     llm_budget_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal("15.000000"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -119,6 +126,11 @@ class DeviceToken(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Set when a bearer credential with `devices:manage` minted the token: the device is
+    # then bound to that key and dies with it, and key quotas still apply (finding M4).
+    api_key_id: Mapped[str | None] = mapped_column(
+        ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
     name: Mapped[str] = mapped_column(String(200))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     token_prefix: Mapped[str] = mapped_column(String(24))
@@ -209,6 +221,13 @@ class Setting(Base):
 
 class Document(Base):
     __tablename__ = "documents"
+    # The import duplicate key (PROTOCOL §8, §17.6): one document per origin pair, so a
+    # second peer cannot shadow or duplicate another instance's document (finding H7).
+    __table_args__ = (
+        UniqueConstraint(
+            "origin_instance_id", "origin_document_id", name="uq_document_origin_instance_document"
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     title: Mapped[str] = mapped_column(String(500))
