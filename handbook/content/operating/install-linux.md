@@ -409,6 +409,22 @@ docker compose ps
 curl -fsS https://facts.example.org/healthz
 ```
 
+The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
+checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
+come from the checkout. `git fetch --tags` only downloads tags; check the tag out
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.2.0` becomes `APP_VERSION=0.2.0`.
+`make stack-up` builds the checkout and tags local images; for a released version use the
+published images with `docker compose pull` and `up --no-build`. `.env`,
+`docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay
+in place across the checkout.
+
+The named volumes are not part of the image. `postgres-data`, `redis-data` and
+`lightrag-data` survive `pull`, `up`, `stop` and `down`, so documents, users, settings and
+results remain in Postgres across an upgrade. The backend applies `alembic upgrade head`
+on start; migrations are forward-only. `docker compose down -v` deletes the volumes.
+Changing an embedding or extraction model still needs the explicit re-index, and the dump
+from `make backup` is the rollback because there is no automatic downgrade.
+
 The restart of `caddy` applies a changed Caddyfile. When the release changes the edge image
 tag, Compose recreates the container anyway. If a release also changes
 `deploy/caddy/Caddyfile`, compare it with your copy in `/etc/fact-spreader/Caddyfile` and
