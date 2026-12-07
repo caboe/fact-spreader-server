@@ -288,6 +288,27 @@ test('an editor reaches only the federation page and reviews the policy', async 
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
+test('the federation page styles its panels and form controls', async ({ page }) => {
+  // A route style block that omits the shared panel and form rules leaves the page as
+  // bare Tailwind-preflight output: transparent cards and borderless inputs.
+  await mockSession(page, MANAGE_SESSION);
+  await mockPeers(page, []);
+  await page.goto('/admin/federation');
+  const panel = page.locator('section.panel').filter({ hasText: 'Register a peer' });
+  const panelStyle = await panel.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, padding: style.paddingTop };
+  });
+  expect(panelStyle.background).not.toBe('rgba(0, 0, 0, 0)');
+  expect(parseFloat(panelStyle.padding)).toBeGreaterThan(0);
+  const inputStyle = await page.getByLabel('Base URL').evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { border: style.borderTopWidth, padding: style.paddingTop };
+  });
+  expect(parseFloat(inputStyle.border)).toBeGreaterThan(0);
+  expect(parseFloat(inputStyle.padding)).toBeGreaterThan(0);
+});
+
 test('an operator registers, verifies, syncs and removes a peer', async ({ page }) => {
   await mockSession(page, MANAGE_SESSION);
   await mockPeers(page, [peer()]);

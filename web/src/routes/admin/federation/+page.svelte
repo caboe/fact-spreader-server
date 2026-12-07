@@ -467,6 +467,79 @@
 <style>
   .intro {
     max-width: 60ch;
+    margin: 0;
+  }
+  .panel {
+    background: var(--fs-surface);
+    border-radius: var(--fs-radius);
+    box-shadow: var(--fs-shadow-soft);
+    padding: 1.2rem 1.35rem;
+    margin-bottom: 1.25rem;
+  }
+  .panel h2 {
+    margin: 0 0 0.9rem;
+    font-size: 1rem;
+  }
+  .hint {
+    color: var(--fs-muted);
+    font-size: 0.85rem;
+    margin: 0.5rem 0 0;
+  }
+  .error {
+    color: var(--fs-false);
+    margin: 0.6rem 0 0;
+  }
+  .ok {
+    color: var(--fs-true);
+    margin: 0.6rem 0 0;
+  }
+  .muted {
+    color: var(--fs-muted);
+  }
+  label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+  }
+  input,
+  select {
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--fs-border) 60%, transparent);
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    font: inherit;
+  }
+  input[type='checkbox'] {
+    width: auto;
+    accent-color: var(--fs-accent);
+  }
+  button {
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.5rem;
+    border: none;
+    background: var(--fs-accent);
+    color: var(--fs-accent-contrast);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.ghost {
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    box-shadow: var(--fs-shadow-soft);
+  }
+  button.danger {
+    background: var(--fs-false);
+    color: #fff;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  form > button,
+  details > button {
+    margin-top: 0.9rem;
   }
   .grid {
     display: grid;
@@ -486,16 +559,20 @@
     gap: 1rem;
   }
   .peer {
-    border: 1px solid var(--fs-border, #d8d8d8);
-    border-radius: var(--fs-radius, 0.7rem);
+    border: 1px solid color-mix(in srgb, var(--fs-border) 60%, transparent);
+    border-radius: 0.7rem;
     padding: 1rem;
-    background: var(--fs-surface);
+    background: var(--fs-bg);
   }
   .peer header {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
+    margin-bottom: 0.6rem;
+  }
+  .peer .meta {
+    margin: 0;
   }
   .peer h3 {
     margin: 0;
@@ -528,6 +605,7 @@
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 0.3rem 1rem;
+    margin: 0.7rem 0 0;
     font-size: 0.9rem;
   }
   dt {
@@ -535,6 +613,19 @@
   }
   dd {
     margin: 0;
+  }
+  details {
+    margin-top: 0.7rem;
+  }
+  summary {
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .edit {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid color-mix(in srgb, var(--fs-border) 60%, transparent);
   }
   .actions-row {
     display: flex;
@@ -544,14 +635,27 @@
   }
   .danger-zone {
     margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid color-mix(in srgb, var(--fs-border) 60%, transparent);
   }
   .keys {
+    display: grid;
+    gap: 0.35rem;
     margin: 0.4rem 0 0;
     padding-left: 1rem;
     font-size: 0.85rem;
+    overflow-wrap: anywhere;
   }
   .mono {
     font-family: var(--fs-mono, monospace);
     font-size: 0.85rem;
+  }
+  @media (max-width: 720px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+    .grid .wide {
+      grid-column: auto;
+    }
   }
 </style>
