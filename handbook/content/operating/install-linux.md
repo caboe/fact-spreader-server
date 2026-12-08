@@ -61,10 +61,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.4.0
+git checkout v0.4.2
 ```
 
-Replace `0.4.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.4.2` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -106,7 +106,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.4.0`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.4.2`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |

@@ -41,7 +41,10 @@ git switch main && git pull --ff-only
 make install
 
 # 1. Bump: edit VERSION and the three package metadata files together, add the
-#    CHANGELOG section, then regenerate the contract.
+#    CHANGELOG section, then regenerate the contract. The handbook's install page names the
+#    release in three places (`git checkout v…` twice and the `APP_VERSION` table row);
+#    update them in the same commit, because a reader who copies a stale example installs
+#    the release before last.
 make openapi
 make release-check
 git commit -s -m "chore(release): prepare 0.1.0"
