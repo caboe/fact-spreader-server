@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.3] - 2026-12-08
+
+Setup-wizard fix for a first run that could not be finished correctly. The wizard marked
+the provider step done after the chat probe, so the embedding provider became unreachable,
+and the model assignment silently pointed the corpus embedding at the chat endpoint. A
+chat provider without embeddings (DeepSeek, for example) therefore completed setup and
+failed on the first document or check. The models step also discarded the model ids the
+provider had listed, leaving two blank text fields. No schema change and no migration.
+
+### Fixed
+
+- The provider step stays open until both the chat and the embedding endpoint have passed
+  the probe, shows which of the two is configured, and keeps the model ids each provider
+  listed so the models step can offer them after a reload.
+- The models form offers the discovered ids as choices, and shows the embedding dimension
+  from `EMBEDDING_DIM` prefilled and read-only instead of an empty editable field.
+- `POST /api/setup/models` refuses with `409 setup_step_missing` when no embedding provider
+  was tested, instead of falling back to the chat provider.
+- Changing a provider reopens the model assignment, so the aliases cannot keep pointing at
+  a replaced endpoint.
+- The handbook install page and `DECISIONS.md` D137 describe the two provider tests and the
+  fixed corpus dimension.
+- `/setup` and `GET /api/setup/status` become administrator-only once the first admin can
+  sign in: a signed-in user without `config:manage` sees no wizard content and a signed-out
+  visitor is sent to `/login` (D136). This guard was committed after the 0.4.2 tag and
+  first ships here.
+
 ## [0.4.2] - 2026-12-08
 
 Fix for an install and upgrade defect that 0.4.0 and 0.4.1 shipped: LightRAG 1.5.8 reads
