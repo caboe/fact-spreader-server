@@ -2507,3 +2507,29 @@ implementing it (the claim is right, the code was not); lowering the published 2
 limit to 2 MB (PROTOCOL §2 defines it); making the placeholder guard depend on `APP_ENV`
 alone (that was the hole); refusing the bundled default in every mode (it would break the
 unit suite and the plain-http editing loop, which never leaves the process).
+
+## D135 — LightRAG 1.5.8 gets SELECT on the AGE catalog, and the grant ships in the init script
+
+**What:** the `lightrag` database owner grants the LightRAG role `SELECT` on
+`ag_catalog.ag_graph` and `ag_catalog.ag_label` in `deploy/postgres/init/01-databases.sh`.
+An existing volume gets the same two statements once (`docs/OPERATING.md`, handbook install
+page).
+
+**Why:** LightRAG 1.5.8 reads Apache AGE's own catalog while it ensures the graph exists.
+The init script already granted `USAGE` on the schema and `EXECUTE` on its functions —
+enough for 1.5.0 — but a table read needs a table privilege, and the extension is owned by
+the Postgres superuser, so nothing is implied. The container then exits with
+`permission denied for table ag_graph` (exit 3) and restarts until the healthcheck gives up,
+so `docker compose up` fails on `lightrag` and a fresh install of 0.4.x never becomes
+healthy. The live upgrade from 0.2.0 to 0.4.1 hit exactly this and was repaired by hand
+before the stack came up.
+
+**Alternatives rejected:** running LightRAG as the database owner or superuser (breaks the
+role separation the schema relies on); letting the image create the extension as `lightrag`
+(it would then own `ag_catalog`, which needs superuser rights it must not have); granting
+`ALL` on `ag_catalog` (a table read is all that is required for the catalog).
+
+**Verified:** the two grants applied to the live `lightrag` database, `docker compose
+restart lightrag` and the container reached `healthy`; `/v1/retrieval` then returned three
+documents with four chunks and zero dropped chunks, and a corpus-relevant check produced
+`true_but_misleading` with five evidence items.

@@ -412,8 +412,8 @@ downgrade.
 cd /opt/fact-spreader
 make backup
 git fetch --tags
-git checkout v0.4.0
-# set APP_VERSION=0.4.0 in .env
+git checkout v0.4.2
+# set APP_VERSION=0.4.2 in .env
 docker compose pull
 docker compose up -d --no-build
 docker compose restart caddy
@@ -421,10 +421,21 @@ docker compose ps
 curl -fsS https://facts.example.org/healthz
 ```
 
+**Coming from a release before 0.4.2**, the `lightrag` database also needs two privileges
+once. Without them the LightRAG container exits with `permission denied for table ag_graph`
+and restarts in a loop, because LightRAG 1.5.8 reads Apache AGE's own catalog:
+
+```bash
+docker compose exec -T postgres psql -U factspreader -d lightrag \
+  -c "GRANT SELECT ON ag_catalog.ag_graph TO lightrag;" \
+  -c "GRANT SELECT ON ag_catalog.ag_label TO lightrag;"
+docker compose restart lightrag
+```
+
 The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
 checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
 come from the checkout. `git fetch --tags` only downloads tags; check the tag out
-explicitly. `APP_VERSION` has no `v` prefix, so `v0.4.0` becomes `APP_VERSION=0.4.0`.
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.4.2` becomes `APP_VERSION=0.4.2`.
 `make stack-up` builds the checkout and tags local images; for a released version use the
 published images with `docker compose pull` and `up --no-build`. `.env`,
 `docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay

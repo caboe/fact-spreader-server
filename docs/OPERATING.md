@@ -229,6 +229,18 @@ Use `POSTGRES_USER` and `LIGHTRAG_DB_NAME` from `.env` if you changed them. `LOA
 is required in that session: without the extension loaded, PostgreSQL does not know the
 parameter and rejects the `ALTER`.
 
+LightRAG 1.5.8 also reads Apache AGE's own catalog (`ag_graph`, `ag_label`) while it
+ensures the graph exists. The init script grants `SELECT` on both; a `lightrag` database
+created before that grant makes the LightRAG container exit with `permission denied for
+table ag_graph` and restart in a loop. Apply it once and restart LightRAG:
+
+```bash
+docker compose exec -T postgres psql -U factspreader -d lightrag \
+  -c "GRANT SELECT ON ag_catalog.ag_graph TO lightrag;" \
+  -c "GRANT SELECT ON ag_catalog.ag_label TO lightrag;"
+docker compose restart lightrag
+```
+
 The relevance cut keeps a passage whose cosine similarity to the statement (or query) is at
 least `RETRIEVAL_RELEVANCE_FLOOR` (default 0.40) and within `RETRIEVAL_RELEVANCE_MARGIN`
 (default 0.15) of the best candidate. The values were calibrated for `bge-m3`; with another

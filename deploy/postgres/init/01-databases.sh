@@ -47,6 +47,14 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$LIGHTRAG_DB_NAME"
     ALTER DEFAULT PRIVILEGES IN SCHEMA ag_catalog
         GRANT EXECUTE ON FUNCTIONS TO ${LIGHTRAG_DB_USER};
 
+    -- LightRAG 1.5.8 reads the AGE catalog itself (``ag_graph``/``ag_label``) while it
+    -- ensures the graph exists. The function grants above do not cover a table read, and
+    -- the extension belongs to the superuser, so the privileges are not implied: the
+    -- container exits with "permission denied for table ag_graph" and restarts forever
+    -- (DECISIONS.md D135). A volume created before this line needs the two GRANTs once.
+    GRANT SELECT ON ag_catalog.ag_graph TO ${LIGHTRAG_DB_USER};
+    GRANT SELECT ON ag_catalog.ag_label TO ${LIGHTRAG_DB_USER};
+
     -- AGE resolves its types through the search path and must be loaded per session.
     -- ag_catalog must not come first: unqualified CREATE TABLE would go there.
     ALTER ROLE ${LIGHTRAG_DB_USER} SET search_path = "\$user", public, ag_catalog;

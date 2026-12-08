@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.2] - 2026-12-08
+
+Fix for an install and upgrade defect that 0.4.0 and 0.4.1 shipped: LightRAG 1.5.8 reads
+Apache AGE's own catalog while it ensures the graph exists, and the `lightrag` role had no
+table privilege on it. The container exited with `permission denied for table ag_graph` and
+restarted until the healthcheck gave up, so `docker compose up` failed on `lightrag` and a
+fresh install never became healthy (`DECISIONS.md` D135).
+
+Upgrading an existing instance needs the two grants once, before the restart:
+
+```bash
+docker compose exec -T postgres psql -U factspreader -d lightrag \
+  -c "GRANT SELECT ON ag_catalog.ag_graph TO lightrag;" \
+  -c "GRANT SELECT ON ag_catalog.ag_label TO lightrag;"
+docker compose restart lightrag
+```
+
+A new volume gets them from the init script. No schema change and no migration.
+
+### Fixed
+
+- `deploy/postgres/init/01-databases.sh` grants `SELECT` on `ag_catalog.ag_graph` and
+  `ag_catalog.ag_label` to the LightRAG role, next to the schema and function grants it
+  already had.
+- `docs/OPERATING.md` and the handbook install page document the one-time grant for
+  volumes created before this release.
+
 ## [0.4.1] - 2026-12-08
 
 Publishing fix. `v0.4.0` was tagged but its release workflow stopped in `make verify`: that
