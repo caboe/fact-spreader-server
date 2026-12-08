@@ -702,9 +702,18 @@ const en: Catalog = {
   'setup.test_provider': 'Test connection',
   'setup.provider_ok': '{count} models answered.',
   'setup.models_found': 'Models found',
+  'setup.provider_chat': 'Chat provider',
+  'setup.provider_embedding': 'Embedding provider',
+  'setup.provider_missing': 'not tested yet',
+  'setup.provider_models': '{count} models',
+  'setup.provider_hint':
+    'Test the chat endpoint and the embedding endpoint. One provider may serve both; test it once for each use.',
   'setup.chat_model': 'Chat model',
   'setup.embedding_model': 'Embedding model',
+  'setup.model_choice_hint': 'Choose a listed model or type the exact id the provider expects.',
   'setup.embedding_dim': 'Embedding dimensions',
+  'setup.embedding_dim_hint':
+    'The dimension comes from EMBEDDING_DIM and is fixed for this corpus.',
   'setup.multilingual': 'Multilingual',
   'setup.models_saved': 'Models assigned.',
   'setup.moderation_hint': 'A benign sample must pass; a flagged sample blocks setup.',
@@ -1435,9 +1444,19 @@ const de: Catalog = {
   'setup.test_provider': 'Verbindung testen',
   'setup.provider_ok': '{count} Modelle antworteten.',
   'setup.models_found': 'Gefundene Modelle',
+  'setup.provider_chat': 'Chat-Anbieter',
+  'setup.provider_embedding': 'Embedding-Anbieter',
+  'setup.provider_missing': 'noch nicht getestet',
+  'setup.provider_models': '{count} Modelle',
+  'setup.provider_hint':
+    'Chat-Endpunkt und Embedding-Endpunkt testen. Ein Anbieter kann beide bedienen; einmal pro Verwendung testen.',
   'setup.chat_model': 'Chat-Modell',
   'setup.embedding_model': 'Embedding-Modell',
+  'setup.model_choice_hint':
+    'Ein aufgelistetes Modell wählen oder die exakte ID eingeben, die der Anbieter erwartet.',
   'setup.embedding_dim': 'Embedding-Dimensionen',
+  'setup.embedding_dim_hint':
+    'Die Dimension stammt aus EMBEDDING_DIM und ist für diesen Korpus fest.',
   'setup.multilingual': 'Mehrsprachig',
   'setup.models_saved': 'Modelle zugewiesen.',
   'setup.moderation_hint': 'Eine harmlose Probe muss bestehen; eine markierte Probe blockiert die Einrichtung.',
@@ -2170,9 +2189,19 @@ const fr: Catalog = {
   'setup.test_provider': 'Tester la connexion',
   'setup.provider_ok': '{count} modèles ont répondu.',
   'setup.models_found': 'Modèles trouvés',
+  'setup.provider_chat': 'Fournisseur de chat',
+  'setup.provider_embedding': 'Fournisseur d’embeddings',
+  'setup.provider_missing': 'pas encore testé',
+  'setup.provider_models': '{count} modèles',
+  'setup.provider_hint':
+    'Testez le point de terminaison de chat et celui des embeddings. Un même fournisseur peut servir les deux ; testez-le une fois par usage.',
   'setup.chat_model': 'Modèle de chat',
   'setup.embedding_model': 'Modèle d’embedding',
+  'setup.model_choice_hint':
+    'Choisissez un modèle listé ou saisissez l’identifiant exact attendu par le fournisseur.',
   'setup.embedding_dim': 'Dimensions d’embedding',
+  'setup.embedding_dim_hint':
+    'La dimension vient de EMBEDDING_DIM et est fixe pour ce corpus.',
   'setup.multilingual': 'Multilingue',
   'setup.models_saved': 'Modèles attribués.',
   'setup.moderation_hint': 'Un échantillon bénin doit passer ; un échantillon signalé bloque la configuration.',
@@ -2905,9 +2934,19 @@ const es: Catalog = {
   'setup.test_provider': 'Probar conexión',
   'setup.provider_ok': '{count} modelos respondieron.',
   'setup.models_found': 'Modelos encontrados',
+  'setup.provider_chat': 'Proveedor de chat',
+  'setup.provider_embedding': 'Proveedor de embeddings',
+  'setup.provider_missing': 'aún no probado',
+  'setup.provider_models': '{count} modelos',
+  'setup.provider_hint':
+    'Prueba el endpoint de chat y el de embeddings. Un mismo proveedor puede servir ambos; pruébalo una vez por uso.',
   'setup.chat_model': 'Modelo de chat',
   'setup.embedding_model': 'Modelo de embedding',
+  'setup.model_choice_hint':
+    'Elige un modelo de la lista o escribe el identificador exacto que espera el proveedor.',
   'setup.embedding_dim': 'Dimensiones de embedding',
+  'setup.embedding_dim_hint':
+    'La dimensión procede de EMBEDDING_DIM y es fija para este corpus.',
   'setup.multilingual': 'Multilingüe',
   'setup.models_saved': 'Modelos asignados.',
   'setup.moderation_hint': 'Una muestra benigna debe pasar; una muestra marcada bloquea la configuración.',

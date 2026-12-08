@@ -15,6 +15,13 @@ const SESSION = {
   totp_enabled: false,
 };
 
+type ConfiguredProvider = {
+  name: string;
+  base_url: string;
+  is_local: boolean;
+  models: string[];
+};
+
 function statusObject() {
   return {
     started: false,
@@ -30,6 +37,9 @@ function statusObject() {
     },
     next_step: 'admin' as string | null,
     instance: null,
+    embedding_dim: 1024,
+    chat_provider: null as ConfiguredProvider | null,
+    embedding_provider: null as ConfiguredProvider | null,
   };
 }
 
@@ -86,13 +96,32 @@ async function mockSetup(
     state.status.next_step = 'provider';
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.status) });
   });
+  const testedUses = new Set<string>();
   await page.route('**/api/setup/provider', async (route) => {
-    state.status.steps.provider = true;
-    state.status.next_step = 'models';
+    const body = route.request().postDataJSON() as {
+      name: string;
+      base_url: string;
+      is_local?: boolean;
+      use?: 'chat' | 'embedding';
+    };
+    const use = body.use ?? 'chat';
+    const models = use === 'chat' ? ['deepseek-flash', 'deepseek-reasoner'] : ['bge-m3'];
+    testedUses.add(use);
+    state.status.chat_provider =
+      use === 'chat'
+        ? { name: body.name, base_url: body.base_url, is_local: body.is_local ?? false, models }
+        : state.status.chat_provider;
+    state.status.embedding_provider =
+      use === 'embedding'
+        ? { name: body.name, base_url: body.base_url, is_local: body.is_local ?? false, models }
+        : state.status.embedding_provider;
+    // Both uses must answer before the step closes; one provider may serve both.
+    state.status.steps.provider = testedUses.has('chat') && testedUses.has('embedding');
+    state.status.next_step = state.status.steps.provider ? 'models' : 'provider';
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ provider_id: 'prv_new', models: ['deepseek-flash', 'bge-m3'], tested_at: '2026-11-17T10:00:00Z' }),
+      body: JSON.stringify({ provider_id: 'prv_new', models, tested_at: '2026-11-17T10:00:00Z' }),
     });
   });
   await page.route('**/api/setup/models', async (route) => {
@@ -160,9 +189,24 @@ test('the remaining wizard steps run to completion', async ({ page }) => {
   await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.getByRole('status').filter({ hasText: '2 models answered.' })).toBeVisible();
 
+  // A chat endpoint alone does not close the step: the corpus needs an embedding
+  // endpoint too, and the form points at that use for the second test.
+  await expect(page.getByLabel('Chat model')).toHaveCount(0);
+  await expect(page.getByLabel('Use for')).toHaveValue('embedding');
+  await page.getByLabel('Provider name').fill('ollama-local');
+  await page.getByLabel('Base URL').fill('http://host.docker.internal:11434/v1');
+  await page.getByLabel('Local provider (Ollama)').check();
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 models answered.' })).toBeVisible();
+
+  // The models step offers the ids each provider listed, even after the reload that
+  // follows the test, and the fixed dimension is prefilled instead of blank.
+  await expect(page.locator('#setup-chat-models option')).toHaveCount(2);
+  await expect(page.locator('#setup-embedding-models option')).toHaveCount(1);
   await page.getByLabel('Chat model').fill('deepseek-flash');
   await page.getByLabel('Embedding model').fill('bge-m3');
-  await page.getByLabel('Embedding dimensions').fill('1024');
+  await expect(page.getByLabel('Embedding dimensions')).toHaveValue('1024');
+  await expect(page.getByLabel('Embedding dimensions')).not.toBeEditable();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: 'Run moderation test' })).toBeVisible();
 

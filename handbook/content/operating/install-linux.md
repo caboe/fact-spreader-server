@@ -350,8 +350,10 @@ walks through:
 1. the admin account,
 2. TOTP enrolment,
 3. organization name, contact and instance budget,
-4. the provider test, once with use `chat` and once with use `embedding`,
-5. model assignments, including the embedding model and its dimension,
+4. the provider test, once with use `chat` and once with use `embedding`; the step stays
+   open until both have answered, and one provider may be tested once per use,
+5. model assignments, chosen from the model ids the providers listed, with the embedding
+   dimension taken from `EMBEDDING_DIM`,
 6. a moderation test.
 
 The wizard is the supported first-run path. It refuses to run again once setup is complete,
@@ -362,8 +364,9 @@ TOTP, `/setup` is administrator-only: sign in as the admin to continue, and a vi
 For the embedding provider, use the endpoint as seen from the backend container. If Ollama
 runs on the same host, expose it to the Docker bridge and use
 `http://host.docker.internal:11434/v1` with model `bge-m3` and 1024 dimensions. Keep the
-Ollama port closed at the firewall. The embedding model and its dimension are fixed for a
-corpus; changing either is an explicit re-index, not a settings change.
+Ollama port closed at the firewall. `EMBEDDING_DIM` sets the corpus dimension; the wizard
+shows that value and does not change it. The embedding model and its dimension are fixed
+for a corpus; changing either is an explicit re-index, not a settings change.
 
 ## Check that the instance works
 

@@ -95,21 +95,54 @@ async def setup_status_is_private(session: AsyncSession) -> bool:
     return bool(admin and admin.get("totp_confirmed"))
 
 
+def _provider_state(value: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The public shape of a tested provider, or ``None`` when that use is open.
+
+    Older settings rows predate the ``models`` key; an empty list keeps them readable and
+    lets the UI fall back to free text for those instances.
+    """
+    if value is None:
+        return None
+    return {
+        "name": str(value.get("name", "")),
+        "base_url": str(value.get("base_url", "")),
+        "is_local": bool(value.get("is_local", False)),
+        "models": [str(model) for model in value.get("models", [])],
+    }
+
+
 async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, Any]:
     instance = await get_instance(session)
     admin = await _read_setting(session, "admin")
     totp_confirmed = bool(admin and admin.get("totp_confirmed"))
     organization = await _read_setting(session, "organization")
     provider = await _read_setting(session, "provider")
+    embedding_provider = await _read_setting(session, "provider_embedding")
     models = await _read_setting(session, "models")
     moderation = await _read_setting(session, "moderation")
     complete = bool(instance and instance.setup_complete)
+    providers_match_assignment = (
+        models is None
+        or provider is None
+        or embedding_provider is None
+        or (
+            models.get("provider_id") == provider.get("provider_id")
+            and models.get("embedding_provider_id") == embedding_provider.get("provider_id")
+        )
+    )
     steps = {
         "admin": admin is not None,
         "totp": totp_confirmed,
         "organization": organization is not None,
-        "provider": provider is not None,
-        "models": models is not None,
+        # A corpus needs an embedding endpoint of its own: a chat provider that happens to
+        # answer /models is not evidence that it can embed. The operator tests each use
+        # (the same provider may serve both, tested once per use), so the step stays open
+        # until the embedding provider has answered too.
+        "provider": provider is not None and embedding_provider is not None,
+        # Reopening the assignment after a provider change keeps the aliases from pointing
+        # at an endpoint the operator has replaced. Rows written before the embedding
+        # provider was recorded have no id to compare and therefore reopen once.
+        "models": models is not None and providers_match_assignment,
         "moderation": moderation is not None,
     }
     next_step = next((name for name in STEPS if not steps[name]), None)
@@ -123,6 +156,9 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "setup_token_required": bool(settings.setup_token.get_secret_value()),
         "steps": steps,
         "next_step": None if complete else next_step,
+        "embedding_dim": settings.embedding_dim,
+        "chat_provider": _provider_state(provider),
+        "embedding_provider": _provider_state(embedding_provider),
         "instance": None
         if instance is None
         else {
@@ -347,6 +383,9 @@ async def configure_provider(
             "base_url": provider.base_url,
             "is_local": is_local,
             "model_count": len(models),
+            # Persist the ids so the models step can offer them after a reload; the
+            # provider already answered, so a second probe would be a redundant call.
+            "models": models[:200],
             "tested_at": utcnow().isoformat(),
         },
     )
@@ -382,10 +421,16 @@ async def assign_models(
     provider = await session.get(Provider, str(provider_state["provider_id"]))
     if provider is None:
         raise AppError(409, "setup_step_missing", "Test a provider before assigning models.")
-    embedding_state = await _read_setting(session, "provider_embedding") or provider_state
+    embedding_state = await _read_setting(session, "provider_embedding")
+    if embedding_state is None:
+        raise AppError(
+            409,
+            "setup_step_missing",
+            "Test the embedding provider (use 'embedding') before assigning models.",
+        )
     embedding_provider = await session.get(Provider, str(embedding_state["provider_id"]))
     if embedding_provider is None:
-        raise AppError(409, "setup_step_missing", "Test a provider before assigning models.")
+        raise AppError(409, "setup_step_missing", "Test the embedding provider again.")
     if embedding_dim is not None and embedding_dim != settings.embedding_dim:
         raise AppError(
             422,
@@ -429,6 +474,7 @@ async def assign_models(
         "models",
         {
             "provider_id": provider.id,
+            "embedding_provider_id": embedding_provider.id,
             "chat_model": chat_model,
             "embedding_model": embedding_model,
             "aliases": [*CHAT_ALIASES, FS_EMBEDDING],

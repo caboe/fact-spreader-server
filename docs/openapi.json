@@ -7448,6 +7448,37 @@
         "title": "SetupOrganizationRequest",
         "type": "object"
       },
+      "SetupProviderConfigured": {
+        "description": "A provider the wizard has probed, with the model ids it listed.\n\nThe models step offers these ids as choices; the list survives a reload because a\nprovider that answered once must not have to be tested again to pick its models.",
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "is_local": {
+            "title": "Is Local",
+            "type": "boolean"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "base_url",
+          "is_local"
+        ],
+        "title": "SetupProviderConfigured",
+        "type": "object"
+      },
       "SetupProviderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7525,9 +7556,40 @@
       },
       "SetupStatus": {
         "properties": {
+          "chat_provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupProviderConfigured"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "complete": {
             "title": "Complete",
             "type": "boolean"
+          },
+          "embedding_dim": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Dim"
+          },
+          "embedding_provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupProviderConfigured"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "instance": {
             "anyOf": [

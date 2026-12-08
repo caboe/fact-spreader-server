@@ -4647,6 +4647,23 @@ export interface components {
              */
             overview_public: boolean;
         };
+        /**
+         * SetupProviderConfigured
+         * @description A provider the wizard has probed, with the model ids it listed.
+         *
+         *     The models step offers these ids as choices; the list survives a reload because a
+         *     provider that answered once must not have to be tested again to pick its models.
+         */
+        SetupProviderConfigured: {
+            /** Base Url */
+            base_url: string;
+            /** Is Local */
+            is_local: boolean;
+            /** Models */
+            models?: string[];
+            /** Name */
+            name: string;
+        };
         /** SetupProviderRequest */
         SetupProviderRequest: {
             /** Api Key */
@@ -4681,8 +4698,12 @@ export interface components {
         };
         /** SetupStatus */
         SetupStatus: {
+            chat_provider?: components["schemas"]["SetupProviderConfigured"] | null;
             /** Complete */
             complete: boolean;
+            /** Embedding Dim */
+            embedding_dim?: number | null;
+            embedding_provider?: components["schemas"]["SetupProviderConfigured"] | null;
             /** Instance */
             instance?: {
                 [key: string]: unknown;

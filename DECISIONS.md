@@ -2560,3 +2560,31 @@ callers after confirmation and after completion, and the permission matrix prove
 credential without `config:manage` gets `403`. Playwright covers the empty content for a
 signed-in non-admin, the login redirect for a signed-out visitor and the still-reachable
 pre-TOTP step.
+
+## D137 — The setup wizard closes the provider step only after both uses answer
+
+**What:** `steps.provider` is true only when a chat provider and an embedding provider have
+both passed the probe. The step shows the configured provider and the model ids each one
+listed, and the models step offers those ids as choices. `POST /api/setup/models` refuses
+with `409 setup_step_missing` when no embedding provider was tested, instead of falling back
+to the chat provider. The embedding dimension shown in the wizard comes from
+`EMBEDDING_DIM` and is read-only there.
+
+**Why:** the wizard marked the provider step done after the chat test and then left the
+embedding provider unreachable, while `assign_models` silently pointed `fs-embedding` at
+the chat provider. A DeepSeek chat endpoint has no embeddings, so a fresh instance could
+complete setup and only fail when the first document or check needed an embedding. The
+model ids were also discarded after the step, so the models form was a blank free-text
+field and the operator had to retype ids from memory.
+
+**Alternatives rejected:** keeping the fallback and warning in the UI (the corpus would
+still be pointed at an endpoint that cannot embed); a separate "add embedding provider"
+form on the models step (two places to register a provider, while the provider step's
+`use` selector and the integration test already distinguish the two probes); letting the
+wizard write `EMBEDDING_DIM` (the dimension is deployment configuration and fixed per
+corpus, hard invariant 11).
+
+**Verified:** the integration test asserts the step stays open after the chat test, the
+chat provider's ids are in the status, a model assignment without an embedding provider is
+refused, and the step closes after the embedding test. Playwright covers both tests,
+the offered ids and the prefilled, read-only dimension.

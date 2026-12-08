@@ -182,6 +182,26 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         assert provider.status_code == 200, provider.text
         assert "deepseek-chat" in provider.json()["models"]
 
+        # The chat endpoint answered, but a corpus also embeds: the step stays open and
+        # the wizard exposes the ids it found so the models step can offer them after a
+        # reload instead of asking the operator to retype them from memory.
+        after_chat = (await public.get("/api/setup/status")).json()
+        assert after_chat["steps"]["provider"] is False
+        assert after_chat["chat_provider"]["name"] == "local-llm"
+        assert after_chat["chat_provider"]["models"] == ["deepseek-chat", "bge-m3"]
+        assert after_chat["embedding_provider"] is None
+        assert after_chat["embedding_dim"] == app.state.settings.embedding_dim
+
+        # Without an embedding endpoint the assignment would silently point embeddings at
+        # the chat provider, which cannot embed. Refuse instead.
+        missing_embedding = await public.post(
+            "/api/setup/models",
+            headers=headers,
+            json={"chat_model": "deepseek-chat", "embedding_model": "bge-m3"},
+        )
+        assert missing_embedding.status_code == 409
+        assert missing_embedding.json()["code"] == "setup_step_missing"
+
         embedding_provider = await public.post(
             "/api/setup/provider",
             headers=headers,
@@ -193,6 +213,11 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
             },
         )
         assert embedding_provider.status_code == 200, embedding_provider.text
+
+        after_embedding = (await public.get("/api/setup/status")).json()
+        assert after_embedding["steps"]["provider"] is True
+        assert after_embedding["embedding_provider"]["name"] == "local-embeddings"
+        assert after_embedding["embedding_provider"]["models"] == ["deepseek-chat", "bge-m3"]
 
         models = await public.post(
             "/api/setup/models",

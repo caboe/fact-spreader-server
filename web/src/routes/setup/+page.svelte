@@ -21,6 +21,8 @@
   const tr = $derived($t);
 
   let status = $state<SetupStatus | null>(null);
+  const chatModels = $derived(status?.chat_provider?.models ?? []);
+  const embeddingModels = $derived(status?.embedding_provider?.models ?? []);
   let admin = $state<SetupAdminCreated | null>(null);
   let recoveryCodes = $state<string[]>([]);
   let providerModels = $state<string[]>([]);
@@ -59,7 +61,6 @@
   let providerUse = $state<'chat' | 'embedding'>('chat');
   let chatModel = $state('');
   let embeddingModel = $state('');
-  let embeddingDim = $state<number | undefined>(undefined);
   let multilingual = $state(true);
 
   onMount(load);
@@ -82,6 +83,11 @@
       return;
     }
     status = loaded;
+    // Both uses must answer before the step closes. After the chat endpoint has passed,
+    // point the form at the embedding use so the next test is the one that is missing;
+    // the same provider may serve both and is simply tested once per use.
+    if (loaded.chat_provider && !loaded.embedding_provider) providerUse = 'embedding';
+    else if (!loaded.chat_provider && loaded.embedding_provider) providerUse = 'chat';
     // Mirror the server rule on the client: a signed-out visitor on a claimed instance
     // signs in first; a signed-in non-admin sees no content.
     if (loaded.started && (loaded.steps?.totp || loaded.complete) && !current) await goto('/login');
@@ -182,9 +188,9 @@
     error = '';
     try {
       await setupModels({
-        chat_model: chatModel || providerModels[0] || '',
-        embedding_model: embeddingModel || providerModels[0] || '',
-        embedding_dim: embeddingDim,
+        chat_model: chatModel,
+        embedding_model: embeddingModel,
+        embedding_dim: status?.embedding_dim ?? undefined,
         multilingual,
       });
       notice = tr('setup.models_saved');
@@ -298,6 +304,33 @@
   {:else if !stepDone('provider')}
     <section class="panel">
       <h2>{tr('setup.step_provider')}</h2>
+      <dl class="provider-states">
+        <div>
+          <dt>{tr('setup.provider_chat')}</dt>
+          <dd>
+            {#if status.chat_provider}
+              <strong>{status.chat_provider.name}</strong>
+              <span class="mono">{status.chat_provider.base_url}</span>
+              <span class="badge">{tr('setup.provider_models', { count: status.chat_provider.models?.length ?? 0 })}</span>
+            {:else}
+              <span class="warn">{tr('setup.provider_missing')}</span>
+            {/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{tr('setup.provider_embedding')}</dt>
+          <dd>
+            {#if status.embedding_provider}
+              <strong>{status.embedding_provider.name}</strong>
+              <span class="mono">{status.embedding_provider.base_url}</span>
+              <span class="badge">{tr('setup.provider_models', { count: status.embedding_provider.models?.length ?? 0 })}</span>
+            {:else}
+              <span class="warn">{tr('setup.provider_missing')}</span>
+            {/if}
+          </dd>
+        </div>
+      </dl>
+      <p class="meta">{tr('setup.provider_hint')}</p>
       <form onsubmit={testProvider}>
         <label class="field"><span>{tr('setup.provider_name')}</span><input type="text" bind:value={providerName} required /></label>
         <label class="field"><span>{tr('setup.base_url')}</span><input type="url" bind:value={baseUrl} required /></label>
@@ -316,12 +349,24 @@
     <section class="panel">
       <h2>{tr('setup.step_models')}</h2>
       <form onsubmit={assignModels}>
-        <label class="field"><span>{tr('setup.chat_model')}</span><input type="text" bind:value={chatModel} required /></label>
-        <label class="field"><span>{tr('setup.embedding_model')}</span><input type="text" bind:value={embeddingModel} required /></label>
-        <label class="field"><span>{tr('setup.embedding_dim')}</span><input type="number" min="1" max="8192" bind:value={embeddingDim} /></label>
+        <label class="field"><span>{tr('setup.chat_model')}</span>
+          <input type="text" list="setup-chat-models" bind:value={chatModel} required />
+        </label>
+        <label class="field"><span>{tr('setup.embedding_model')}</span>
+          <input type="text" list="setup-embedding-models" bind:value={embeddingModel} required />
+        </label>
+        <p class="meta">{tr('setup.model_choice_hint')}</p>
+        <label class="field"><span>{tr('setup.embedding_dim')}</span><input type="number" value={status.embedding_dim ?? ''} readonly /></label>
+        <p class="meta">{tr('setup.embedding_dim_hint', { dim: status.embedding_dim ?? '' })}</p>
         <label class="check"><input type="checkbox" bind:checked={multilingual} /><span>{tr('setup.multilingual')}</span></label>
         <button type="submit" disabled={busy === 'models'}>{tr('common.save')}</button>
       </form>
+      <datalist id="setup-chat-models">
+        {#each chatModels as model}<option value={model}></option>{/each}
+      </datalist>
+      <datalist id="setup-embedding-models">
+        {#each embeddingModels as model}<option value={model}></option>{/each}
+      </datalist>
     </section>
   {:else if !stepDone('moderation')}
     <section class="panel">
@@ -441,6 +486,28 @@
     color: var(--fs-muted);
     font-size: 0.82rem;
     margin: 0;
+  }
+  .provider-states {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+  }
+  .provider-states div {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: 0.4rem;
+    align-items: baseline;
+  }
+  .provider-states dt {
+    color: var(--fs-muted);
+    font-size: 0.85rem;
+  }
+  .provider-states dd {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: baseline;
   }
   .mono {
     font-family: var(--fs-mono, ui-monospace, monospace);

@@ -420,6 +420,19 @@ class InstanceInfo(ApiModel):
     federation: FederationInfo | None = None
 
 
+class SetupProviderConfigured(ApiModel):
+    """A provider the wizard has probed, with the model ids it listed.
+
+    The models step offers these ids as choices; the list survives a reload because a
+    provider that answered once must not have to be tested again to pick its models.
+    """
+
+    name: str
+    base_url: str
+    is_local: bool
+    models: list[str] = Field(default_factory=list)
+
+
 class SetupStatus(ApiModel):
     started: bool
     complete: bool
@@ -427,6 +440,11 @@ class SetupStatus(ApiModel):
     steps: dict[str, bool] = Field(default_factory=dict)
     next_step: str | None = None
     instance: dict[str, Any] | None = None
+    # The dimension is fixed by EMBEDDING_DIM for the corpus; the wizard prefills it so
+    # an operator does not have to retype a value it refuses to change.
+    embedding_dim: int | None = None
+    chat_provider: SetupProviderConfigured | None = None
+    embedding_provider: SetupProviderConfigured | None = None
 
 
 class SetupAdminRequest(RequestModel):
