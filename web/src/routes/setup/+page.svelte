@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import {
     ApiError,
+    getSession,
     setupAdmin,
     setupComplete,
     setupConfirmTotp,
@@ -28,6 +29,19 @@
   let notice = $state('');
   let busy = $state('');
 
+  // Before the first admin confirms TOTP there is no account to sign in with, so the
+  // token-gated first-run steps stay reachable without a session. Once the admin can sign
+  // in, /setup is an administrator surface: everyone else gets no content at all (D136).
+  const canConfigure = $derived(
+    Boolean($session?.user.permissions.includes('config:manage')),
+  );
+  const needsAdmin = $derived(
+    Boolean(status && status.started && (status.steps?.totp || status.complete)),
+  );
+  const allowed = $derived(
+    Boolean(status && (!needsAdmin || canConfigure)) || recoveryCodes.length > 0,
+  );
+
   let token = $state('');
   let email = $state('');
   let password = $state('');
@@ -52,16 +66,25 @@
 
   async function load(): Promise<void> {
     error = '';
+    const current = await getSession().catch(() => null);
+    session.set(current);
+    let loaded: SetupStatus;
     try {
-      status = await setupStatus();
-      try {
-        session.set(await (await fetch('/api/auth/session', { credentials: 'include' })).json());
-      } catch {
-        session.set(null);
-      }
+      loaded = await setupStatus();
     } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+        // The server hides the status once the wizard has an owner.
+        status = null;
+        if (cause.status === 401) await goto('/login');
+        return;
+      }
       error = cause instanceof ApiError ? cause.message : tr('common.error');
+      return;
     }
+    status = loaded;
+    // Mirror the server rule on the client: a signed-out visitor on a claimed instance
+    // signs in first; a signed-in non-admin sees no content.
+    if (loaded.started && (loaded.steps?.totp || loaded.complete) && !current) await goto('/login');
   }
 
   function stepDone(step: string): boolean {
@@ -97,7 +120,11 @@
       recoveryCodes = result.recovery_codes;
       notice = tr('setup.totp_confirmed');
       code = '';
-      await load();
+      // The status is administrator-only from this point. Keep the confirmed step in
+      // memory so the one-time recovery codes stay visible until the operator signs in.
+      status = status
+        ? { ...status, steps: { ...status.steps, totp: true }, next_step: 'organization' }
+        : status;
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
     } finally {
@@ -201,11 +228,12 @@
 
 <svelte:head><title>{tr('setup.title')} · Fact Spreader</title></svelte:head>
 
-<h1>{tr('setup.title')}</h1>
-<p class="intro">{tr('setup.intro')}</p>
-
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="ok" role="status">{notice}</p>{/if}
+
+{#if allowed}
+<h1>{tr('setup.title')}</h1>
+<p class="intro">{tr('setup.intro')}</p>
 
 {#if status?.complete}
   <section class="panel">
@@ -315,6 +343,7 @@
       <button type="button" onclick={finish} disabled={busy === 'complete'}>{tr('setup.finish')}</button>
     </section>
   {/if}
+{/if}
 {/if}
 
 <style>

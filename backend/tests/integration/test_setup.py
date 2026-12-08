@@ -9,6 +9,8 @@ import pyotp
 import pytest
 from app.contracts.api import ModerationInfo
 from app.core.errors import AppError
+from app.core.ids import new_id, utcnow
+from app.core.security import hash_password
 from app.db.models import ApiKey, DeviceToken, Instance, SessionToken, Setting, User
 from app.services.setup import setup_gate
 from pydantic import SecretStr
@@ -104,6 +106,9 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         secret = created.json()["totp_secret"]
         assert created.json()["provisioning_uri"].startswith("otpauth://totp/")
 
+        # The first-run page must still read the status before the admin can sign in.
+        assert (await public.get("/api/setup/status")).status_code == 200
+
         duplicate = await public.post(
             "/api/setup/admin",
             json={
@@ -131,6 +136,12 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         )
         assert confirmed.status_code == 200, confirmed.text
         assert len(confirmed.json()["recovery_codes"]) == 8
+
+        # With TOTP confirmed the admin can sign in; the wizard state is now private.
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as anonymous:
+            hidden = await anonymous.get("/api/setup/status")
+            assert hidden.status_code == 401
+            assert hidden.json()["code"] == "authentication_required"
 
         login = await _login(public, ADMIN_EMAIL, ADMIN_PASSWORD, pyotp.TOTP(secret).now())
         assert login.status_code == 200, login.text
@@ -207,9 +218,43 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         assert completed.status_code == 200, completed.text
         assert completed.json()["complete"] is True
 
+        # A completed wizard stays administrator-only for anonymous callers.
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as anonymous:
+            assert (await anonymous.get("/api/setup/status")).status_code == 401
+
         instance = await public.get("/v1/instance")
         assert instance.status_code == 200
         assert instance.json()["setup_complete"] is True
+
+
+@pytest.mark.asyncio
+async def test_setup_status_is_administrator_only_for_a_signed_in_non_admin(app: Any) -> None:
+    """Prevents regression: a normal user must not read the wizard state (D136)."""
+    email = "reader@test.invalid"
+    password = "correct-horse-battery-9"
+    async with app.state.db.session_factory() as session:
+        session.add(
+            User(
+                id=new_id("usr"),
+                email=email,
+                display_name="Reader",
+                password_hash=hash_password(password),
+                roles=[],
+                permissions=[],
+                denied_permissions=[],
+                is_active=True,
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            )
+        )
+        await session.commit()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        login = await _login(client, email, password, None)
+        assert login.status_code == 200, login.text
+        denied = await client.get("/api/setup/status")
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "permission_denied"
 
 
 @pytest.mark.asyncio

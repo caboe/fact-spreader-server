@@ -8,6 +8,7 @@ call runs before completion (see ``setup_gate``).
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -27,12 +28,12 @@ from app.contracts.api import (
     SetupTotpConfirmed,
     SetupTotpRequest,
 )
-from app.core.errors import AppError
+from app.core.errors import AppError, permission_denied
 from app.core.ids import utcnow
 from app.core.ratelimit import SETUP_PER_IP_MINUTE
 from app.db.session import get_session
 from app.services import setup as wizard
-from app.services.auth import Principal, require_permission
+from app.services.auth import Principal, authenticate, require_permission
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 ConfigManage = Annotated[Principal, Depends(require_permission("config:manage"))]
@@ -52,9 +53,35 @@ async def _not_complete(session: AsyncSession) -> None:
         raise AppError(409, "setup_complete", "Setup is already complete.")
 
 
+def _require_admin_once_claimed() -> Callable[..., Awaitable[None]]:
+    """Keep the wizard state private once an administrator can sign in (D136).
+
+    The first-run page must read the status before any account exists; later the page is
+    an administrator surface like the rest of ``/admin``. The client mirrors this rule, but
+    the server decides what is shown.
+    """
+    permission = "config:manage"
+
+    async def dependency(
+        request: Request,
+        session: Annotated[AsyncSession, Depends(get_session)],
+    ) -> None:
+        if not await wizard.setup_status_is_private(session):
+            return
+        principal = await authenticate(request, session)
+        if not principal.has(permission):
+            raise permission_denied("The setup wizard is for administrators.")
+
+    return dependency
+
+
+_status_access = _require_admin_once_claimed()
+
+
 @router.get("/status", response_model=SetupStatus)
 async def status(
     request: Request,
+    _access: Annotated[None, Depends(_status_access)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> SetupStatus:
     return SetupStatus.model_validate(await wizard.setup_state(session, request.app.state.settings))

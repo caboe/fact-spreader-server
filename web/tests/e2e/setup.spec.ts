@@ -38,11 +38,19 @@ interface SetupMock {
   completed: boolean;
 }
 
-async function mockSetup(page: Page, signedIn: boolean): Promise<SetupMock> {
+async function mockSetup(
+  page: Page,
+  signedIn: boolean,
+  permissions: string[] = SESSION.user.permissions,
+): Promise<SetupMock> {
   const state: SetupMock = { status: statusObject(), completed: false };
   await page.route('**/api/auth/session', (route) => {
     if (signedIn) {
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) });
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...SESSION, user: { ...SESSION.user, permissions } }),
+      });
     } else {
       route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
     }
@@ -135,6 +143,7 @@ test('the wizard creates the admin, shows the TOTP secret and recovery codes', a
 
 test('the remaining wizard steps run to completion', async ({ page }) => {
   const state = await mockSetup(page, true);
+  state.status.started = true;
   state.status.steps.admin = true;
   state.status.steps.totp = true;
   state.status.next_step = 'organization';
@@ -169,8 +178,43 @@ test('the remaining wizard steps run to completion', async ({ page }) => {
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
+test('a signed-in user without config:manage sees no setup content', async ({ page }) => {
+  const state = await mockSetup(page, true, ['claims:submit']);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.next_step = 'organization';
+  await page.goto('/setup');
+  await expect(page.getByRole('heading', { name: 'Set up Fact Spreader' })).toHaveCount(0);
+  await expect(page.getByLabel('Instance name')).toHaveCount(0);
+});
+
+test('a signed-out visitor is sent to login once the first admin can sign in', async ({ page }) => {
+  const state = await mockSetup(page, false);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.next_step = 'organization';
+  await page.goto('/setup');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Set up Fact Spreader' })).toHaveCount(0);
+});
+
+test('the token-gated TOTP step stays reachable before the first admin can sign in', async ({
+  page,
+}) => {
+  const state = await mockSetup(page, false);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.next_step = 'totp';
+  await page.goto('/setup');
+  await expect(page.getByRole('heading', { name: 'Set up Fact Spreader' })).toBeVisible();
+  await expect(page.getByLabel('Authenticator code')).toBeVisible();
+});
+
 test('the setup screen has wide, dark and narrow captures', async ({ page }) => {
   const state = await mockSetup(page, true);
+  state.status.started = true;
   state.status.steps.admin = true;
   state.status.steps.totp = true;
   state.status.next_step = 'organization';

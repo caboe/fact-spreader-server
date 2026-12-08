@@ -80,6 +80,21 @@ async def get_instance(session: AsyncSession) -> Instance | None:
     return (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
 
 
+async def setup_status_is_private(session: AsyncSession) -> bool:
+    """Whether the wizard state has an owner and is therefore administrator-only.
+
+    A fresh volume has no account to sign in with, so the first-run page must read the
+    status without a session. That stays true until the first admin has confirmed TOTP.
+    From then on - and for an instance completed by ``make bootstrap`` - the wizard state
+    is private and ``GET /api/setup/status`` requires ``config:manage`` (D136).
+    """
+    instance = await get_instance(session)
+    if instance is not None and instance.setup_complete:
+        return True
+    admin = await _read_setting(session, "admin")
+    return bool(admin and admin.get("totp_confirmed"))
+
+
 async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, Any]:
     instance = await get_instance(session)
     admin = await _read_setting(session, "admin")

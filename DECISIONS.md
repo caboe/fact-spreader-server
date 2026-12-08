@@ -2533,3 +2533,30 @@ role separation the schema relies on); letting the image create the extension as
 restart lightrag` and the container reached `healthy`; `/v1/retrieval` then returned three
 documents with four chunks and zero dropped chunks, and a corpus-relevant check produced
 `true_but_misleading` with five evidence items.
+
+## D136 — The setup wizard becomes administrator-only once an admin can sign in
+
+**What:** `GET /api/setup/status` stays public while the volume has no account that can
+sign in: no admin, or an admin who has not confirmed TOTP yet. Once the first admin has
+confirmed TOTP - or `make bootstrap` completed the instance - the status requires
+`config:manage`, and the `/setup` page renders no content to a signed-in user without it.
+A signed-out visitor is sent to `/login`. The token-gated `POST /api/setup/admin` and
+`/api/setup/admin/totp` are unchanged, so a fresh volume can still be claimed with
+`SETUP_TOKEN`.
+
+**Why:** a configured instance exposed the wizard state to every visitor, and the SPA drew
+its steps for non-admins, which read as an authorisation hole in the app. The pre-TOTP
+window has to stay readable without a session: the operator has no account and no session
+yet, and the setup token still gates the only mutations.
+
+**Alternatives rejected:** requiring `config:manage` for the whole wizard (locks out the
+first run, because the admin cannot sign in before confirming TOTP); hiding only the client
+content and leaving the status public (the UI would be the only control); a separate
+admin-only route after setup (two URLs for one flow, while the handbook and every link
+point at `/setup`).
+
+**Verified:** the integration test covers public status before TOTP, `401` for anonymous
+callers after confirmation and after completion, and the permission matrix proves a
+credential without `config:manage` gets `403`. Playwright covers the empty content for a
+signed-in non-admin, the login redirect for a signed-out visitor and the still-reachable
+pre-TOTP step.

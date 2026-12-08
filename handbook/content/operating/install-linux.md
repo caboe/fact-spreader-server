@@ -355,7 +355,9 @@ walks through:
 6. a moderation test.
 
 The wizard is the supported first-run path. It refuses to run again once setup is complete,
-so the setup token cannot be used to claim the instance later.
+so the setup token cannot be used to claim the instance later. After the admin has confirmed
+TOTP, `/setup` is administrator-only: sign in as the admin to continue, and a visitor without
+`config:manage` sees no wizard content.
 
 For the embedding provider, use the endpoint as seen from the backend container. If Ollama
 runs on the same host, expose it to the Docker bridge and use

@@ -18,7 +18,9 @@ Open <https://localhost:8443> (Caddy internal CA: accept the certificate warning
 development). With a fresh volume, complete the wizard: setup token from `.env`, admin
 account, TOTP, organization and budget, provider test, chat/embedding models, moderation
 test. The wizard is the supported path; `make bootstrap` remains the CI/automation path and
-creates the instance, admin, providers/models and a smoke API key without the wizard.
+creates the instance, admin, providers/models and a smoke API key without the wizard. Once
+the admin has confirmed TOTP, `/setup` is administrator-only; sign in as the admin to
+continue.
 
 Then submit a first document (`/submit`), approve it in `/editorial`, wait for indexing and
 run a check on `/`. The check must cite only approved documents. A duplicate the queue

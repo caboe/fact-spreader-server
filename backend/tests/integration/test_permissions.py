@@ -35,7 +35,6 @@ PUBLIC_PATHS = {
     "/v1/instance",
     "/api/auth/login",
     "/api/auth/logout",
-    "/api/setup/status",
     "/api/setup/admin",
     "/api/setup/admin/totp",
 }
