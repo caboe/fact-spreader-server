@@ -22,6 +22,20 @@ type ConfiguredProvider = {
   models: string[];
 };
 
+type OrganizationSetup = {
+  name: string;
+  organization: string | null;
+  contact: string | null;
+  overview_public: boolean;
+  monthly_budget_usd: number | null;
+};
+
+type AssignedModels = {
+  chat_model: string;
+  embedding_model: string;
+  multilingual: boolean;
+};
+
 function statusObject() {
   return {
     started: false,
@@ -40,6 +54,8 @@ function statusObject() {
     embedding_dim: 1024,
     chat_provider: null as ConfiguredProvider | null,
     embedding_provider: null as ConfiguredProvider | null,
+    organization_setup: null as OrganizationSetup | null,
+    assigned_models: null as AssignedModels | null,
   };
 }
 
@@ -92,6 +108,20 @@ async function mockSetup(
     });
   });
   await page.route('**/api/setup/organization', async (route) => {
+    const body = route.request().postDataJSON() as {
+      name: string;
+      organization?: string;
+      contact?: string;
+      overview_public?: boolean;
+      monthly_budget_usd?: number;
+    };
+    state.status.organization_setup = {
+      name: body.name,
+      organization: body.organization ?? null,
+      contact: body.contact ?? null,
+      overview_public: body.overview_public ?? false,
+      monthly_budget_usd: body.monthly_budget_usd ?? null,
+    };
     state.status.steps.organization = true;
     state.status.next_step = 'provider';
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state.status) });
@@ -117,6 +147,10 @@ async function mockSetup(
         : state.status.embedding_provider;
     // Both uses must answer before the step closes; one provider may serve both.
     state.status.steps.provider = testedUses.has('chat') && testedUses.has('embedding');
+    // A provider test invalidates the assignment and the moderation test.
+    state.status.steps.models = false;
+    state.status.steps.moderation = false;
+    state.status.assigned_models = null;
     state.status.next_step = state.status.steps.provider ? 'models' : 'provider';
     await route.fulfill({
       status: 200,
@@ -125,7 +159,19 @@ async function mockSetup(
     });
   });
   await page.route('**/api/setup/models', async (route) => {
+    const body = route.request().postDataJSON() as {
+      chat_model: string;
+      embedding_model: string;
+      multilingual?: boolean;
+    };
+    state.status.assigned_models = {
+      chat_model: body.chat_model,
+      embedding_model: body.embedding_model,
+      multilingual: body.multilingual ?? true,
+    };
     state.status.steps.models = true;
+    // Re-assigning models makes the moderation result stale on the server.
+    state.status.steps.moderation = false;
     state.status.next_step = 'moderation';
     await route.fulfill({
       status: 200,
@@ -210,8 +256,24 @@ test('the remaining wizard steps run to completion', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: 'Run moderation test' })).toBeVisible();
 
+  // Completed steps can be reopened before setup completes, with the saved values
+  // prefilled; re-saving the model assignment reopens the moderation test.
+  await page.getByRole('button', { name: /^Organization/ }).click();
+  await expect(page.getByLabel('Instance name')).toHaveValue('Fact Spreader Test');
+  await expect(page.getByLabel('Monthly budget (USD)')).toHaveValue('15');
+  await page.getByRole('button', { name: /^Models/ }).click();
+  await expect(page.getByLabel('Chat model')).toHaveValue('deepseek-flash');
+  await expect(page.getByLabel('Embedding model')).toHaveValue('bge-m3');
+  await page.getByRole('button', { name: 'Back to Provider' }).click();
+  await expect(page.getByLabel('Provider name')).toBeVisible();
+  await expect(page.getByText('ollama-local')).toBeVisible();
+  await page.getByRole('button', { name: /^Models/ }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Run moderation test' })).toBeVisible();
+
   await page.getByRole('button', { name: 'Run moderation test' }).click();
-  await expect(page.getByText('Moderation passed.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Moderation passed.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Complete setup' })).toBeVisible();
   await page.getByRole('button', { name: 'Complete setup' }).click();
   await expect.poll(() => state.completed).toBe(true);
 

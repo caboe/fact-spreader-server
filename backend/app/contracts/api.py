@@ -433,6 +433,24 @@ class SetupProviderConfigured(ApiModel):
     models: list[str] = Field(default_factory=list)
 
 
+class SetupOrganizationConfigured(ApiModel):
+    """The organization step's saved values, so a revisited form is prefilled."""
+
+    name: str
+    organization: str | None = None
+    contact: str | None = None
+    overview_public: bool = False
+    monthly_budget_usd: float | None = None
+
+
+class SetupAssignedModels(ApiModel):
+    """The model names the models step last saved, so a revisited form is prefilled."""
+
+    chat_model: str
+    embedding_model: str
+    multilingual: bool = True
+
+
 class SetupStatus(ApiModel):
     started: bool
     complete: bool
@@ -445,6 +463,8 @@ class SetupStatus(ApiModel):
     embedding_dim: int | None = None
     chat_provider: SetupProviderConfigured | None = None
     embedding_provider: SetupProviderConfigured | None = None
+    organization_setup: SetupOrganizationConfigured | None = None
+    assigned_models: SetupAssignedModels | None = None
 
 
 class SetupAdminRequest(RequestModel):

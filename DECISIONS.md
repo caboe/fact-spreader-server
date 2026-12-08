@@ -2588,3 +2588,31 @@ corpus, hard invariant 11).
 chat provider's ids are in the status, a model assignment without an embedding provider is
 refused, and the step closes after the embedding test. Playwright covers both tests,
 the offered ids and the prefilled, read-only dimension.
+
+## D138 — Finished setup steps can be reopened before completion
+
+**What:** before `instance.setup_complete`, the wizard's progress pills reopen the
+organization, provider, models and moderation steps, and the provider, models and
+moderation panels carry a back link. `GET /api/setup/status` exposes the saved organization
+values and model names so a reopened form is prefilled. Testing a provider clears the saved
+model assignment and the moderation result; saving a model assignment clears the moderation
+result. The admin and TOTP steps stay one-shot, and once setup is complete the wizard is
+closed as before.
+
+**Why:** the step endpoints were already idempotent, but the SPA derived the visible panel
+from the stored completion flags alone. A mistaken embedding model therefore had no path
+back through the UI, and the only repair was a hand-written API call. The invalidation rules
+keep the derived state honest: the moderation test classified with the old chat model, and a
+model assignment points at the old provider.
+
+**Alternatives rejected:** deleting the step settings to "rewind" (loses the values the
+operator wants to correct, and the TOTP/admin steps must never be replayed); allowing edits
+after completion (the corpus embedding model is immutable per corpus, hard invariant 11, and
+this wizard is a first-run flow); a separate admin repair page (a second surface for the same
+settings while setup is still open).
+
+**Verified:** the setup integration test completes both provider tests and the model
+assignment, then proves that re-saving models reopens moderation and re-testing a provider
+reopens models and clears the assignment. Playwright reopens the organization and models
+steps from the moderation step, checks the prefilled values, navigates back to the provider
+and completes the wizard.

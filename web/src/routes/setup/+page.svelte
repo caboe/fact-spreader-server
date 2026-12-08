@@ -23,6 +23,16 @@
   let status = $state<SetupStatus | null>(null);
   const chatModels = $derived(status?.chat_provider?.models ?? []);
   const embeddingModels = $derived(status?.embedding_provider?.models ?? []);
+  const STEP_ORDER = ['admin', 'totp', 'organization', 'provider', 'models', 'moderation'];
+  // Reopening a finished step is only offered for the configuration steps; the admin and
+  // TOTP steps are one-shot. Any provider or model change reopens what depends on it on
+  // the server, so a revisited step can never leave a stale assignment behind.
+  const REVISITABLE = new Set(['organization', 'provider', 'models', 'moderation']);
+  let viewStep = $state<string | null>(null);
+  const defaultStep = $derived(
+    STEP_ORDER.find((step) => status?.steps?.[step] !== true) ?? null,
+  );
+  const activeStep = $derived(viewStep ?? defaultStep);
   let admin = $state<SetupAdminCreated | null>(null);
   let recoveryCodes = $state<string[]>([]);
   let providerModels = $state<string[]>([]);
@@ -83,11 +93,29 @@
       return;
     }
     status = loaded;
+    if (loaded.organization_setup) {
+      name = loaded.organization_setup.name;
+      organization = loaded.organization_setup.organization ?? '';
+      contact = loaded.organization_setup.contact ?? '';
+      overviewPublic = loaded.organization_setup.overview_public;
+      budget = loaded.organization_setup.monthly_budget_usd ?? undefined;
+    }
     // Both uses must answer before the step closes. After the chat endpoint has passed,
     // point the form at the embedding use so the next test is the one that is missing;
     // the same provider may serve both and is simply tested once per use.
     if (loaded.chat_provider && !loaded.embedding_provider) providerUse = 'embedding';
     else if (!loaded.chat_provider && loaded.embedding_provider) providerUse = 'chat';
+    // A provider test clears the assignment, so empty fields are correct there. A saved
+    // assignment prefills the form when the operator reopens the step.
+    if (loaded.assigned_models) {
+      chatModel = loaded.assigned_models.chat_model;
+      embeddingModel = loaded.assigned_models.embedding_model;
+      multilingual = loaded.assigned_models.multilingual ?? true;
+    } else {
+      chatModel = '';
+      embeddingModel = '';
+      multilingual = true;
+    }
     // Mirror the server rule on the client: a signed-out visitor on a claimed instance
     // signs in first; a signed-in non-admin sees no content.
     if (loaded.started && (loaded.steps?.totp || loaded.complete) && !current) await goto('/login');
@@ -95,6 +123,16 @@
 
   function stepDone(step: string): boolean {
     return status?.steps?.[step] === true;
+  }
+
+  function canRevisit(step: string): boolean {
+    return REVISITABLE.has(step) && stepDone(step);
+  }
+
+  function openStep(step: string): void {
+    if (!canRevisit(step)) return;
+    viewStep = step;
+    moderation = null;
   }
 
   async function createAdmin(event: SubmitEvent): Promise<void> {
@@ -151,6 +189,7 @@
         monthly_budget_usd: budget,
       });
       notice = tr('setup.organization_saved');
+      viewStep = null;
       await load();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -174,6 +213,7 @@
       providerModels = result.models;
       notice = tr('setup.provider_ok', { count: result.models.length });
       apiKey = '';
+      viewStep = null;
       await load();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -194,6 +234,7 @@
         multilingual,
       });
       notice = tr('setup.models_saved');
+      viewStep = null;
       await load();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -208,6 +249,7 @@
     try {
       moderation = await setupModerationTest();
       notice = moderation.flagged ? tr('setup.moderation_failed') : tr('setup.moderation_ok');
+      viewStep = null;
       await load();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -248,13 +290,35 @@
   </section>
 {:else if status}
   <ol class="steps" aria-label={tr('setup.progress')}>
-    {#each ['admin', 'totp', 'organization', 'provider', 'models', 'moderation'] as step}
-      <li class:done={stepDone(step)} aria-current={status.next_step === step ? 'step' : undefined}>
-        <span>{tr(`setup.step_${step}`)}</span>
-        <span class="mark">{stepDone(step) ? '✓' : '·'}</span>
+    {#each STEP_ORDER as step}
+      <li>
+        {#if canRevisit(step)}
+          <button
+            type="button"
+            class="step"
+            class:done={stepDone(step)}
+            class:active={activeStep === step}
+            aria-current={activeStep === step ? 'step' : undefined}
+            onclick={() => openStep(step)}
+          >
+            <span>{tr(`setup.step_${step}`)}</span>
+            <span class="mark">{stepDone(step) ? '✓' : '·'}</span>
+          </button>
+        {:else}
+          <span
+            class="step"
+            class:done={stepDone(step)}
+            class:active={activeStep === step}
+            aria-current={activeStep === step ? 'step' : undefined}
+          >
+            <span>{tr(`setup.step_${step}`)}</span>
+            <span class="mark">{stepDone(step) ? '✓' : '·'}</span>
+          </span>
+        {/if}
       </li>
     {/each}
   </ol>
+  <p class="meta">{tr('setup.revisit_hint')}</p>
 
   {#if !stepDone('admin')}
     <section class="panel">
@@ -289,7 +353,7 @@
       <ul class="codes">{#each recoveryCodes as recoveryCode}<li class="mono">{recoveryCode}</li>{/each}</ul>
       <a href="/login">{tr('setup.sign_in')}</a>
     </section>
-  {:else if !stepDone('organization')}
+  {:else if activeStep === 'organization'}
     <section class="panel">
       <h2>{tr('setup.step_organization')}</h2>
       <form onsubmit={saveOrganization}>
@@ -301,7 +365,7 @@
         <button type="submit" disabled={busy === 'organization'}>{tr('common.save')}</button>
       </form>
     </section>
-  {:else if !stepDone('provider')}
+  {:else if activeStep === 'provider'}
     <section class="panel">
       <h2>{tr('setup.step_provider')}</h2>
       <dl class="provider-states">
@@ -339,13 +403,16 @@
         <label class="field"><span>{tr('setup.provider_use')}</span>
           <select bind:value={providerUse}><option value="chat">chat</option><option value="embedding">embedding</option></select>
         </label>
-        <button type="submit" disabled={busy === 'provider'}>{tr('setup.test_provider')}</button>
+        <div class="row">
+          <button type="button" class="ghost" onclick={() => openStep('organization')}>{tr('setup.back', { step: tr('setup.step_organization') })}</button>
+          <button type="submit" disabled={busy === 'provider'}>{tr('setup.test_provider')}</button>
+        </div>
       </form>
       {#if providerModels.length > 0}
         <p class="meta">{tr('setup.models_found')}: {providerModels.slice(0, 8).join(', ')}{#if providerModels.length > 8}…{/if}</p>
       {/if}
     </section>
-  {:else if !stepDone('models')}
+  {:else if activeStep === 'models'}
     <section class="panel">
       <h2>{tr('setup.step_models')}</h2>
       <form onsubmit={assignModels}>
@@ -359,7 +426,10 @@
         <label class="field"><span>{tr('setup.embedding_dim')}</span><input type="number" value={status.embedding_dim ?? ''} readonly /></label>
         <p class="meta">{tr('setup.embedding_dim_hint', { dim: status.embedding_dim ?? '' })}</p>
         <label class="check"><input type="checkbox" bind:checked={multilingual} /><span>{tr('setup.multilingual')}</span></label>
-        <button type="submit" disabled={busy === 'models'}>{tr('common.save')}</button>
+        <div class="row">
+          <button type="button" class="ghost" onclick={() => openStep('provider')}>{tr('setup.back', { step: tr('setup.step_provider') })}</button>
+          <button type="submit" disabled={busy === 'models'}>{tr('common.save')}</button>
+        </div>
       </form>
       <datalist id="setup-chat-models">
         {#each chatModels as model}<option value={model}></option>{/each}
@@ -368,11 +438,12 @@
         {#each embeddingModels as model}<option value={model}></option>{/each}
       </datalist>
     </section>
-  {:else if !stepDone('moderation')}
+  {:else if activeStep === 'moderation'}
     <section class="panel">
       <h2>{tr('setup.step_moderation')}</h2>
       <p class="meta">{tr('setup.moderation_hint')}</p>
       <div class="row">
+        <button type="button" class="ghost" onclick={() => openStep('models')}>{tr('setup.back', { step: tr('setup.step_models') })}</button>
         <button type="button" onclick={runModeration} disabled={busy === 'moderation'}>{tr('setup.run_moderation')}</button>
         {#if moderation}
           <span class="badge" class:pass={!moderation.flagged} class:fail={moderation.flagged}>
@@ -406,21 +477,34 @@
   }
   .steps li {
     display: flex;
+  }
+  .step {
+    display: flex;
     gap: 0.4rem;
     align-items: center;
     padding: 0.35rem 0.7rem;
+    border: 0;
     border-radius: 999px;
     background: var(--fs-surface);
     box-shadow: var(--fs-shadow-soft);
+    color: inherit;
+    font: inherit;
     font-size: 0.85rem;
   }
-  .steps li[aria-current='step'] {
+  button.step {
+    cursor: pointer;
+  }
+  .step.active {
     background: var(--fs-accent-soft);
     color: var(--fs-accent);
     font-weight: 700;
   }
-  .steps li.done .mark {
+  .step.done .mark {
     color: var(--fs-true);
+  }
+  .step:focus-visible {
+    outline: 2px solid var(--fs-accent);
+    outline-offset: 2px;
   }
   .panel {
     background: var(--fs-surface);
@@ -471,6 +555,11 @@
     color: var(--fs-accent-contrast);
     font-weight: 600;
     cursor: pointer;
+  }
+  button.ghost {
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    box-shadow: var(--fs-shadow-soft);
   }
   button:disabled {
     opacity: 0.55;

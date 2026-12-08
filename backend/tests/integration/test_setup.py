@@ -169,6 +169,10 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         )
         assert organization.status_code == 200, organization.text
         assert organization.json()["steps"]["organization"] is True
+        organization_state = organization.json()["organization_setup"]
+        assert organization_state["name"] == "Fact Spreader Test"
+        assert organization_state["organization"] == "Test Org"
+        assert organization_state["overview_public"] is False
 
         provider = await public.post(
             "/api/setup/provider",
@@ -231,9 +235,65 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         assert models.status_code == 200, models.text
         assert "fs-embedding" in models.json()["aliases"]
 
+        after_models = (await public.get("/api/setup/status")).json()
+        assert after_models["assigned_models"] == {
+            "chat_model": "deepseek-chat",
+            "embedding_model": "bge-m3",
+            "multilingual": True,
+        }
+        assert after_models["next_step"] == "moderation"
+
         moderation = await public.post("/api/setup/moderation-test", headers=headers)
         assert moderation.status_code == 200, moderation.text
         assert moderation.json()["flagged"] is False
+
+        # Re-saving the assignment makes the moderation result stale, and testing a
+        # provider invalidates the assignment in turn. Both steps must reopen so an
+        # operator can correct a mistaken model without a hidden API call.
+        resaved = await public.post(
+            "/api/setup/models",
+            headers=headers,
+            json={
+                "chat_model": "deepseek-chat",
+                "embedding_model": "bge-m3",
+                "embedding_dim": 1024,
+            },
+        )
+        assert resaved.status_code == 200, resaved.text
+        reopened = (await public.get("/api/setup/status")).json()
+        assert reopened["steps"]["models"] is True
+        assert reopened["steps"]["moderation"] is False
+        assert reopened["next_step"] == "moderation"
+
+        retested = await public.post(
+            "/api/setup/provider",
+            headers=headers,
+            json={
+                "name": "local-llm",
+                "base_url": "http://127.0.0.1:11434/v1",
+                "is_local": True,
+            },
+        )
+        assert retested.status_code == 200, retested.text
+        invalidated = (await public.get("/api/setup/status")).json()
+        assert invalidated["steps"]["provider"] is True
+        assert invalidated["steps"]["models"] is False
+        assert invalidated["steps"]["moderation"] is False
+        assert invalidated["assigned_models"] is None
+        assert invalidated["next_step"] == "models"
+
+        final_models = await public.post(
+            "/api/setup/models",
+            headers=headers,
+            json={
+                "chat_model": "deepseek-chat",
+                "embedding_model": "bge-m3",
+                "embedding_dim": 1024,
+            },
+        )
+        assert final_models.status_code == 200, final_models.text
+        final_moderation = await public.post("/api/setup/moderation-test", headers=headers)
+        assert final_moderation.status_code == 200, final_moderation.text
 
         final_status = await public.get("/api/setup/status")
         assert final_status.json()["steps"] == {step: True for step in final_status.json()["steps"]}

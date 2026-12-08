@@ -76,6 +76,13 @@ async def _write_setting(
         row.updated_at = timestamp
 
 
+async def _delete_setting(session: AsyncSession, name: str) -> None:
+    """Drop a completed step so the wizard asks for it again after an upstream change."""
+    row = await session.get(Setting, _setting_key(name))
+    if row is not None:
+        await session.delete(row)
+
+
 async def get_instance(session: AsyncSession) -> Instance | None:
     return (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
 
@@ -146,6 +153,29 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "moderation": moderation is not None,
     }
     next_step = next((name for name in STEPS if not steps[name]), None)
+    # The organization and models steps are revisitable, so expose what they saved; a
+    # stale model assignment (the provider no longer matches) is not offered as a prefill.
+    organization_setup = None
+    if organization is not None:
+        organization_setup = {
+            "name": str(organization.get("name", instance.name if instance else "")),
+            "organization": organization.get("organization"),
+            "contact": organization.get("contact"),
+            "overview_public": bool(
+                organization.get("overview_public", bool(instance and instance.overview_public))
+            ),
+            "monthly_budget_usd": organization.get(
+                "monthly_budget_usd",
+                float(instance.monthly_budget_usd) if instance else None,
+            ),
+        }
+    assigned_models = None
+    if steps["models"] and models is not None:
+        assigned_models = {
+            "chat_model": str(models.get("chat_model", "")),
+            "embedding_model": str(models.get("embedding_model", "")),
+            "multilingual": bool(models.get("multilingual", True)),
+        }
     # The public instance document only publishes organization and contact when the
     # operator opted in. The wizard may show them while setup is still open (the caller
     # has the setup token or config:manage); after completion it follows the same rule.
@@ -159,6 +189,8 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "embedding_dim": settings.embedding_dim,
         "chat_provider": _provider_state(provider),
         "embedding_provider": _provider_state(embedding_provider),
+        "organization_setup": organization_setup,
+        "assigned_models": assigned_models,
         "instance": None
         if instance is None
         else {
@@ -344,7 +376,13 @@ async def set_organization(
     await _write_setting(
         session,
         "organization",
-        {"name": name, "organization": organization, "contact": contact},
+        {
+            "name": name,
+            "organization": organization,
+            "contact": contact,
+            "overview_public": overview_public,
+            "monthly_budget_usd": monthly_budget_usd,
+        },
     )
     await session.commit()
 
@@ -373,6 +411,12 @@ async def configure_provider(
         api_key=api_key,
         is_local=is_local,
     )
+    # A provider test can replace the endpoint or credentials behind the aliases. Any
+    # model assignment made against the previous state, and the moderation test that used
+    # its chat model, is now stale: reopen both steps. The initial flow tests both uses
+    # before it assigns models, so this clears nothing there.
+    await _delete_setting(session, "models")
+    await _delete_setting(session, "moderation")
     key = "provider" if use == "chat" else "provider_embedding"
     await _write_setting(
         session,
@@ -469,6 +513,9 @@ async def assign_models(
             output_cost=Decimal("0"),
         )
     )
+    # The moderation test runs the chat classifier. Re-assigning models - even the same
+    # names, in case the operator corrected the endpoint - makes that result stale.
+    await _delete_setting(session, "moderation")
     await _write_setting(
         session,
         "models",
@@ -477,6 +524,7 @@ async def assign_models(
             "embedding_provider_id": embedding_provider.id,
             "chat_model": chat_model,
             "embedding_model": embedding_model,
+            "multilingual": multilingual,
             "aliases": [*CHAT_ALIASES, FS_EMBEDDING],
             "assigned_at": utcnow().isoformat(),
         },

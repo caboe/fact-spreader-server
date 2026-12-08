@@ -361,6 +361,12 @@ so the setup token cannot be used to claim the instance later. After the admin h
 TOTP, `/setup` is administrator-only: sign in as the admin to continue, and a visitor without
 `config:manage` sees no wizard content.
 
+Until the setup is complete, the progress pills reopen a finished step and each configurable
+step has a back link. A new provider test reopens the model assignment, and saving the model
+assignment reopens the moderation test, because that test ran the previous chat model. Correct
+a mistake before completing the wizard; afterwards the corpus model is fixed and a change
+needs the explicit re-index.
+
 For the embedding provider, use the endpoint as seen from the backend container. If Ollama
 runs on the same host, expose it to the Docker bridge and use
 `http://host.docker.internal:11434/v1` with model `bge-m3` and 1024 dimensions. Keep the

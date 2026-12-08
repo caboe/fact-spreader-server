@@ -4592,6 +4592,21 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * SetupAssignedModels
+         * @description The model names the models step last saved, so a revisited form is prefilled.
+         */
+        SetupAssignedModels: {
+            /** Chat Model */
+            chat_model: string;
+            /** Embedding Model */
+            embedding_model: string;
+            /**
+             * Multilingual
+             * @default true
+             */
+            multilingual: boolean;
+        };
         /** SetupCompleted */
         SetupCompleted: {
             /** Complete */
@@ -4630,6 +4645,25 @@ export interface components {
             categories?: string[];
             /** Flagged */
             flagged: boolean;
+        };
+        /**
+         * SetupOrganizationConfigured
+         * @description The organization step's saved values, so a revisited form is prefilled.
+         */
+        SetupOrganizationConfigured: {
+            /** Contact */
+            contact?: string | null;
+            /** Monthly Budget Usd */
+            monthly_budget_usd?: number | null;
+            /** Name */
+            name: string;
+            /** Organization */
+            organization?: string | null;
+            /**
+             * Overview Public
+             * @default false
+             */
+            overview_public: boolean;
         };
         /** SetupOrganizationRequest */
         SetupOrganizationRequest: {
@@ -4698,6 +4732,7 @@ export interface components {
         };
         /** SetupStatus */
         SetupStatus: {
+            assigned_models?: components["schemas"]["SetupAssignedModels"] | null;
             chat_provider?: components["schemas"]["SetupProviderConfigured"] | null;
             /** Complete */
             complete: boolean;
@@ -4710,6 +4745,7 @@ export interface components {
             } | null;
             /** Next Step */
             next_step?: string | null;
+            organization_setup?: components["schemas"]["SetupOrganizationConfigured"] | null;
             /** Setup Token Required */
             setup_token_required: boolean;
             /** Started */

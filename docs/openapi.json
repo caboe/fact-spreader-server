@@ -7280,6 +7280,30 @@
         "title": "SetupAdminRequest",
         "type": "object"
       },
+      "SetupAssignedModels": {
+        "description": "The model names the models step last saved, so a revisited form is prefilled.",
+        "properties": {
+          "chat_model": {
+            "title": "Chat Model",
+            "type": "string"
+          },
+          "embedding_model": {
+            "title": "Embedding Model",
+            "type": "string"
+          },
+          "multilingual": {
+            "default": true,
+            "title": "Multilingual",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chat_model",
+          "embedding_model"
+        ],
+        "title": "SetupAssignedModels",
+        "type": "object"
+      },
       "SetupCompleted": {
         "properties": {
           "complete": {
@@ -7388,6 +7412,58 @@
           "flagged"
         ],
         "title": "SetupModerationTest",
+        "type": "object"
+      },
+      "SetupOrganizationConfigured": {
+        "description": "The organization step's saved values, so a revisited form is prefilled.",
+        "properties": {
+          "contact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact"
+          },
+          "monthly_budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Budget Usd"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "overview_public": {
+            "default": false,
+            "title": "Overview Public",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SetupOrganizationConfigured",
         "type": "object"
       },
       "SetupOrganizationRequest": {
@@ -7556,6 +7632,16 @@
       },
       "SetupStatus": {
         "properties": {
+          "assigned_models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupAssignedModels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chat_provider": {
             "anyOf": [
               {
@@ -7613,6 +7699,16 @@
               }
             ],
             "title": "Next Step"
+          },
+          "organization_setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupOrganizationConfigured"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "setup_token_required": {
             "title": "Setup Token Required",
