@@ -45,13 +45,19 @@ jobs:
         run: make release-check
       - name: Verify
         env:
-          # compose-check parses the stack and needs values for the required variables.
-          # Tests never start a service with these placeholders.
+          # compose-check parses the stack and needs values for every required variable
+          # (`:?` interpolation). Tests never start a service with these placeholders.
+          # Keep this list equal to the `:?` set in docker-compose.yml: a variable added
+          # there but not here fails the job before any test runs (0.3.0 and 0.4.0 shipped
+          # no images for exactly that reason).
           POSTGRES_PASSWORD: ci-verify
           LIGHTRAG_DB_PASSWORD: ci-verify
           LIGHTRAG_API_KEY: ci-verify
           LIGHTRAG_INTERNAL_KEY: ci-verify
           INTERNAL_LLM_KEY: ci-verify
+          APP_SECRET_KEY: ci-verify-secret-not-a-deployment-key-0123456789
+          LIGHTRAG_AUTH_ACCOUNTS: ci-verify:ci-verify-secret-not-a-deployment-key
+          LIGHTRAG_TOKEN_SECRET: ci-verify-secret-not-a-deployment-key-0123456789
         run: make verify
       - name: Web build
         run: cd web && pnpm build
@@ -92,6 +98,10 @@ jobs:
               "APP_SECRET_KEY": secrets.token_urlsafe(32),
               "INTERNAL_LLM_KEY": secrets.token_urlsafe(24),
               "LIGHTRAG_INTERNAL_KEY": secrets.token_urlsafe(24),
+              # LightRAG refuses to start without accounts, and the shipped placeholder
+              # must never be the password of a running instance.
+              "LIGHTRAG_AUTH_ACCOUNTS": "operator:" + secrets.token_urlsafe(24),
+              "LIGHTRAG_TOKEN_SECRET": secrets.token_urlsafe(32),
               "SETUP_TOKEN": secrets.token_urlsafe(24),
               "DEEPSEEK_API_KEY": os.environ["DEEPSEEK_API_KEY"],
               "BOOTSTRAP_ADMIN_PASSWORD": os.environ["CI_ADMIN_PASSWORD"],

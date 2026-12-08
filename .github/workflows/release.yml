@@ -43,13 +43,18 @@ jobs:
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Verify
         env:
-          # compose-check parses the stack and needs values for the required variables.
-          # Tests never start a service with these placeholders.
+          # compose-check parses the stack and needs values for every required variable
+          # (`:?` interpolation). Tests never start a service with these placeholders.
+          # Keep this list equal to the `:?` set in docker-compose.yml; a mismatch fails
+          # the release before anything is published.
           POSTGRES_PASSWORD: ci-release-check
           LIGHTRAG_DB_PASSWORD: ci-release-check
           LIGHTRAG_API_KEY: ci-release-check
           LIGHTRAG_INTERNAL_KEY: ci-release-check
           INTERNAL_LLM_KEY: ci-release-check
+          APP_SECRET_KEY: ci-release-check-secret-not-a-deployment-key-0123456789
+          LIGHTRAG_AUTH_ACCOUNTS: ci-release-check:ci-release-check-secret-not-a-deployment-key
+          LIGHTRAG_TOKEN_SECRET: ci-release-check-secret-not-a-deployment-key-0123456789
         run: make verify
       - name: Recorded evaluation
         run: make eval-recorded
