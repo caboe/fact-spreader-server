@@ -650,7 +650,7 @@ wheels = [
 
 [[package]]
 name = "fact-spreader-server"
-version = "0.4.3"
+version = "0.5.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },

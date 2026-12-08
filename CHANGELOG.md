@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.5.0] - 2026-12-08
+
+Setup-wizard correction flow. A finished step could not be reopened, so a mistaken
+embedding model or provider could only be corrected with a hand-written API call. The
+configuration steps are now revisitable until setup completes, and a change to an upstream
+step reopens what depends on it. The setup status adds the saved organization values and
+model names for prefilling, which is why this is a minor release. No schema change and no
+migration.
+
+### Added
+
+- Finished organization, provider, models and moderation steps reopen from the progress
+  pills; the provider, models and moderation panels also carry a back link.
+- `GET /api/setup/status` returns `organization_setup` and `assigned_models` so a reopened
+  form shows the saved values instead of blanks.
+
+### Changed
+
+- Testing a provider clears the saved model assignment and the moderation result, and
+  saving a model assignment clears the moderation result. The wizard therefore never keeps
+  a step marked done while it points at a replaced endpoint or chat model.
+- The handbook install page describes the correction flow. `DECISIONS.md` D138 records the
+  invalidation rules.
+
 ## [0.4.3] - 2026-12-08
 
 Setup-wizard fix for a first run that could not be finished correctly. The wizard marked
