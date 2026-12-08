@@ -2678,3 +2678,25 @@ accepted and stored).
 **Verified:** the setup integration test asserts `503 setup_required` for document submission
 and for approval of an unknown document, before setup is complete. The full integration suite
 runs against Testcontainers Postgres.
+
+## D141 — The setup wizard keeps the stored provider key, for the same origin only
+
+**What:** the provider step fills its form from the saved provider of the selected use (name,
+base URL, local flag) and shows that a key is stored, without ever returning the key. A provider
+test without a new key reuses the stored key, but only when the provider name and the base URL
+match the stored ones. A different URL, or a provider without a stored key, still needs a key.
+The progress pills reach every finished configuration step and the next open one.
+
+**Why:** going back to the provider step after both tests asked for the URL and the key again,
+because the form was reset and the key was cleared after each test. The stored key was already
+the operator's, so the form has to offer it again without showing it.
+
+**Alternatives rejected:** returning the key to the browser for prefilling (the key stays on the
+server, as in D138 and the registry); reusing the key for any URL (a key would leave for an
+origin the operator never verified, finding M6); keeping the pills limited to finished steps
+(the operator could not move forward to the step they had just left).
+
+**Verified:** the setup integration test shows that a test without a key reuses the stored key
+for the same origin, is refused for another origin, and reports `has_key` without the key. The
+Playwright spec goes back from the models step, sees the saved provider and the stored-key hint,
+tests without a key, and moves through the pills.

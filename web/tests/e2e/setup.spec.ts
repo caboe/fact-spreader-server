@@ -20,6 +20,7 @@ type ConfiguredProvider = {
   base_url: string;
   is_local: boolean;
   models: string[];
+  has_key?: boolean;
 };
 
 type OrganizationSetup = {
@@ -151,20 +152,24 @@ async function mockSetup(
     const body = route.request().postDataJSON() as {
       name: string;
       base_url: string;
+      api_key?: string;
       is_local?: boolean;
       use?: 'chat' | 'embedding';
     };
     const use = body.use ?? 'chat';
     const models = use === 'chat' ? ['deepseek-flash', 'deepseek-reasoner'] : ['bge-m3'];
     testedUses.add(use);
-    state.status.chat_provider =
-      use === 'chat'
-        ? { name: body.name, base_url: body.base_url, is_local: body.is_local ?? false, models }
-        : state.status.chat_provider;
-    state.status.embedding_provider =
-      use === 'embedding'
-        ? { name: body.name, base_url: body.base_url, is_local: body.is_local ?? false, models }
-        : state.status.embedding_provider;
+    // A test without a new key keeps the stored one, as on the server.
+    const previous = use === 'chat' ? state.status.chat_provider : state.status.embedding_provider;
+    const configured = {
+      name: body.name,
+      base_url: body.base_url,
+      is_local: body.is_local ?? false,
+      models,
+      has_key: Boolean(body.api_key) || Boolean(previous?.has_key),
+    };
+    if (use === 'chat') state.status.chat_provider = configured;
+    else state.status.embedding_provider = configured;
     // A new embedding endpoint invalidates the earlier embedding test, as on the server.
     if (use === 'embedding') state.status.embedding_test = null;
     // Both uses must answer before the step closes; one provider may serve both.
@@ -403,4 +408,48 @@ test('signing in on an unfinished instance continues in the wizard, not the app'
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByLabel('Instance name')).toBeVisible();
+});
+
+test('going back keeps the saved provider, the key stays optional and the pills move between steps', async ({
+  page,
+}) => {
+  const state = await mockSetup(page, true);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.steps.organization = true;
+  state.status.next_step = 'provider';
+  await page.goto('/setup');
+
+  await page.getByLabel('Provider name').fill('deepseek');
+  await page.getByLabel('Base URL').fill('https://api.deepseek.com/v1');
+  await page.getByLabel('API key').fill('sk-test');
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '2 models answered.' })).toBeVisible();
+
+  await page.getByLabel('Provider name').fill('ollama-local');
+  await page.getByLabel('Base URL').fill('http://host.docker.internal:11434/v1');
+  await page.getByLabel('Local provider (Ollama)').check();
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 models answered.' })).toBeVisible();
+
+  // Both providers are stored and the models step is open. Going back shows the saved
+  // provider again, and the stored key is not asked for a second time.
+  await page.getByRole('button', { name: 'Back to Provider' }).click();
+  await page.getByLabel('Use for').selectOption('chat');
+  await expect(page.getByLabel('Provider name')).toHaveValue('deepseek');
+  await expect(page.getByLabel('Base URL')).toHaveValue('https://api.deepseek.com/v1');
+  await expect(page.getByLabel('API key')).toHaveValue('');
+  await expect(page.getByLabel('API key')).toHaveAttribute(
+    'placeholder',
+    'A key is stored. Leave this empty to keep it.',
+  );
+  await page.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '2 models answered.' })).toBeVisible();
+
+  // The pills reach every finished step and the next open one.
+  await page.getByRole('button', { name: /^Organization/ }).click();
+  await expect(page.getByLabel('Instance name')).toBeVisible();
+  await page.getByRole('button', { name: /^Models/ }).click();
+  await expect(page.getByLabel('Embedding model')).toBeVisible();
 });

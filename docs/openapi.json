@@ -7598,6 +7598,11 @@
             "title": "Base Url",
             "type": "string"
           },
+          "has_key": {
+            "default": false,
+            "title": "Has Key",
+            "type": "boolean"
+          },
           "is_local": {
             "title": "Is Local",
             "type": "boolean"

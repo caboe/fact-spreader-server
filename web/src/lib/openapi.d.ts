@@ -4750,6 +4750,11 @@ export interface components {
         SetupProviderConfigured: {
             /** Base Url */
             base_url: string;
+            /**
+             * Has Key
+             * @default false
+             */
+            has_key: boolean;
             /** Is Local */
             is_local: boolean;
             /** Models */

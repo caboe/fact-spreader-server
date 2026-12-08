@@ -363,8 +363,10 @@ so the setup token cannot be used to claim the instance later. After the admin h
 TOTP, `/setup` is administrator-only: sign in as the admin to continue, and a visitor without
 `config:manage` sees no wizard content.
 
-Until the setup is complete, the progress pills reopen a finished step and each configurable
-step has a back link. A new provider test reopens the model assignment, and saving the model
+Until the setup is complete, the progress pills move to any finished step and to the next open
+one, and each configurable step has a back link. A saved provider fills its form again, so you do
+not retype the URL or the key; a test without a new key reuses the stored key for the same URL
+only. A new provider test reopens the model assignment, and saving the model
 assignment reopens the moderation test, because that test ran the previous chat model. Correct
 a mistake before completing the wizard; afterwards the corpus model is fixed and a change
 needs the explicit re-index.

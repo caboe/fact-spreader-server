@@ -114,6 +114,7 @@
     // the same provider may serve both and is simply tested once per use.
     if (loaded.chat_provider && !loaded.embedding_provider) providerUse = 'embedding';
     else if (!loaded.chat_provider && loaded.embedding_provider) providerUse = 'chat';
+    prefillProvider();
     // A saved assignment prefills the form. Without one the typed values stay: a test or a
     // provider change must not erase what the operator is entering.
     if (loaded.assigned_models) {
@@ -130,15 +131,37 @@
     return status?.steps?.[step] === true;
   }
 
+  // A configuration step is reachable once every step before it is done, so the progress
+  // pills can move back to any finished step and forward to the next open one.
   function canRevisit(step: string): boolean {
-    return REVISITABLE.has(step) && stepDone(step);
+    if (!REVISITABLE.has(step)) return false;
+    if (stepDone(step)) return true;
+    const frontier = defaultStep ? STEP_ORDER.indexOf(defaultStep) : STEP_ORDER.length;
+    return STEP_ORDER.indexOf(step) <= frontier;
   }
 
   function openStep(step: string): void {
     if (!canRevisit(step)) return;
     viewStep = step;
     moderation = null;
+    if (step === 'provider') prefillProvider();
   }
+
+  // The saved provider of the selected use fills the form, so going back does not ask for
+  // the name, the URL or the key again. The stored key itself is never shown.
+  function prefillProvider(): void {
+    const saved = providerUse === 'chat' ? status?.chat_provider : status?.embedding_provider;
+    if (!saved) return;
+    providerName = saved.name;
+    baseUrl = saved.base_url;
+    isLocal = saved.is_local;
+  }
+
+  const savedKeyStored = $derived(
+    Boolean(
+      providerUse === 'chat' ? status?.chat_provider?.has_key : status?.embedding_provider?.has_key,
+    ),
+  );
 
   async function createAdmin(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -424,10 +447,12 @@
       <form onsubmit={testProvider}>
         <label class="field"><span>{tr('setup.provider_name')}</span><input type="text" bind:value={providerName} required /></label>
         <label class="field"><span>{tr('setup.base_url')}</span><input type="url" bind:value={baseUrl} required /></label>
-        <label class="field"><span>{tr('setup.api_key')}</span><input type="password" bind:value={apiKey} /></label>
+        <label class="field"><span>{tr('setup.api_key')}</span>
+          <input type="password" bind:value={apiKey} placeholder={savedKeyStored ? tr('setup.key_saved') : ''} autocomplete="off" />
+        </label>
         <label class="check"><input type="checkbox" bind:checked={isLocal} /><span>{tr('setup.local_provider')}</span></label>
         <label class="field"><span>{tr('setup.provider_use')}</span>
-          <select bind:value={providerUse}><option value="chat">chat</option><option value="embedding">embedding</option></select>
+          <select bind:value={providerUse} onchange={prefillProvider}><option value="chat">chat</option><option value="embedding">embedding</option></select>
         </label>
         <div class="row">
           <button type="button" class="ghost" onclick={() => openStep('organization')}>{tr('setup.back', { step: tr('setup.step_organization') })}</button>

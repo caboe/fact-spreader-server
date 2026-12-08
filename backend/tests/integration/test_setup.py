@@ -427,3 +427,70 @@ async def test_setup_wizard_cannot_run_without_a_configured_token(app: Any) -> N
         )
         assert blocked.status_code == 403
         assert blocked.json()["code"] == "setup_token_not_configured"
+
+
+@pytest.mark.asyncio
+async def test_provider_test_reuses_the_stored_key_only_for_the_same_origin(
+    app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prevents regression: going back to the provider step forced the key to be retyped.
+
+    A test without a new key reuses the stored key for the same provider name and origin.
+    A new origin still needs a key, so a stored key is never carried to another URL (M6).
+    """
+    from app.services import setup as wizard
+
+    await _empty_database(app)
+    seen: list[str | None] = []
+
+    async def fake_probe(base_url: str, api_key: str | None, **_: Any) -> list[str]:
+        seen.append(api_key)
+        return ["deepseek-chat"]
+
+    monkeypatch.setattr("app.services.setup.probe_provider", fake_probe)
+    settings = app.state.settings
+    async with app.state.db.session_factory() as session:
+        await wizard.create_admin(
+            session,
+            settings,
+            token=SETUP_TOKEN,
+            email=ADMIN_EMAIL,
+            password=ADMIN_PASSWORD,
+            display_name="Operator",
+        )
+        await wizard.configure_provider(
+            session,
+            settings,
+            name="chat",
+            base_url="https://api.example.test/v1",
+            api_key="sk-first",
+            is_local=False,
+            use="chat",
+        )
+        await wizard.configure_provider(
+            session,
+            settings,
+            name="chat",
+            base_url="https://api.example.test/v1",
+            api_key=None,
+            is_local=False,
+            use="chat",
+        )
+        assert seen == ["sk-first", "sk-first"]
+
+        with pytest.raises(AppError) as raised:
+            await wizard.configure_provider(
+                session,
+                settings,
+                name="chat",
+                base_url="https://elsewhere.example.test/v1",
+                api_key=None,
+                is_local=False,
+                use="chat",
+            )
+        assert raised.value.code == "provider_key_required"
+        assert seen == ["sk-first", "sk-first"]
+
+        state = await wizard.setup_state(session, settings)
+        assert state["chat_provider"]["has_key"] is True
+        assert "sk-first" not in str(state)

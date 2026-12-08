@@ -431,6 +431,8 @@ class SetupProviderConfigured(ApiModel):
     base_url: str
     is_local: bool
     models: list[str] = Field(default_factory=list)
+    # The key itself is never returned; the form only learns that one is stored.
+    has_key: bool = False
 
 
 class SetupOrganizationConfigured(ApiModel):

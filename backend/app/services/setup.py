@@ -57,6 +57,7 @@ from app.services.capability_probes import probe_embedding_model
 from app.services.federation.identity import ensure_instance_key
 from app.services.moderation import ModerationService
 from app.services.providers import (
+    box,
     probe_embedding_models,
     probe_provider,
     upsert_model,
@@ -128,6 +129,18 @@ def _embedding_test_state(value: dict[str, Any] | None) -> dict[str, Any] | None
         "detail": str(value.get("detail", "")),
         "tested_at": str(value.get("tested_at", "")),
     }
+
+
+async def _provider_public(
+    session: AsyncSession, value: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The public state of a tested provider, with whether its key is already stored."""
+    state = _provider_state(value)
+    if state is None or value is None:
+        return state
+    row = await session.get(Provider, str(value.get("provider_id", "")))
+    state["has_key"] = bool(row is not None and row.api_key_enc)
+    return state
 
 
 def _provider_state(value: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -216,8 +229,8 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "steps": steps,
         "next_step": None if complete else next_step,
         "embedding_dim": settings.embedding_dim,
-        "chat_provider": _provider_state(provider),
-        "embedding_provider": _provider_state(embedding_provider),
+        "chat_provider": await _provider_public(session, provider),
+        "embedding_provider": await _provider_public(session, embedding_provider),
         "organization_setup": organization_setup,
         "assigned_models": assigned_models,
         "embedding_test": _embedding_test_state(embedding_test),
@@ -430,8 +443,17 @@ async def configure_provider(
     await require_setup_open(session)
     if not base_url.startswith(("http://", "https://")):
         raise AppError(422, "invalid_provider_url", "The provider URL must be HTTP(S).")
+    supplied_key = api_key
     if not is_local and not api_key:
-        raise AppError(422, "provider_key_required", "An external provider needs an API key.")
+        # A test without a new key reuses the stored one, but only for the same origin: a
+        # key is never carried to a new URL (registry rule, finding M6).
+        stored = (
+            await session.execute(select(Provider).where(Provider.name == name))
+        ).scalar_one_or_none()
+        if stored is not None and stored.api_key_enc and stored.base_url == base_url.rstrip("/"):
+            api_key = box(settings).decrypt(stored.api_key_enc)
+        else:
+            raise AppError(422, "provider_key_required", "An external provider needs an API key.")
     if use == "chat":
         models = await probe_provider(base_url, api_key)
     else:
@@ -445,7 +467,7 @@ async def configure_provider(
         settings,
         name=name,
         base_url=base_url,
-        api_key=api_key,
+        api_key=supplied_key,
         is_local=is_local,
     )
     # A provider test can replace the endpoint or credentials behind the aliases. Any
