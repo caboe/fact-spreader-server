@@ -2653,3 +2653,28 @@ rejected key, the reported dimension, the cross-lingual switch and a malformed r
 integration test refuses an untested model and a model of the wrong dimension and accepts the
 tested one. The mocked Playwright spec tests the models step: chat models are absent from the
 embedding list, Save is disabled until the test passed, and the verdict shows.
+
+## D140 — Document and editorial routes wait for the first-run setup
+
+**What:** the document router (`/v1/documents`, including batches, approval, reindex and
+withdrawal) and the editorial router (`/v1/editor`) carry the setup gate as a router
+dependency. Until `instance.setup_complete`, they answer `503 setup_required`, the same as
+checks, research, retrieval and the chat layer (D47). The gate runs before the route, so a
+missing document still answers 503, not 404.
+
+**Why:** D47 listed checks, research and chat only. But approving a document starts
+indexing, which needs the embedding alias the wizard has not yet assigned. Before this
+change an anonymous or administrator call could submit and approve documents during setup,
+and the index jobs would fail or wait without a clear reason. The gate makes the rule the
+same for every write path that uses a model. The administrator interface also redirects to
+the wizard from any page until setup is complete (web layout), so the operator does not
+meet an unfinished application.
+
+**Alternatives rejected:** a per-route dependency (easy to forget on the next route, and the
+document router has about twenty routes); gating only submission (approval would still index
+before the embedding alias exists); gating in the worker (the request would already be
+accepted and stored).
+
+**Verified:** the setup integration test asserts `503 setup_required` for document submission
+and for approval of an unknown document, before setup is complete. The full integration suite
+runs against Testcontainers Postgres.

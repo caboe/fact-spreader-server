@@ -172,6 +172,18 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         blocked = await public.post("/v1/search", json={"query": "budget"}, headers=headers)
         assert blocked.status_code == 503
         assert blocked.json()["code"] == "setup_required"
+
+        # Documents are gated too (D140): no submission and no approval before the setup, so
+        # no indexing can start that needs the embedding alias. The gate runs before the
+        # route, so a document that does not exist still answers 503, not 404.
+        blocked_submit = await public.post("/v1/documents", headers=headers, json={})
+        assert blocked_submit.status_code == 503, blocked_submit.text
+        assert blocked_submit.json()["code"] == "setup_required"
+        blocked_approve = await public.post(
+            "/v1/documents/doc_missing/approve", headers=headers, json={}
+        )
+        assert blocked_approve.status_code == 503, blocked_approve.text
+        assert blocked_approve.json()["code"] == "setup_required"
         async with app.state.db.session_factory() as session:
             with pytest.raises(AppError) as raised:
                 await setup_gate(session)

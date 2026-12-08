@@ -72,6 +72,7 @@ function statusObject() {
 interface SetupMock {
   status: ReturnType<typeof statusObject>;
   completed: boolean;
+  signedIn: boolean;
 }
 
 async function mockSetup(
@@ -79,9 +80,18 @@ async function mockSetup(
   signedIn: boolean,
   permissions: string[] = SESSION.user.permissions,
 ): Promise<SetupMock> {
-  const state: SetupMock = { status: statusObject(), completed: false };
+  const state: SetupMock = { status: statusObject(), completed: false, signedIn };
+  await page.route('**/api/auth/login', (route) => {
+    // A successful sign-in turns the session on for the rest of the test.
+    state.signedIn = true;
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...SESSION, permissions }),
+    });
+  });
   await page.route('**/api/auth/session', (route) => {
-    if (signedIn) {
+    if (state.signedIn) {
       route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -363,4 +373,34 @@ test('the setup screen has wide, dark and narrow captures', async ({ page }) => 
   await page.goto('/setup');
   await expect(page.getByRole('heading', { name: 'Set up Fact Spreader' })).toBeVisible();
   await capture(page, 'setup', '../docs/screenshots/phase-8');
+});
+
+test('an administrator on an unfinished instance is sent back to the wizard from any page', async ({
+  page,
+}) => {
+  const state = await mockSetup(page, true);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.next_step = 'organization';
+  await page.goto('/archive');
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByLabel('Instance name')).toBeVisible();
+});
+
+test('signing in on an unfinished instance continues in the wizard, not the app', async ({
+  page,
+}) => {
+  const state = await mockSetup(page, false);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.next_step = 'organization';
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('admin@test.invalid');
+  await page.getByLabel('Password').fill('correct-horse-battery-9');
+  await page.getByLabel(/TOTP code/).fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByLabel('Instance name')).toBeVisible();
 });

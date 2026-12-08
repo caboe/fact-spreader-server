@@ -3,7 +3,7 @@
   import { afterNavigate, goto } from '$app/navigation';
   import { dev } from '$app/environment';
   import { page } from '$app/stores';
-  import { getSession, logout } from '$lib/api';
+  import { getSession, logout, setupStatus } from '$lib/api';
   import { session } from '$lib/session';
   import { LANG_LABELS, LANGS, initialLang, lang, setLang, t, type Lang } from '$lib/i18n';
   import { applyTheme, initialTheme, type Theme } from '$lib/theme';
@@ -27,9 +27,33 @@
   let removePromptListener: (() => void) | null = null;
 
   // A disclosure menu must not survive a route change or a click elsewhere.
-  afterNavigate(() => {
+  afterNavigate((navigation) => {
     menuOpen = false;
+    void enforceSetup(navigation.to?.url.pathname ?? '');
   });
+
+  // Until the first-run setup is complete, an administrator is sent to the wizard from any
+  // page. The server already refuses checks, research and chat with 503 setup_required
+  // (D47); this keeps the rest of the application from looking usable meanwhile. Only the
+  // wizard, sign-in and the handbook stay reachable. Once the instance is complete the
+  // check is not repeated during the page's lifetime.
+  const SETUP_FREE_PATHS = ['/setup', '/login', '/totp', '/handbook'];
+  let setupComplete = false;
+  async function enforceSetup(path: string): Promise<void> {
+    if (setupComplete) return;
+    if (SETUP_FREE_PATHS.some((free) => path === free || path.startsWith(`${free}/`))) return;
+    if (!$session?.user.permissions.includes('config:manage')) return;
+    try {
+      const status = await setupStatus();
+      if (status.complete) {
+        setupComplete = true;
+        return;
+      }
+      await goto('/setup');
+    } catch {
+      // The backend is unreachable or the status is hidden: the page shows its own error.
+    }
+  }
 
   function closeOnOutside(event: PointerEvent): void {
     if (!menuOpen) return;
@@ -75,6 +99,8 @@
     } catch {
       session.set(null);
     }
+    // afterNavigate ran before the session was known; check the first page now.
+    void enforceSetup(window.location.pathname);
   });
 
   onDestroy(() => {

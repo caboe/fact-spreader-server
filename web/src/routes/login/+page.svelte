@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { ApiError, login } from '$lib/api';
+  import { ApiError, login, setupStatus } from '$lib/api';
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
   const tr = $derived($t);
@@ -11,6 +11,16 @@
   let error = $state('');
   let busy = $state(false);
 
+  // Until the first-run setup is complete, the administrator continues in the wizard. A
+  // non-administrator gets no status (403) and lands in the app as before.
+  async function landingAfterLogin(): Promise<string> {
+    try {
+      return (await setupStatus()).complete ? '/' : '/setup';
+    } catch {
+      return '/';
+    }
+  }
+
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     error = '';
@@ -18,7 +28,7 @@
     try {
       const result = await login(email, password, totp);
       session.set(result);
-      goto(result.totp_setup_required ? '/totp' : '/');
+      goto(result.totp_setup_required ? '/totp' : await landingAfterLogin());
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('login.failed');
     } finally {

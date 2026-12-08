@@ -83,8 +83,15 @@ from app.services.input_reader import (
 )
 from app.services.limits import enforce_limits
 from app.services.pdf_ocr import merge_ocr_extraction
+from app.services.setup import setup_gate_dependency
 
-router = APIRouter(prefix="/v1", tags=["documents"])
+# Every document route waits for the first-run setup (D140): before the setup is complete no
+# document may be submitted, approved or indexed, because indexing needs the embedding alias.
+router = APIRouter(
+    prefix="/v1",
+    tags=["documents"],
+    dependencies=[Depends(setup_gate_dependency)],
+)
 Submit = Annotated[Principal, Depends(require_permission("documents:submit"))]
 Review = Annotated[Principal, Depends(require_permission("documents:review"))]
 

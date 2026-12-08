@@ -61,10 +61,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.6.0
+git checkout v0.6.1
 ```
 
-Replace `0.6.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.6.1` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -106,7 +106,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.6.0`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.6.1`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
@@ -356,7 +356,9 @@ walks through:
    synthetic sentences and checks that the vector has `EMBEDDING_DIM` dimensions,
 6. a moderation test.
 
-The wizard is the supported first-run path. It refuses to run again once setup is complete,
+Until setup is complete, the API refuses checks, research, chat, document submission and
+editorial actions with `503 setup_required`, and the web application sends the administrator
+to the wizard. The wizard is the supported first-run path. It refuses to run again once setup is complete,
 so the setup token cannot be used to claim the instance later. After the admin has confirmed
 TOTP, `/setup` is administrator-only: sign in as the admin to continue, and a visitor without
 `config:manage` sees no wizard content.
@@ -447,7 +449,7 @@ cd /opt/fact-spreader
 make backup
 git fetch --tags
 git checkout v0.6.0
-# set APP_VERSION=0.6.0 in .env
+# set APP_VERSION=0.6.1 in .env
 docker compose pull
 docker compose up -d --no-build
 docker compose restart caddy
@@ -469,7 +471,7 @@ docker compose restart lightrag
 The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
 checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
 come from the checkout. `git fetch --tags` only downloads tags; check the tag out
-explicitly. `APP_VERSION` has no `v` prefix, so `v0.6.0` becomes `APP_VERSION=0.6.0`.
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.6.1` becomes `APP_VERSION=0.6.1`.
 `make stack-up` builds the checkout and tags local images; for a released version use the
 published images with `docker compose pull` and `up --no-build`. `.env`,
 `docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.1] - 2026-12-08
+
+Setup-flow fixes from the first run on a fresh instance. After two-factor setup, the
+administrator was sent to the application instead of the wizard, and the application stayed
+usable while setup was still open. Documents could be submitted and approved before the
+embedding model was assigned. No schema change, no migration and no API contract change.
+
+### Fixed
+
+- Signing in on an unfinished instance continues in the setup wizard.
+- The web application sends an administrator to the wizard from any page until setup is
+  complete. Sign-in, two-factor setup and the handbook stay reachable.
+- The document and editorial API routes return `503 setup_required` until setup is complete
+  (`DECISIONS.md` D140), as checks, research and chat already did.
+- The install page states which API routes are refused until setup is complete.
+
 ## [0.6.0] - 2026-12-08
 
 Setup-wizard embedding fix. The embedding dropdown offered chat models, could not offer the

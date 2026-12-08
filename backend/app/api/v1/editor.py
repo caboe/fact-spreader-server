@@ -21,8 +21,14 @@ from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.services.auth import Principal, require_permission
 from app.services.checks import create_check_job, job_to_api
+from app.services.setup import setup_gate_dependency
 
-router = APIRouter(prefix="/v1/editor", tags=["editor"])
+# The editorial routes act on documents, so they wait for the setup like the document routes (D140).
+router = APIRouter(
+    prefix="/v1/editor",
+    tags=["editor"],
+    dependencies=[Depends(setup_gate_dependency)],
+)
 EditorRead = Annotated[
     Principal,
     Depends(require_permission("documents:review")),
