@@ -61,10 +61,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.5.0
+git checkout v0.6.0
 ```
 
-Replace `0.5.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.6.0` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -106,7 +106,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.5.0`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.6.0`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
@@ -352,8 +352,8 @@ walks through:
 3. organization name, contact and instance budget,
 4. the provider test, once with use `chat` and once with use `embedding`; the step stays
    open until both have answered, and one provider may be tested once per use,
-5. model assignments, chosen from the model ids the providers listed, with the embedding
-   dimension taken from `EMBEDDING_DIM`,
+5. model assignments: the embedding model must pass the embedding test first, which sends two
+   synthetic sentences and checks that the vector has `EMBEDDING_DIM` dimensions,
 6. a moderation test.
 
 The wizard is the supported first-run path. It refuses to run again once setup is complete,
@@ -373,6 +373,29 @@ runs on the same host, expose it to the Docker bridge and use
 Ollama port closed at the firewall. `EMBEDDING_DIM` sets the corpus dimension; the wizard
 shows that value and does not change it. The embedding model and its dimension are fixed
 for a corpus; changing either is an explicit re-index, not a settings change.
+
+Embedding model ids are not checked by a list. The embedding dropdown offers only models that
+the endpoint lists as embedding models, and it never offers chat models. OpenRouter lists them
+at `/api/v1/embeddings/models`; its default model list contains text models only, so
+`baai/bge-m3` is not in the chat list. Type the id exactly, then press **Test embedding**
+before saving. The save stays disabled until the test passed for that exact id and the
+multilingual setting. A vector of another length fails the test with
+`dimension_mismatch`.
+
+For OpenRouter with the wizard, use provider name `openrouter`, base URL
+`https://openrouter.ai/api/v1`, use `embedding`, and model `baai/bge-m3`. You can check the
+dimension yourself first:
+
+```bash
+printf "OpenRouter key: "; read -rs OPENROUTER_API_KEY; echo
+curl -s https://openrouter.ai/api/v1/embeddings \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"baai/bge-m3","input":"Test"}' \
+  | python3 -c 'import sys,json; d=json.load(sys.stdin); print(len(d["data"][0]["embedding"]) if "data" in d else d)'
+```
+
+The output must be `1024`.
 
 ## Check that the instance works
 
@@ -423,8 +446,8 @@ downgrade.
 cd /opt/fact-spreader
 make backup
 git fetch --tags
-git checkout v0.5.0
-# set APP_VERSION=0.5.0 in .env
+git checkout v0.6.0
+# set APP_VERSION=0.6.0 in .env
 docker compose pull
 docker compose up -d --no-build
 docker compose restart caddy
@@ -446,7 +469,7 @@ docker compose restart lightrag
 The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
 checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
 come from the checkout. `git fetch --tags` only downloads tags; check the tag out
-explicitly. `APP_VERSION` has no `v` prefix, so `v0.5.0` becomes `APP_VERSION=0.5.0`.
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.6.0` becomes `APP_VERSION=0.6.0`.
 `make stack-up` builds the checkout and tags local images; for a released version use the
 published images with `docker compose pull` and `up --no-build`. `.env`,
 `docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay

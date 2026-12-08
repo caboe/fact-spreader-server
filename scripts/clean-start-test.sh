@@ -109,6 +109,16 @@ expect(
     ),
     "embedding provider",
 )
+embedding_test = expect(
+    client.post(
+        "/api/setup/embedding-test",
+        headers=headers,
+        json={"model": settings.provider_embedding_model, "multilingual": True},
+    ),
+    "embedding test",
+)
+if not embedding_test.get("passed"):
+    raise SystemExit(f"the embedding model failed its test: {embedding_test.get('detail')}")
 expect(
     client.post(
         "/api/setup/models",

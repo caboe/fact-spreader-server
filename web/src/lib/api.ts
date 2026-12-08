@@ -1066,6 +1066,15 @@ export async function setupProvider(body: {
   return request('/api/setup/provider', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export type SetupEmbeddingTest = components['schemas']['SetupEmbeddingTest'];
+
+export async function setupEmbeddingTest(body: {
+  model: string;
+  multilingual: boolean;
+}): Promise<SetupEmbeddingTest> {
+  return request('/api/setup/embedding-test', { method: 'POST', body: JSON.stringify(body) });
+}
+
 export async function setupModels(body: {
   chat_model: string;
   embedding_model: string;

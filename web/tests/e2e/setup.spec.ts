@@ -30,6 +30,15 @@ type OrganizationSetup = {
   monthly_budget_usd: number | null;
 };
 
+type EmbeddingTest = {
+  model: string;
+  multilingual: boolean;
+  passed: boolean;
+  dimension: number | null;
+  detail: string;
+  tested_at: string;
+};
+
 type AssignedModels = {
   chat_model: string;
   embedding_model: string;
@@ -56,6 +65,7 @@ function statusObject() {
     embedding_provider: null as ConfiguredProvider | null,
     organization_setup: null as OrganizationSetup | null,
     assigned_models: null as AssignedModels | null,
+    embedding_test: null as EmbeddingTest | null,
   };
 }
 
@@ -145,6 +155,8 @@ async function mockSetup(
       use === 'embedding'
         ? { name: body.name, base_url: body.base_url, is_local: body.is_local ?? false, models }
         : state.status.embedding_provider;
+    // A new embedding endpoint invalidates the earlier embedding test, as on the server.
+    if (use === 'embedding') state.status.embedding_test = null;
     // Both uses must answer before the step closes; one provider may serve both.
     state.status.steps.provider = testedUses.has('chat') && testedUses.has('embedding');
     // A provider test invalidates the assignment and the moderation test.
@@ -156,6 +168,24 @@ async function mockSetup(
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ provider_id: 'prv_new', models, tested_at: '2026-11-17T10:00:00Z' }),
+    });
+  });
+  await page.route('**/api/setup/embedding-test', async (route) => {
+    const body = route.request().postDataJSON() as { model: string; multilingual?: boolean };
+    // "wrong-dim" answers with a vector of another length, as a real endpoint might.
+    const passed = body.model !== 'wrong-dim';
+    state.status.embedding_test = {
+      model: body.model,
+      multilingual: body.multilingual ?? true,
+      passed,
+      dimension: passed ? 1024 : 768,
+      detail: passed ? 'dimension:1024' : 'dimension_mismatch:768:expected:1024',
+      tested_at: '2026-11-17T10:00:00Z',
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(state.status.embedding_test),
     });
   });
   await page.route('**/api/setup/models', async (route) => {
@@ -249,10 +279,16 @@ test('the remaining wizard steps run to completion', async ({ page }) => {
   // follows the test, and the fixed dimension is prefilled instead of blank.
   await expect(page.locator('#setup-chat-models option')).toHaveCount(2);
   await expect(page.locator('#setup-embedding-models option')).toHaveCount(1);
+  // Chat models are never offered as embedding candidates (D139).
+  await expect(page.locator('#setup-embedding-models option[value="deepseek-flash"]')).toHaveCount(0);
   await page.getByLabel('Chat model').fill('deepseek-flash');
   await page.getByLabel('Embedding model').fill('bge-m3');
   await expect(page.getByLabel('Embedding dimensions')).toHaveValue('1024');
   await expect(page.getByLabel('Embedding dimensions')).not.toBeEditable();
+  // Saving needs a passing embedding test for this exact model.
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Test embedding' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Embedding works: 1024 dimensions.' })).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: 'Run moderation test' })).toBeVisible();
 

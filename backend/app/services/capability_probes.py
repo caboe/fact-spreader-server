@@ -258,13 +258,14 @@ def _cosine(left: list[float], right: list[float]) -> float:
 
 async def _embedding_probe(
     provider: Provider,
-    model: ModelRecord,
+    model_name: str,
     settings: Settings,
     *,
     transport: Any,
+    require_cross_lingual: bool = True,
 ) -> ProbeResult:
     body = {
-        "model": model.model_name,
+        "model": model_name,
         "input": ["The cat sat on the mat.", "Die Katze saß auf der Matte."],
     }
     status, payload, latency = await _post(
@@ -294,7 +295,7 @@ async def _embedding_probe(
             "embedding", "failed", "malformed_embedding", None, latency, tokens_in, tokens_out
         )
     similarity = _cosine(left, right)
-    if similarity < MULTILINGUAL_SIMILARITY:
+    if require_cross_lingual and similarity < MULTILINGUAL_SIMILARITY:
         return ProbeResult(
             "embedding",
             "failed",
@@ -386,9 +387,32 @@ async def probe_capability(
     if capability == "vision":
         return await _vision_probe(provider, model, settings, transport=transport)
     if capability == "embedding":
-        return await _embedding_probe(provider, model, settings, transport=transport)
+        return await _embedding_probe(provider, model.model_name, settings, transport=transport)
     if capability == "moderation":
         return await _moderation_probe(provider, model, settings, transport=transport)
     if capability == "rerank":
         return ProbeResult("rerank", "assumed", "no_openai_compatible_probe")
     return ProbeResult(capability, "failed", "unknown_capability")
+
+
+async def probe_embedding_model(
+    provider: Provider,
+    model_name: str,
+    settings: Settings,
+    *,
+    multilingual: bool = True,
+    transport: Any = None,
+) -> ProbeResult:
+    """Probe an embedding model by name, without a stored model record.
+
+    The setup wizard tests the model before it is assigned, when no ``ModelRecord`` exists
+    yet. The cross-lingual similarity check only runs for multilingual corpora; the
+    dimension is always reported so the caller can compare it with ``EMBEDDING_DIM``.
+    """
+    return await _embedding_probe(
+        provider,
+        model_name,
+        settings,
+        transport=transport,
+        require_cross_lingual=multilingual,
+    )

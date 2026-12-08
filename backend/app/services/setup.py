@@ -16,6 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
+import httpx
 import pyotp
 from fastapi import Depends
 from sqlalchemy import exists, select
@@ -24,6 +25,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contracts.api import ModerationInfo
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.http import (
+    CircuitOpenError,
+    InvalidCompressedResponse,
+    ResponseTooLargeError,
+    UnsupportedContentEncoding,
+)
 from app.core.ids import new_id, utcnow
 from app.core.security import constant_time_equals, hash_password, validate_password
 from app.db.models import (
@@ -46,9 +53,15 @@ from app.llm.aliases import (
 )
 from app.llm.client import LLMClient
 from app.services.auth import TOTP_ISSUER, new_recovery_codes
+from app.services.capability_probes import probe_embedding_model
 from app.services.federation.identity import ensure_instance_key
 from app.services.moderation import ModerationService
-from app.services.providers import probe_provider, upsert_model, upsert_provider
+from app.services.providers import (
+    probe_embedding_models,
+    probe_provider,
+    upsert_model,
+    upsert_provider,
+)
 
 STEPS: tuple[str, ...] = ("admin", "totp", "organization", "provider", "models", "moderation")
 CHAT_ALIASES = (FS_CHAT, FS_EXTRACT, FS_VERIFY, FS_AUDIT, FS_MODERATION, FS_SUMMARY)
@@ -102,6 +115,21 @@ async def setup_status_is_private(session: AsyncSession) -> bool:
     return bool(admin and admin.get("totp_confirmed"))
 
 
+def _embedding_test_state(value: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The public shape of the last embedding test, or ``None`` before one ran."""
+    if value is None:
+        return None
+    dimension = value.get("dimension")
+    return {
+        "model": str(value.get("model", "")),
+        "multilingual": bool(value.get("multilingual", True)),
+        "passed": bool(value.get("passed", False)),
+        "dimension": int(dimension) if dimension is not None else None,
+        "detail": str(value.get("detail", "")),
+        "tested_at": str(value.get("tested_at", "")),
+    }
+
+
 def _provider_state(value: dict[str, Any] | None) -> dict[str, Any] | None:
     """The public shape of a tested provider, or ``None`` when that use is open.
 
@@ -127,6 +155,7 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
     embedding_provider = await _read_setting(session, "provider_embedding")
     models = await _read_setting(session, "models")
     moderation = await _read_setting(session, "moderation")
+    embedding_test = await _read_setting(session, "embedding_test")
     complete = bool(instance and instance.setup_complete)
     providers_match_assignment = (
         models is None
@@ -191,6 +220,7 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
         "embedding_provider": _provider_state(embedding_provider),
         "organization_setup": organization_setup,
         "assigned_models": assigned_models,
+        "embedding_test": _embedding_test_state(embedding_test),
         "instance": None
         if instance is None
         else {
@@ -402,7 +432,14 @@ async def configure_provider(
         raise AppError(422, "invalid_provider_url", "The provider URL must be HTTP(S).")
     if not is_local and not api_key:
         raise AppError(422, "provider_key_required", "An external provider needs an API key.")
-    models = await probe_provider(base_url, api_key)
+    if use == "chat":
+        models = await probe_provider(base_url, api_key)
+    else:
+        # The credential and reachability check is the same GET /models as for chat. The
+        # suggestions come from the embedding listing only: a chat model must never be
+        # offered as an embedding model (D139).
+        await probe_provider(base_url, api_key)
+        models = await probe_embedding_models(base_url, api_key)
     provider = await upsert_provider(
         session,
         settings,
@@ -417,6 +454,9 @@ async def configure_provider(
     # before it assigns models, so this clears nothing there.
     await _delete_setting(session, "models")
     await _delete_setting(session, "moderation")
+    if use == "embedding":
+        # A new embedding endpoint invalidates every model test made against the old one.
+        await _delete_setting(session, "embedding_test")
     key = "provider" if use == "chat" else "provider_embedding"
     await _write_setting(
         session,
@@ -429,7 +469,7 @@ async def configure_provider(
             "model_count": len(models),
             # Persist the ids so the models step can offer them after a reload; the
             # provider already answered, so a second probe would be a redundant call.
-            "models": models[:200],
+            "models": models,
             "tested_at": utcnow().isoformat(),
         },
     )
@@ -447,6 +487,85 @@ async def configure_provider(
     )
     await session.commit()
     return provider, models
+
+
+def embedding_test_verdict(
+    status: str, detail: str, dimension: int | None, expected_dimension: int
+) -> tuple[bool, str]:
+    """Whether a probe proves that the model can fill the corpus (pure over plain data).
+
+    A provider error, a malformed vector or a vector of another length fails the test; the
+    detail names the reason so the operator can correct the model id or the endpoint.
+    """
+    if status != "tested":
+        return False, detail
+    if dimension != expected_dimension:
+        return False, f"dimension_mismatch:{dimension}:expected:{expected_dimension}"
+    return True, detail
+
+
+async def run_embedding_test(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    model: str,
+    multilingual: bool,
+    transport: Any = None,
+) -> dict[str, Any]:
+    """Probe the embedding endpoint with ``model`` and store the verdict.
+
+    The probe sends two synthetic sentences, never corpus or user content (see
+    ``capability_probes``). An unreachable endpoint counts as a failed test rather than an
+    error, so the operator sees why the model is refused.
+    """
+    await require_setup_open(session)
+    embedding_state = await _read_setting(session, "provider_embedding")
+    if embedding_state is None:
+        raise AppError(
+            409, "setup_step_missing", "Test the embedding provider before testing a model."
+        )
+    provider = await session.get(Provider, str(embedding_state["provider_id"]))
+    if provider is None:
+        raise AppError(409, "setup_step_missing", "Test the embedding provider again.")
+    try:
+        probe = await probe_embedding_model(
+            provider, model, settings, multilingual=multilingual, transport=transport
+        )
+        status, detail, dimension = probe.status, probe.detail, probe.dimension
+    except (
+        httpx.HTTPError,
+        CircuitOpenError,
+        ResponseTooLargeError,
+        UnsupportedContentEncoding,
+        InvalidCompressedResponse,
+    ):
+        status, detail, dimension = "failed", "provider_unreachable", None
+    passed, detail = embedding_test_verdict(status, detail, dimension, settings.embedding_dim)
+    now = utcnow()
+    record: dict[str, Any] = {
+        "provider_id": provider.id,
+        "model": model,
+        "multilingual": multilingual,
+        "passed": passed,
+        "dimension": dimension,
+        "detail": detail[:300],
+        "tested_at": now.isoformat(),
+    }
+    await _write_setting(session, "embedding_test", record, now=now)
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=None,
+            actor_type="system",
+            action="setup_embedding_tested",
+            object_type="provider",
+            object_id=provider.id,
+            detail={"model": model, "passed": passed, "dimension": dimension},
+            created_at=now,
+        )
+    )
+    await session.commit()
+    return record
 
 
 async def assign_models(
@@ -480,6 +599,21 @@ async def assign_models(
             422,
             "embedding_dim_mismatch",
             f"The corpus embedding dimension is {settings.embedding_dim}.",
+        )
+    # The model is accepted only with a passing test for this exact id, provider and
+    # multilingual setting (D139). A chat model that answers the list is not evidence.
+    stored_test = await _read_setting(session, "embedding_test")
+    if (
+        stored_test is None
+        or not stored_test.get("passed")
+        or stored_test.get("provider_id") != embedding_provider.id
+        or stored_test.get("model") != embedding_model
+        or bool(stored_test.get("multilingual")) != multilingual
+    ):
+        raise AppError(
+            409,
+            "embedding_not_tested",
+            "Test this embedding model with the current settings before saving it.",
         )
     models: list[ModelRecord] = []
     for alias in CHAT_ALIASES:

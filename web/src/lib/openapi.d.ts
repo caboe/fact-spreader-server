@@ -325,6 +325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/embedding-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Embedding Test
+         * @description Probe the embedding endpoint with one model id before it can be assigned (D139).
+         */
+        post: operations["embedding_test_api_setup_embedding_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/models": {
         parameters: {
             query?: never;
@@ -3343,7 +3363,7 @@ export interface components {
             setup_complete: boolean;
             /**
              * Software Version
-             * @default 0.5.0
+             * @default 0.6.0
              */
             software_version: string;
             /** Supported Corpus Languages */
@@ -3822,7 +3842,7 @@ export interface components {
             publisher_list_version?: string | null;
             /**
              * Software Version
-             * @default 0.5.0
+             * @default 0.6.0
              */
             software_version: string;
         };
@@ -4614,6 +4634,45 @@ export interface components {
             /** Instance Id */
             instance_id: string;
         };
+        /**
+         * SetupEmbeddingTest
+         * @description The last embedding test of the setup wizard.
+         *
+         *     ``passed`` is true only when the provider returned a usable vector of exactly
+         *     ``EMBEDDING_DIM`` (and, for a multilingual corpus, the cross-lingual check held). The
+         *     models step accepts a model only while a passing test for that exact name and setting
+         *     is stored; the status echoes it so the form can show the result after a reload.
+         */
+        SetupEmbeddingTest: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Dimension */
+            dimension?: number | null;
+            /** Model */
+            model: string;
+            /** Multilingual */
+            multilingual: boolean;
+            /** Passed */
+            passed: boolean;
+            /**
+             * Tested At
+             * Format: date-time
+             */
+            tested_at: string;
+        };
+        /** SetupEmbeddingTestRequest */
+        SetupEmbeddingTestRequest: {
+            /** Model */
+            model: string;
+            /**
+             * Multilingual
+             * @default true
+             */
+            multilingual: boolean;
+        };
         /** SetupModelsAssigned */
         SetupModelsAssigned: {
             /** Aliases */
@@ -4739,6 +4798,7 @@ export interface components {
             /** Embedding Dim */
             embedding_dim?: number | null;
             embedding_provider?: components["schemas"]["SetupProviderConfigured"] | null;
+            embedding_test?: components["schemas"]["SetupEmbeddingTest"] | null;
             /** Instance */
             instance?: {
                 [key: string]: unknown;
@@ -7386,6 +7446,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupCompleted"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    embedding_test_api_setup_embedding_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupEmbeddingTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupEmbeddingTest"];
                 };
             };
             /** @description Problem details */

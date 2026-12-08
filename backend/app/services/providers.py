@@ -26,18 +26,26 @@ def box(settings: Settings) -> SecretBox:
     return SecretBox(settings.secret_material)
 
 
-async def probe_provider(base_url: str, api_key: str | None) -> list[str]:
+async def probe_provider(
+    base_url: str,
+    api_key: str | None,
+    *,
+    path: str = "/models",
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[str]:
     """Return the model ids the provider lists, or raise a client-visible error.
 
     The key is sent only to the configured provider origin and never logged. A provider
     that does not implement ``GET /models`` cannot pass the setup test: the wizard must
-    prove that the stored credentials work before checks are enabled.
+    prove that the stored credentials work before checks are enabled. ``path`` selects a
+    different listing (see ``probe_embedding_models``); ``transport`` lets tests answer
+    without a network.
     """
-    url = f"{base_url.rstrip('/')}/models"
+    url = f"{base_url.rstrip('/')}{path}"
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
         async with httpx.AsyncClient(
-            timeout=PROBE_TIMEOUT_SECONDS, follow_redirects=False
+            timeout=PROBE_TIMEOUT_SECONDS, follow_redirects=False, transport=transport
         ) as client:
             response = await client.get(url, headers=headers)
     except httpx.HTTPError as exc:
@@ -66,6 +74,28 @@ async def probe_provider(base_url: str, api_key: str | None) -> list[str]:
     if not isinstance(entries, list):
         return []
     return [str(entry["id"]) for entry in entries if isinstance(entry, dict) and entry.get("id")]
+
+
+async def probe_embedding_models(
+    base_url: str,
+    api_key: str | None,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[str]:
+    """Return the embedding model ids a provider offers, or an empty list.
+
+    ``GET /models`` lists text models only on some providers. OpenRouter lists embedding
+    models separately at ``/embeddings/models`` (its default ``/models`` response omits
+    them). This is a suggestion source, not a check: an endpoint that has no such listing,
+    or refuses it, returns ``[]`` and the operator types the model id. It never falls back
+    to ``/models``, so a chat model cannot be offered as an embedding model.
+    """
+    try:
+        return await probe_provider(
+            base_url, api_key, path="/embeddings/models", transport=transport
+        )
+    except AppError:
+        return []
 
 
 async def upsert_provider(

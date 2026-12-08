@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.6.0] - 2026-12-08
+
+Setup-wizard embedding fix. The embedding dropdown offered chat models, could not offer the
+embedding models that OpenRouter lists separately, and accepted any embedding model id without
+a check. A model with the wrong dimension, or one that cannot embed, could complete setup and
+fail only when the corpus was indexed. The wizard now proves the embedding model before it saves
+it, and the install page describes the new flow with an OpenRouter example. The
+setup status and a new endpoint add fields, so this is a minor release. No schema change and no
+migration.
+
+### Added
+
+- `POST /api/setup/embedding-test` sends two synthetic sentences to the embedding endpoint with
+  the chosen model id and reports the dimension. The verdict passes only for a vector of exactly
+  `EMBEDDING_DIM` dimensions and, for a multilingual corpus, a cross-lingual match.
+- The setup status returns `embedding_test`, and the models step shows the verdict after a reload.
+- The embedding dropdown lists the endpoint's embedding models, from `/embeddings/models` where
+  the endpoint offers it (OpenRouter).
+
+### Changed
+
+- The models step refuses to save an embedding model until the test passed for that exact id,
+  provider and multilingual setting (`409 embedding_not_tested`). The save button stays disabled
+  until then.
+- A chat model is never offered as an embedding candidate, and the suggestion list is no longer
+  cut to 200 entries.
+- A new embedding endpoint clears the earlier embedding test.
+- `scripts/clean-start-test.sh` runs the embedding test before the models step.
+
+### Fixed
+
+- The earlier wizard notes (0.4.3 and D137) said the admin capability probe would reject a wrong
+  dimension. That probe is refused for wizard-created alias records, so the check never ran.
+  `DECISIONS.md` D139 records the correction.
+
 ## [0.5.0] - 2026-12-08
 
 Setup-wizard correction flow. A finished step could not be reopened, so a mistaken

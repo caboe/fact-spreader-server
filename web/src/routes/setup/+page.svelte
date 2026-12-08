@@ -7,6 +7,7 @@
     setupAdmin,
     setupComplete,
     setupConfirmTotp,
+    setupEmbeddingTest,
     setupModerationTest,
     setupModels,
     setupOrganization,
@@ -72,6 +73,14 @@
   let chatModel = $state('');
   let embeddingModel = $state('');
   let multilingual = $state(true);
+  // Saving is allowed only for the model the last embedding test accepted (D139).
+  const embeddingTestPassed = $derived(
+    Boolean(
+      status?.embedding_test?.passed &&
+        status.embedding_test.model === embeddingModel.trim() &&
+        status.embedding_test.multilingual === multilingual,
+    ),
+  );
 
   onMount(load);
 
@@ -105,16 +114,12 @@
     // the same provider may serve both and is simply tested once per use.
     if (loaded.chat_provider && !loaded.embedding_provider) providerUse = 'embedding';
     else if (!loaded.chat_provider && loaded.embedding_provider) providerUse = 'chat';
-    // A provider test clears the assignment, so empty fields are correct there. A saved
-    // assignment prefills the form when the operator reopens the step.
+    // A saved assignment prefills the form. Without one the typed values stay: a test or a
+    // provider change must not erase what the operator is entering.
     if (loaded.assigned_models) {
       chatModel = loaded.assigned_models.chat_model;
       embeddingModel = loaded.assigned_models.embedding_model;
       multilingual = loaded.assigned_models.multilingual ?? true;
-    } else {
-      chatModel = '';
-      embeddingModel = '';
-      multilingual = true;
     }
     // Mirror the server rule on the client: a signed-out visitor on a claimed instance
     // signs in first; a signed-in non-admin sees no content.
@@ -211,7 +216,10 @@
         use: providerUse,
       });
       providerModels = result.models;
-      notice = tr('setup.provider_ok', { count: result.models.length });
+      notice =
+        providerUse === 'embedding' && result.models.length === 0
+          ? tr('setup.provider_ok_no_list')
+          : tr('setup.provider_ok', { count: result.models.length });
       apiKey = '';
       viewStep = null;
       await load();
@@ -236,6 +244,24 @@
       notice = tr('setup.models_saved');
       viewStep = null;
       await load();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function testEmbedding(): Promise<void> {
+    const model = embeddingModel.trim();
+    if (!model) return;
+    busy = 'embedding';
+    error = '';
+    try {
+      const result = await setupEmbeddingTest({ model, multilingual });
+      await load();
+      // load() clears the messages, so the verdict is set after the status is refreshed.
+      if (result.passed) notice = tr('setup.embedding_test_ok', { dim: result.dimension ?? '' });
+      else error = tr('setup.embedding_test_failed', { detail: result.detail });
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
     } finally {
@@ -423,12 +449,25 @@
           <input type="text" list="setup-embedding-models" bind:value={embeddingModel} required />
         </label>
         <p class="meta">{tr('setup.model_choice_hint')}</p>
+        {#if embeddingModels.length > 0}
+          <p class="meta">{tr('setup.embedding_list_hint')}</p>
+        {:else}
+          <p class="meta">{tr('setup.embedding_no_list')}</p>
+        {/if}
         <label class="field"><span>{tr('setup.embedding_dim')}</span><input type="number" value={status.embedding_dim ?? ''} readonly /></label>
         <p class="meta">{tr('setup.embedding_dim_hint', { dim: status.embedding_dim ?? '' })}</p>
         <label class="check"><input type="checkbox" bind:checked={multilingual} /><span>{tr('setup.multilingual')}</span></label>
         <div class="row">
+          <button type="button" class="ghost" onclick={testEmbedding} disabled={busy === 'embedding' || !embeddingModel.trim()}>{tr('setup.embedding_test')}</button>
+          {#if embeddingTestPassed}
+            <span class="badge pass">{tr('setup.embedding_test_ok', { dim: status.embedding_test?.dimension ?? '' })}</span>
+          {:else}
+            <span class="meta">{tr('setup.embedding_test_required')}</span>
+          {/if}
+        </div>
+        <div class="row">
           <button type="button" class="ghost" onclick={() => openStep('provider')}>{tr('setup.back', { step: tr('setup.step_provider') })}</button>
-          <button type="submit" disabled={busy === 'models'}>{tr('common.save')}</button>
+          <button type="submit" disabled={busy === 'models' || !embeddingTestPassed}>{tr('common.save')}</button>
         </div>
       </form>
       <datalist id="setup-chat-models">

@@ -2616,3 +2616,40 @@ assignment, then proves that re-saving models reopens moderation and re-testing 
 reopens models and clears the assignment. Playwright reopens the organization and models
 steps from the moderation step, checks the prefilled values, navigates back to the provider
 and completes the wizard.
+
+## D139 — Embedding models are offered from the embedding listing and proven before assignment
+
+**What:** the embedding dropdown of the setup wizard is filled only from an embedding listing
+(`GET {base}/embeddings/models`, the OpenRouter form). Endpoints without such a listing offer
+no suggestions and the operator types the id. A chat model is never offered as an embedding
+candidate, and there is no fallback to `/models`. The provider test keeps `GET /models` as the
+credential and reachability check. The suggestion list is no longer capped at 200 entries.
+
+A new `POST /api/setup/embedding-test` sends two synthetic sentences to the embedding endpoint
+with the chosen model id. It records `passed` only when the provider returns a vector of exactly
+`EMBEDDING_DIM` dimensions and, for a multilingual corpus, the English and German sentences are
+similar (`capability_probes`). The models step accepts an embedding model only while a passing
+test for that exact id, provider and multilingual setting is stored; otherwise the server answers
+`409 embedding_not_tested`. Testing or changing the embedding provider clears the stored test.
+
+**Why:** the wizard offered a chat model as an embedding model and assigned any id without a
+check, so an operator could complete setup with an embedding alias that could not embed, and
+the failure would have surfaced only at indexing. The `/models` list does not contain embedding
+models on OpenRouter at all, so a dropdown built from it could only mislead. Hard invariant 10
+("model assignments are validated against tested capabilities") was not enforced by the wizard;
+this closes that gap for the first run.
+
+**Correction:** D137 and the 0.4.3 notes said the admin capability probe would show a wrong
+dimension and abort the assignment. That was wrong: the probe is refused for wizard-created
+alias records (`probe_requires_base_model`), and the assignment compared only the request value
+with `EMBEDDING_DIM`. The wizard test replaces that check.
+
+**Alternatives rejected:** a fallback to `/models` for suggestions (offers chat models again);
+validating the model with the admin probe (refused for alias records, and it needs a second
+setup step); a warning only (the setup would still complete with an unproven model).
+
+**Verified:** unit tests cover the pure verdict, the embedding listing without a fallback, a
+rejected key, the reported dimension, the cross-lingual switch and a malformed response. The setup
+integration test refuses an untested model and a model of the wrong dimension and accepts the
+tested one. The mocked Playwright spec tests the models step: chat models are absent from the
+embedding list, Save is disabled until the test passed, and the verdict shows.

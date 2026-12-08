@@ -18,6 +18,8 @@ from app.contracts.api import (
     SetupAdminCreated,
     SetupAdminRequest,
     SetupCompleted,
+    SetupEmbeddingTest,
+    SetupEmbeddingTestRequest,
     SetupModelsAssigned,
     SetupModelsRequest,
     SetupModerationTest,
@@ -161,6 +163,24 @@ async def provider(
         use=body.use,
     )
     return SetupProviderTested(provider_id=row.id, models=models, tested_at=utcnow())
+
+
+@router.post("/embedding-test", response_model=SetupEmbeddingTest)
+async def embedding_test(
+    body: SetupEmbeddingTestRequest,
+    request: Request,
+    principal: ConfigManage,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> SetupEmbeddingTest:
+    """Probe the embedding endpoint with one model id before it can be assigned (D139)."""
+    await _not_complete(session)
+    record = await wizard.run_embedding_test(
+        session,
+        request.app.state.settings,
+        model=body.model,
+        multilingual=body.multilingual,
+    )
+    return SetupEmbeddingTest.model_validate(record)
 
 
 @router.post("/models", response_model=SetupModelsAssigned)

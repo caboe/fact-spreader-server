@@ -451,6 +451,28 @@ class SetupAssignedModels(ApiModel):
     multilingual: bool = True
 
 
+class SetupEmbeddingTestRequest(RequestModel):
+    model: str = Field(min_length=1, max_length=200)
+    multilingual: bool = True
+
+
+class SetupEmbeddingTest(ApiModel):
+    """The last embedding test of the setup wizard.
+
+    ``passed`` is true only when the provider returned a usable vector of exactly
+    ``EMBEDDING_DIM`` (and, for a multilingual corpus, the cross-lingual check held). The
+    models step accepts a model only while a passing test for that exact name and setting
+    is stored; the status echoes it so the form can show the result after a reload.
+    """
+
+    model: str
+    multilingual: bool
+    passed: bool
+    dimension: int | None = None
+    detail: str = ""
+    tested_at: datetime
+
+
 class SetupStatus(ApiModel):
     started: bool
     complete: bool
@@ -465,6 +487,7 @@ class SetupStatus(ApiModel):
     embedding_provider: SetupProviderConfigured | None = None
     organization_setup: SetupOrganizationConfigured | None = None
     assigned_models: SetupAssignedModels | None = None
+    embedding_test: SetupEmbeddingTest | None = None
 
 
 class SetupAdminRequest(RequestModel):

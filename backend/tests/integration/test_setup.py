@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
 from app.core.security import hash_password
 from app.db.models import ApiKey, DeviceToken, Instance, SessionToken, Setting, User
+from app.services.capability_probes import ProbeResult
 from app.services.setup import setup_gate
 from pydantic import SecretStr
 from sqlalchemy import delete
@@ -49,7 +50,25 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
     async def fake_moderation(settings: Any) -> ModerationInfo:
         return ModerationInfo(backend="llm_classifier:fs-moderation")
 
+    async def fake_embedding_listing(base_url: str, api_key: str | None) -> list[str]:
+        # The embedding suggestions come from the embedding listing, never from /models.
+        return ["bge-m3"]
+
+    async def fake_embedding_probe(
+        provider: Any,
+        model_name: str,
+        settings: Any,
+        *,
+        multilingual: bool = True,
+        transport: Any = None,
+    ) -> ProbeResult:
+        # "wrong-dim" answers with a vector of another length than EMBEDDING_DIM.
+        dimension = 768 if model_name == "wrong-dim" else 1024
+        return ProbeResult("embedding", "tested", f"dimension:{dimension}", dimension)
+
     monkeypatch.setattr("app.services.setup.probe_provider", fake_probe)
+    monkeypatch.setattr("app.services.setup.probe_embedding_models", fake_embedding_listing)
+    monkeypatch.setattr("app.services.setup.probe_embedding_model", fake_embedding_probe)
     monkeypatch.setattr("app.services.setup._moderation_result", fake_moderation)
 
     transport = httpx.ASGITransport(app=app)
@@ -221,7 +240,42 @@ async def test_fresh_instance_completes_the_wizard_in_order_and_blocks_checks(
         after_embedding = (await public.get("/api/setup/status")).json()
         assert after_embedding["steps"]["provider"] is True
         assert after_embedding["embedding_provider"]["name"] == "local-embeddings"
-        assert after_embedding["embedding_provider"]["models"] == ["deepseek-chat", "bge-m3"]
+        assert after_embedding["embedding_provider"]["models"] == ["bge-m3"]
+
+        # An embedding model is refused until a test for this exact id passed (D139).
+        untested = await public.post(
+            "/api/setup/models",
+            headers=headers,
+            json={"chat_model": "deepseek-chat", "embedding_model": "bge-m3"},
+        )
+        assert untested.status_code == 409
+        assert untested.json()["code"] == "embedding_not_tested"
+
+        wrong = await public.post(
+            "/api/setup/embedding-test",
+            headers=headers,
+            json={"model": "wrong-dim", "multilingual": True},
+        )
+        assert wrong.status_code == 200, wrong.text
+        assert wrong.json()["passed"] is False
+        assert wrong.json()["detail"] == "dimension_mismatch:768:expected:1024"
+        refused = await public.post(
+            "/api/setup/models",
+            headers=headers,
+            json={"chat_model": "deepseek-chat", "embedding_model": "wrong-dim"},
+        )
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "embedding_not_tested"
+
+        tested = await public.post(
+            "/api/setup/embedding-test",
+            headers=headers,
+            json={"model": "bge-m3", "multilingual": True},
+        )
+        assert tested.status_code == 200, tested.text
+        assert tested.json()["passed"] is True
+        assert tested.json()["dimension"] == 1024
+        assert (await public.get("/api/setup/status")).json()["embedding_test"]["passed"] is True
 
         models = await public.post(
             "/api/setup/models",
