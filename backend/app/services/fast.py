@@ -18,6 +18,7 @@ from app.contracts.api import (
     CheckResponse,
     FactCheckResult,
     InputInfo,
+    ModerationInfo,
     PipelineInfo,
     Statement,
     WarningInfo,
@@ -163,37 +164,52 @@ def _from_cached(
 ) -> FactCheckResult:
     base = row_to_result(cached)
     now = utcnow()
-    return base.model_copy(
-        update={
-            "id": new_id("fc"),
-            "job_id": job.id,
-            "version": 1,
-            "previous_version_id": None,
-            "status": ResultStatus.COMPLETE,
-            "preliminary": True,
-            "turn_type": TurnType(payload.get("turn_type") or TurnType.NEW_CLAIM.value),
-            "input": _input_info(text=text, detected=decision_detected, payload=payload),
-            "detected_language": decision_detected,
-            "response_language": decision_response,
-            "warnings": [
-                WarningInfo(
-                    code="preliminary_result",
-                    message=(
-                        "This is a preliminary result reused from a gated check "
-                        f"(similarity {similarity:.3f}); the full check is running."
-                    ),
+    # The cache hit can be a *semantically similar* claim, not the same text. Its
+    # statements and spans point into the foreign input; serving them would show another
+    # user's text under this input and would lend the cached statements a false span. The
+    # verdict, explanation and corpus evidence are reused; a different text gets no
+    # statements and no argument issues. The moderation flags belong to the cached input
+    # too, so the current input's moderation replaces them (finding M1/M7).
+    same_input = normalize_text(str((cached.input or {}).get("text") or "")) == normalize_text(text)
+    update: dict[str, Any] = {
+        "id": new_id("fc"),
+        "job_id": job.id,
+        "version": 1,
+        "previous_version_id": None,
+        "status": ResultStatus.COMPLETE,
+        "preliminary": True,
+        "turn_type": TurnType(payload.get("turn_type") or TurnType.NEW_CLAIM.value),
+        "input": _input_info(text=text, detected=decision_detected, payload=payload),
+        "detected_language": decision_detected,
+        "response_language": decision_response,
+        "warnings": [
+            WarningInfo(
+                code="preliminary_result",
+                message=(
+                    "This is a preliminary result reused from a gated check "
+                    f"(similarity {similarity:.3f}); the full check is running."
                 ),
-                WarningInfo(
-                    code="full_result_follows",
-                    message="The full result will replace this version.",
-                ),
-                *base.warnings,
-            ],
-            "created_at": now,
-            "completed_at": now,
-            "renderings": {},
-        }
-    )
+            ),
+            WarningInfo(
+                code="full_result_follows",
+                message="The full result will replace this version.",
+            ),
+            *base.warnings,
+        ],
+        "created_at": now,
+        "completed_at": now,
+        "renderings": {},
+        "moderation": ModerationInfo.model_validate(payload.get("moderation") or {}),
+    }
+    if not same_input:
+        # Statements, spans, argument issues and contradictions are all derived from the
+        # cached input; keeping any of them would show the foreign claim or leave dangling
+        # statement references in a result whose input is a different text.
+        update["statements"] = []
+        update["argument_issues"] = []
+        update["contradictions"] = []
+        update["clarification_questions"] = []
+    return base.model_copy(update=update)
 
 
 async def _cold_preliminary(

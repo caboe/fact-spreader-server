@@ -47,7 +47,7 @@ services:
       timeout: 3s
       retries: 20
     networks:
-      - internal
+      - cache
 
   backend:
     build:
@@ -61,6 +61,8 @@ services:
       - path: .env
         required: false
     environment:
+      # A built stack is production by default; the local .env sets development explicitly.
+      APP_ENV: ${APP_ENV:-production}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-factspreader}
@@ -76,9 +78,10 @@ services:
       # federation key, so Compose must refuse to start without a real value (finding M5).
       APP_SECRET_KEY: ${APP_SECRET_KEY:?APP_SECRET_KEY is required}
       INTERNAL_GATEWAY_URL: http://backend:8000/internal/llm/v1
-      # Caddy fronts the API, so trust its X-Forwarded-For/Proto. The backend port is
-      # bound to loopback only; a local host user already owns the machine.
-      FORWARDED_ALLOW_IPS: "*"
+      # Caddy fronts the API, so trust its X-Forwarded-For/Proto. Restrict the trusted
+      # peers to Docker bridge and loopback ranges instead of "*", so a container or a
+      # direct non-Caddy caller cannot forge the client IP (rate-limit bypass).
+      FORWARDED_ALLOW_IPS: "172.16.0.0/12,10.0.0.0/8,127.0.0.1"
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,6 +94,7 @@ services:
     networks:
       - edge
       - internal
+      - cache
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -169,6 +173,7 @@ services:
       - path: .env
         required: false
     environment:
+      APP_ENV: ${APP_ENV:-production}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-factspreader}
@@ -191,7 +196,12 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
+      # The worker needs the internal data plane and outbound egress for federation
+      # sync/peer fetches. `edge` is the non-internal bridge it shares with the backend;
+      # `cache` carries Redis only.
       - internal
+      - edge
+      - cache
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -223,11 +233,14 @@ services:
       start_period: 10s
 
 networks:
-  # Only Caddy and the backend share the edge network.
+  # Only Caddy and the backend/worker share the edge network; it is the egress path.
   edge:
-  # The data plane: Postgres, Redis, LightRAG, backend and worker. `internal: true` keeps
-  # it off the host and off the internet; only the backend and worker bridge to it.
+  # The document data plane: Postgres and LightRAG. `internal: true` keeps it off the
+  # internet; LightRAG cannot reach Redis or the edge.
   internal:
+    internal: true
+  # The cache plane: Redis plus the app. LightRAG and Caddy have no route to it.
+  cache:
     internal: true
 
 volumes:

@@ -61,8 +61,10 @@ carries a subset of its owner's permissions and never more.
 - The first account has every permission and TOTP is required for it.
 - Changing the second factor requires a browser session and password re-authentication; a
   new secret is staged and only replaces the active one after the user confirms it. A TOTP
-  login code is single-use. `POST /v1/users/{user_id}/totp/reset` (`users:manage`) clears
-  another user's TOTP and forces re-enrolment on the next login.
+  login code is single-use. `POST /v1/users/{user_id}/totp/reset` and
+  `POST /v1/users/{user_id}/password` (`users:manage`) need a browser session in addition
+  to the permission: a bearer key cannot clear a factor or reset a credential. Both check
+  that the target holds no permission the caller lacks.
 - Password login is local only; there is no SSO in v1.
 
 ### 1.2 Public, authenticated and internal surfaces
@@ -506,9 +508,10 @@ result relying on an unchecked description carries `relies_on_figure_description
   persona narrative.
 - `input.text` is the normalized text the spans refer to: the submitted text, extracted
   file text, fetched page text, or OCR/vision text for an image. Raw uploads are not
-  retained beyond the archive retention rules. `input.context.author`, `input.url` and
-  `input.file_name` are redacted for callers without `quality:read`; `platform`, date and
-  post id remain. A blocked input is not published: its text and context are empty.
+  retained beyond the archive retention rules. the free-form `input.context` (which can
+  contain author names inside message text), `input.url` and `input.file_name` are withheld
+  from callers without `quality:read`. A blocked input is not published at all: its text
+  and context are empty, and research/search never return it.
 - `warnings[].code` is one of the machine-readable codes in §3.12.
 - A result with `contested`, or with `overall_verdict = insufficient_evidence` and no
   matching document, also creates an editor record (§7).
@@ -1822,7 +1825,7 @@ Defaults; role/user bounds can lower them, never raise them above the deployment
 | Dimension | Applies to | Default |
 | --- | --- | --- |
 | Requests per minute (token bucket) | `/v1` keyed surfaces | 60/min, burst 20 |
-| Login attempts | per email / per IP | 8/min / 30/min |
+| Login attempts | failed attempts per email / all attempts per IP | 8/min / 120/min |
 | TOTP and setup attempts | per user / per IP | 6/min / 10/min |
 | Concurrent jobs | per user | 4 |
 | Text length | check | 20,000 chars (sync 5,000) |
@@ -1838,9 +1841,12 @@ Defaults; role/user bounds can lower them, never raise them above the deployment
 | Requests to `/internal` | per consumer | deployment-defined |
 
 The unauthenticated auth surface (`/api/auth/*`, `/api/setup/*`) returns `429` with
-`Retry-After` and code `rate_limited`. The URL-fetch and upload paths cap the request body
+`Retry-After` and code `rate_limited`. A correct password is never refused because failed
+attempts elsewhere filled the per-email budget; only failed attempts consume it, so junk
+requests cannot lock an account out. The URL-fetch and upload paths cap the request body
 at the edge and in the app: 2 MB for `/api` and general `/v1`, 32 MB for a fact-check
-upload, 220 MB for a document batch.
+upload or a single document upload, 220 MB for the exact document-batch upload route and
+for its pre-submit estimate (`POST /v1/documents/batches/estimate` sends the same files).
 
 Headers on every authenticated response: `RateLimit-Limit`, `RateLimit-Remaining`,
 `RateLimit-Reset`. On exceed: `429`, `Retry-After`, problem type
@@ -1852,10 +1858,11 @@ no-store` on authenticated responses containing user data.
 ## 14. Security requirements (all surfaces)
 
 - **Prompt isolation:** any text that is not an operator instruction is delimited data.
-  Delimiter tags in untrusted text are escaped and candidate-style `[E#]` tokens are
-  neutralised before a prompt is built. Injection attempts are flagged
-  (`injection_suspected`) and never obeyed; an injection-flagged result never enters the
-  shared semantic cache. Evidence IDs, verdicts, gate results and citations come from
+  Delimiter tags (case-insensitive, including whitespace variants) and candidate-style
+  `[E#]`/full-width bracket tokens are neutralised before a prompt is built, including the
+  moderation prompt, candidate passages/titles and the rendering judge. Injection attempts
+  are flagged (`injection_suspected`) and never obeyed; a result whose moderation carries
+  the injection category never enters the shared semantic cache. Evidence IDs, verdicts, gate results and citations come from
   validated structures, never free text.
 - **SSRF:** for URL inputs and document URLs, resolve the hostname exactly once, check
   every answer, and connect to the checked address (never let the client resolve again);
@@ -2022,6 +2029,8 @@ Signature: sig1=:base64url…:
 - `@authority` is verified against the instance's configured `PUBLIC_BASE_URL`, not against
   the socket address. A reverse proxy must preserve the public `Host`; the handbook states
   this. This defeats a redirected or rebinding request.
+- `@path` is taken from the raw request target (percent-encoded), not from a decoded path,
+  so an encoded variant of a signed path cannot verify against a different route.
 - `created` is a Unix timestamp. A skew of more than 300 s is `401 signature_expired`.
 - `nonce` is 16–32 random bytes, base64url. It is stored for 600 s in Redis; a repeat is
   `401 signature_replay`. If Redis is unavailable the endpoint fails closed with `503`; an
@@ -2221,7 +2230,10 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 A sync job (new `kind: "federation_sync"` on the existing job queue) walks one peer's change
 feed and fetches each changed bundle. It is idempotent, resumes from the stored cursor, and
 records `last_sync_at`, `last_cursor`, `last_error` and a consecutive-failure count. At most
-one sync job runs per peer at a time; a second request coalesces into the running job.
+one sync job runs per peer at a time; a second request coalesces into the running job. The
+job re-reads the peer status before each page and each change and stops with
+`peer_blocked` if the peer was blocked meanwhile; a retryable bundle-fetch failure leaves
+the cursor before that document so the next run fetches it again.
 
 For each change:
 
@@ -2245,7 +2257,9 @@ For each change:
    and instance in the approval record, the peer approval time in `peer_approved_at`, and
    the provenance chain extended by the peer entry. The bundle's summary, when present, is stored as
    `peer_summary` for the editors; it is shown as a description and is never rendered as
-   document text. Figure descriptions inside the Markdown are kept; image links and the
+   document text. A summary that does not match the summary schema is ignored, and an
+   origin document id that is not a short safe identifier is rejected for that document
+   (audited) while the run continues. Figure descriptions inside the Markdown are kept; image links and the
    peer's `figures` URLs are dropped, so an imported document never points at the peer's
    file endpoints. Its `redistribution` is the peer's value; the local policy may only
    narrow it. Imported text is untrusted data exactly like a local submission: it passes
@@ -2267,7 +2281,10 @@ For each change:
    - the bundle is `metadata_only`;
    - the document is a duplicate (§17.6, "Duplicates");
    - the effective grade is below the instance's gate minimum (`B` by default);
-   - the peer is blocked or its identity changed during the run.
+   - the peer is blocked or its identity changed during the run;
+   - the document was locally rejected or withdrawn (it returns to the queue for an
+     editor; adoption never overrides a local editorial decision);
+   - the import carries the injection warning (`injection_suspected`).
 
    A refused `auto` leaves the document in the queue and records the reason on the peer's
    sync result; it never silently drops the document. Every import writes an audit row with

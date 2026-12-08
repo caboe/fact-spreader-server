@@ -131,3 +131,78 @@ def test_only_https_is_accepted_outside_the_test_override() -> None:
     with pytest.raises(AppError):
         normalize_base_url("http://peer.test", production)
     assert normalize_base_url("https://peer.test", production) == "https://peer.test"
+
+
+def test_cgnat_shared_address_space_is_never_a_peer() -> None:
+    """FED-16: 100.64.0.0/10 is not RFC 1918, so ``is_private`` used to let it through."""
+    settings = _settings()
+    for address in ("100.64.0.1", "100.64.255.255", "100.127.255.254"):
+        assert address_allowed(address, settings) is False
+
+
+def test_an_ipv4_mapped_address_is_judged_as_the_ipv4_host_it_reaches() -> None:
+    """FED-16: ``is_global`` is true for ``::ffff:…``, so the mapped IPv4 host decides."""
+    settings = _settings()
+    assert address_allowed("::ffff:100.64.0.1", settings) is False
+    assert address_allowed("::ffff:10.0.0.1", settings) is False
+    assert address_allowed("::ffff:127.0.0.1", settings) is False
+    assert address_allowed("::ffff:93.184.216.34", settings) is True
+    allowlisted = _settings(federation_allowed_private_cidrs=["10.20.0.0/16"])
+    assert address_allowed("::ffff:10.20.1.5", allowlisted) is True
+    assert address_allowed("::ffff:10.21.1.5", allowlisted) is False
+
+
+def test_a_nat64_address_is_judged_as_the_ipv4_host_it_reaches() -> None:
+    """FED-16: a transition prefix must not hide a private embedded IPv4 target."""
+    settings = _settings()
+    assert address_allowed("64:ff9b::a00:1", settings) is False  # embeds 10.0.0.1
+    assert address_allowed("64:ff9b::7f00:1", settings) is False  # embeds 127.0.0.1
+    assert address_allowed("64:ff9b::5db8:d822", settings) is True  # embeds 93.184.216.34
+
+
+def test_ipv6_multicast_is_refused_even_though_is_global_says_true() -> None:
+    settings = _settings()
+    assert address_allowed("ff02::1", settings) is False
+    assert address_allowed("224.0.0.1", settings) is False
+
+
+def test_an_allowlist_entry_covering_the_default_route_is_ignored() -> None:
+    """FED-17: ``0.0.0.0/0`` or ``::/0`` used to turn the allowlist into a bypass."""
+    for cidr in ("0.0.0.0/0", "::/0"):
+        settings = _settings(federation_allowed_private_cidrs=[cidr])
+        assert address_allowed("10.1.2.3", settings) is False
+        assert address_allowed("127.0.0.1", settings) is False
+        assert address_allowed("fd00::1", settings) is False
+
+
+def test_an_allowlist_entry_outside_local_space_is_ignored() -> None:
+    """FED-17: a public range, a shared range and an invalid string must not allowlist."""
+    for cidr in ("93.184.216.0/24", "100.64.0.0/10", "198.18.0.0/15", "not-a-cidr"):
+        settings = _settings(federation_allowed_private_cidrs=[cidr])
+        assert address_allowed("10.1.2.3", settings) is False
+        assert address_allowed("100.64.0.1", settings) is False
+
+
+def test_a_legitimate_small_private_cidr_allowlist_is_exact() -> None:
+    """FED-17: a validated /24 admits its own addresses only."""
+    settings = _settings(federation_allowed_private_cidrs=["10.20.3.0/24"])
+    assert address_allowed("10.20.3.7", settings) is True
+    assert address_allowed("10.20.4.7", settings) is False
+    assert address_allowed("10.1.2.3", settings) is False
+
+
+def test_an_overlapping_subnet_is_itself_a_valid_local_allowlist_entry() -> None:
+    settings = _settings(federation_allowed_private_cidrs=["10.0.0.0/8", "10.20.3.0/24"])
+    assert address_allowed("10.20.3.7", settings) is True
+    assert address_allowed("10.21.3.7", settings) is True
+    assert address_allowed("192.168.1.1", settings) is False
+
+
+@pytest.mark.asyncio
+async def test_a_cgnat_resolution_is_refused() -> None:
+    settings = _settings()
+    with pytest.raises(AppError) as exc:
+        await resolve_checked_address(
+            "peer.test", 443, settings=settings, resolver=_resolver("100.64.0.9")
+        )
+    assert exc.value.code == "private_address_refused"

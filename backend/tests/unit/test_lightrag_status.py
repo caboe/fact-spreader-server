@@ -182,10 +182,14 @@ async def test_insert_text_does_not_retry_a_same_name_conflict() -> None:
             },
         )
 
-    with pytest.raises(LightRAGError, match="already contains"):
+    with pytest.raises(LightRAGError) as excinfo:
         await _client(handler).insert_text(
             content="body", file_source="doc_1@v1", timeout_seconds=1, retry_interval=0.001
         )
+    # The transient markers are still available for the retry decision, but the generic
+    # message (the part that can reach job.error) does not carry the response body.
+    assert "already contains" in excinfo.value.provider_detail
+    assert "already contains" not in str(excinfo.value)
     assert posts == 1
 
 

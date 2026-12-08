@@ -22,6 +22,13 @@ from sqlalchemy import select
 
 pytestmark = pytest.mark.integration
 
+# These routes deliberately require a browser session in addition to the permission, so a
+# bearer key holding the permission is refused with a distinct code (retest H3 residual).
+SESSION_ONLY_PATHS = {
+    "/v1/users/{user_id}/password",
+    "/v1/users/{user_id}/totp/reset",
+}
+
 PUBLIC_PATHS = {
     "/healthz",
     "/readyz",
@@ -146,10 +153,14 @@ async def test_every_protected_route_allows_its_permission_and_denies_others(app
             allowed = await client.request(
                 method, _request_path(path), headers=_auth(token), json={}
             )
-            assert allowed.status_code != 403, (
-                f"{method} {path} requires {permission} but denied a key holding it: "
-                f"{allowed.status_code} {allowed.text}"
-            )
+            if path in SESSION_ONLY_PATHS:
+                assert allowed.status_code == 403
+                assert allowed.json()["code"] == "session_required"
+            else:
+                assert allowed.status_code != 403, (
+                    f"{method} {path} requires {permission} but denied a key holding it: "
+                    f"{allowed.status_code} {allowed.text}"
+                )
             denied = await client.request(
                 method, _request_path(path), headers=_auth(empty_key), json={}
             )

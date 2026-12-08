@@ -27,6 +27,24 @@ router = APIRouter(prefix="/v1", tags=["users"])
 UsersManage = Annotated[Principal, Depends(require_permission("users:manage"))]
 
 
+async def _session_users_manage(principal: UsersManage) -> Principal:
+    """Credential resets need a browser session in addition to users:manage.
+
+    The dependency runs before body validation, so a bearer key is refused with a stable
+    403 instead of a validation error (retest H3 residual).
+    """
+    if principal.via != "session":
+        raise AppError(
+            403,
+            "session_required",
+            "This action needs a signed-in browser session, not a bearer credential.",
+        )
+    return principal
+
+
+SessionUsersManage = Annotated[Principal, Depends(_session_users_manage)]
+
+
 def _assert_can_manage(principal: Principal, target: User) -> None:
     """A manager may not act on an account holding permissions the manager lacks.
 
@@ -145,7 +163,12 @@ async def create_user(
 
 
 async def _guard_last_admin(
-    session: AsyncSession, user: User, *, roles: list[str], active: bool
+    session: AsyncSession,
+    user: User,
+    *,
+    roles: list[str],
+    active: bool,
+    denied_permissions: list[str] | None = None,
 ) -> None:
     """Refuse to leave the instance without an active administrator.
 
@@ -153,7 +176,10 @@ async def _guard_last_admin(
     finding: no protection against removing the last admin).
     """
     was_admin = "admin" in (user.roles or []) and user.is_active
-    stays_admin = "admin" in roles and active
+    # An admin whose permissions are denied is no longer a usable administrator even if the
+    # role string remains (retest low finding).
+    stripped = bool(set(denied_permissions or []) & set(PERMISSIONS))
+    stays_admin = "admin" in roles and active and not stripped
     if not was_admin or stays_admin:
         return
     remaining = (
@@ -183,11 +209,23 @@ async def update_user(
     user = await session.get(User, user_id)
     if user is None:
         raise AppError(404, "not_found", "The user does not exist.")
+    _assert_can_manage(principal, user)
     roles = list(user.roles or []) if body.roles is None else body.roles
     permissions = list(user.permissions or []) if body.permissions is None else body.permissions
     _validate_grants(principal, roles, permissions)
     next_active = user.is_active if body.is_active is None else body.is_active
-    await _guard_last_admin(session, user, roles=roles, active=bool(next_active))
+    next_denied = (
+        list(user.denied_permissions or [])
+        if body.denied_permissions is None
+        else body.denied_permissions
+    )
+    await _guard_last_admin(
+        session,
+        user,
+        roles=roles,
+        active=bool(next_active),
+        denied_permissions=next_denied,
+    )
     if body.display_name is not None:
         user.display_name = body.display_name
     user.roles = roles
@@ -245,7 +283,7 @@ async def update_user(
 async def reset_password(
     user_id: str,
     body: UserPasswordResetRequest,
-    principal: UsersManage,
+    principal: SessionUsersManage,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> None:
     """Set a new password without email and end every existing session of that user.
@@ -316,7 +354,7 @@ async def reset_password(
 @router.post("/users/{user_id}/totp/reset", status_code=204)
 async def reset_totp(
     user_id: str,
-    principal: UsersManage,
+    principal: SessionUsersManage,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> None:
     """Remove a user's TOTP factor so they must enrol again on the next login.

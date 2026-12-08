@@ -5,9 +5,11 @@ work without a credential, so they get a small dedicated limiter (audit finding 
 state lives on the application instance, not in a module global: a test or a restart starts
 clean, and a second process would need a shared store (Redis) instead.
 
-A per-IP and a per-principal-identifier counter are both checked. The exact route limits
-are small because the endpoints are not hot paths; the response is a problem+json 429 with
-a ``Retry-After`` header.
+Login is special: a failed attempt is counted (per IP and per email), but a successful
+login is not, and the per-email budget is never consulted before the password has been
+verified. An attacker can therefore not lock an account out with junk requests; a correct
+password from an IP that is still inside its budget always logs in. The response is a
+problem+json 429 with a ``Retry-After`` header.
 """
 
 from __future__ import annotations
@@ -20,8 +22,10 @@ from dataclasses import dataclass, field
 from app.core.errors import AppError
 
 # Login: a little more room than a human needs, far less than a brute-force run.
+# The IP budget is high enough that a shared NAT is not locked out; the per-email budget
+# only throttles failed password attempts (see the module docstring).
 LOGIN_PER_EMAIL_MINUTE = 8
-LOGIN_PER_IP_MINUTE = 30
+LOGIN_PER_IP_MINUTE = 120
 # TOTP and setup are rarer and more sensitive.
 TOTP_PER_USER_MINUTE = 6
 SETUP_PER_IP_MINUTE = 10
@@ -44,6 +48,22 @@ class RateLimiter:
 
     windows: dict[str, _Window] = field(default_factory=dict)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+
+    async def check(self, key: str, *, limit: int, window_seconds: float = WINDOW_SECONDS) -> None:
+        """Raise ``429 rate_limited`` when the window already has no room left."""
+        now = time.monotonic()
+        async with self._lock:
+            current = self.windows.get(key)
+            if current is None or now - current.started_at >= window_seconds:
+                return
+            if current.count >= limit:
+                retry_after = max(1, math.ceil(window_seconds - (now - current.started_at)))
+                raise AppError(
+                    429,
+                    "rate_limited",
+                    "Too many attempts. Try again later.",
+                    headers={"Retry-After": str(retry_after)},
+                )
 
     async def hit(self, key: str, *, limit: int, window_seconds: float = WINDOW_SECONDS) -> None:
         """Count one attempt and raise ``429 rate_limited`` when the window is full."""

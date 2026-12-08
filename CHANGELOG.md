@@ -1,5 +1,77 @@
 # Changelog
 
+## [Unreleased]
+
+Follow-up to the 2026-12-07 security retest of 0.3.0: it fixes the regressions that round
+introduced, the remaining high/medium items and the low items that were cheap to close.
+Deployment note: the worker now has the egress path it needs for federation sync; no
+schema change is required beyond 0.3.0. The second retest round added three follow-ups
+(`DECISIONS.md` D134): `/v1/search` really applies the chunk rule now, the batch estimate
+accepts the files it prices, and a copied `.env.example` no longer starts in development
+mode with a placeholder key.
+
+### Security
+
+- Retest 2: `/v1/search` now verifies every retrieved chunk with the shared chunk-integrity
+  rule (exact source reference, current version and content hash, verbatim text), like
+  checks and `/v1/retrieval`. Before, any chunk whose document was approved was returned
+  with that document's title, publisher and grade.
+- Retest 2: `POST /v1/documents/batches/estimate` shares the 220 MB batch cap (it received
+  2 MB, so no batch above 2 MB could be priced); a trailing-slash spelling of an upload
+  route no longer falls back to the small cap.
+- Retest 2: `.env.example` ships `APP_ENV=production`, a configured `APP_SECRET_KEY`
+  placeholder is refused in every mode except `test`, and the session cookie is `Secure`
+  whenever `PUBLIC_BASE_URL` is https — an operator who forgets `APP_ENV` cannot send it
+  over plain http. Template placeholder admin passwords are refused.
+- Regression: the worker was attached only to the `internal` network, so federation sync
+  had no outbound path and peer tombstones never arrived. It now shares the `edge` network;
+  a compose check keeps that invariant. Redis and LightRAG were split onto separate
+  internal networks so LightRAG cannot reach the cache.
+- Regression: the login rate limit counted successful logins and could lock an account
+  out; only failed attempts consume the per-email budget, successful logins never do, and a
+  correct password is not refused because junk requests filled the budget. The password
+  oracle (403 `totp_required` only for a correct password) is gone: missing/wrong codes
+  return the same 401 as a wrong password.
+- Regression: an open circuit breaker escaped as a 500 and was keyed by the pinned IP (one
+  shared CDN address could block every site); it now maps to a 503 and is keyed by the
+  public host.
+- H5: the 220 MB body cap applies only to the exact document-batch upload route (32 MB for
+  a single document/fact-check upload, 2 MB elsewhere); stacked `Content-Encoding` is
+  refused and one gzip/deflate layer is decoded under a hard decoded-byte cap; OCR renders
+  are pixel-capped; DOCX/ZIP expansion is measured from the actual decompressed bytes
+  (declared sizes are not trusted); batch estimates stop at the page cap.
+- H2: `/v1/search` and `/v1/retrieval` use the same chunk-integrity rule as checks (exact
+  source, current version/content hash, meaningful verbatim text).
+- H6: rejecting an approved document writes a peer tombstone, so peers stop serving it.
+- H1: NAT64/6to4 and other IPv4-embedding IPv6 ranges are refused.
+- M7: the semantic-cache guard now keys on the moderation injection category (the warning
+  code was never produced); delimiter escaping is case/whitespace/full-width-insensitive;
+  the moderation prompt, candidate passages/titles and judge evidence are neutralised.
+- M1: the free-form archive context (which can embed author names) is withheld from callers
+  without `quality:read`; blocked results are excluded from archive queries and search;
+  the fast cache no longer serves foreign statements/spans/flags; old job payloads are
+  redacted by retention.
+- M3: PATCH checks the target hierarchy as well.
+- M4: device tokens cannot mint another device token; a device minted by a key carries that
+  key so its limits/budget apply; `devices:manage` is TOTP-gated.
+- M5: placeholder and low-entropy `APP_SECRET_KEY` values are refused in production,
+  `APP_ENV` defaults to production for built stacks, and the CLI enforces its password
+  policy.
+- M6: model, role, data-flow, role-budget and capability-probe changes are audited.
+- M12: all `.local` secrets are 0600 and `make bootstrap` writes the API-key file 0600.
+- Low: logout requires CSRF and sends `Clear-Site-Data`; CSRF compare is constant-time;
+  CORS wildcards are refused; LightRAG response bodies are no longer copied into errors;
+  CSV sidecar errors are handled; the last-admin guard considers denied permissions; one
+  invalid sidecar row no longer drops the rows after it; auth login/logout are audited and
+  an open breaker is client-visible.
+- Federation retest: retired keys are never revived, a key-refresh failure commits the peer
+  block instead of rolling it back, sync stops at a block and retries a 503 bundle instead
+  of losing it, `auto` adoption skips locally rejected/withdrawn documents and
+  injection-flagged imports, malformed peer summaries and oversized origin ids cannot wedge
+  the queue, the export redacts the approver id/note, and the peer address guard refuses
+  CGNAT and over-broad allowlists.
+- Web: the editorial detail shows the submitted source URL as a safe http(s) link.
+
 ## [0.3.0] - 2026-12-07
 
 Security release fixing the high and immediate findings of the 2026-12-07 audit

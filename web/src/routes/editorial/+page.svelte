@@ -31,6 +31,7 @@
   } from '$lib/api';
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
+  import { safeHttpUrl } from '$lib/urls';
 
   const tr = $derived($t);
   type Tab = 'queue' | 'contradictions' | 'gaps';
@@ -957,6 +958,16 @@
           <dl>
             <dt>{tr('editorial.language')}</dt><dd>{detail.language}</dd>
             <dt>{tr('editorial.license')}</dt><dd>{detail.license ?? '—'}</dd>
+            <dt>{tr('editorial.source_url')}</dt>
+            <dd>
+              {#if safeHttpUrl(detail.url)}
+                <a href={safeHttpUrl(detail.url) ?? undefined} rel="noreferrer noopener" target="_blank"
+                  >{detail.url}</a
+                >
+              {:else}
+                —
+              {/if}
+            </dd>
             <dt>{tr('editorial.source_quality')}</dt><dd>{detail.source_quality}</dd>
             <dt>{tr('editorial.submitted_by')}</dt><dd>{detail.submitted_by ?? '—'}</dd>
             <dt>{tr('editorial.state')}</dt><dd>{stateLabel(detail.state)}</dd>

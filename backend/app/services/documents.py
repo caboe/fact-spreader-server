@@ -15,6 +15,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -328,22 +329,12 @@ def document_to_api(
         origin_version=document.origin_version,
         via_instance_id=document.via_instance_id,
         peer_approved_at=document.peer_approved_at if show_identity else None,
-        peer_summary=(
-            PeerSummary.model_validate(document.peer_summary)
-            if show_identity and document.peer_summary
-            else None
-        ),
+        peer_summary=_stored_peer_summary(document) if show_identity else None,
         provenance_chain=provenance_chain,
         content_type=document.content_type,
         size_bytes=version.size_bytes if version else 0,
         state=document.state,
-        warnings=warnings
-        if warnings is not None
-        else [
-            DocumentWarning.model_validate(item)
-            for item in (document.warnings or [])
-            if isinstance(item, dict)
-        ],
+        warnings=warnings if warnings is not None else _stored_warnings(document),
         duplicate_of=document.duplicate_of,
         submitted_by=document.submitted_by if show_identity else None,
         approval=approval,
@@ -358,6 +349,35 @@ def document_to_api(
         updated_at=document.updated_at,
         deleted=document.deleted,
     )
+
+
+def _stored_peer_summary(document: Document) -> PeerSummary | None:
+    """Validate a stored peer summary, ignoring a poisoned row instead of raising (FED-12).
+
+    Bundles are validated on import, but a row written before that guard (or by an earlier
+    version) must not turn a read endpoint into a 500. An unreadable summary is treated as
+    absent; the document itself stays fully readable.
+    """
+    if not document.peer_summary:
+        return None
+    try:
+        return PeerSummary.model_validate(document.peer_summary)
+    except (ValidationError, TypeError, ValueError):
+        return None
+
+
+def _stored_warnings(document: Document) -> list[DocumentWarning]:
+    """Validate stored warnings one by one; a malformed entry is skipped, never raised."""
+    warnings: list[DocumentWarning] = []
+    stored: list[Any] = list(document.warnings or [])
+    for item in stored:
+        if not isinstance(item, dict):
+            continue
+        try:
+            warnings.append(DocumentWarning.model_validate(item))
+        except (ValidationError, TypeError, ValueError):
+            continue
+    return warnings
 
 
 async def latest_version(session: AsyncSession, document: Document) -> DocumentVersion | None:

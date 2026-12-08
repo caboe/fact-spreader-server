@@ -368,6 +368,18 @@ def block_peer(peer: FederationPeer, reason: str) -> None:
     peer.updated_at = utcnow()
 
 
+def merge_retirement(current: datetime | None, published: datetime | None) -> datetime | None:
+    """Return the key's retirement time, which is permanent once recorded (finding FED-5).
+
+    A peer that publishes a previously retired key again without ``retired_at`` (or with
+    an earlier one) must not revive it: the first retirement we recorded stands, so a
+    stolen old private key cannot become usable again after a rotation.
+    """
+    if current is not None:
+        return current
+    return published
+
+
 async def verify_peer(
     session: AsyncSession,
     *,
@@ -441,7 +453,7 @@ async def verify_peer(
             await session.flush()
             return False
         else:
-            row.retired_at = key.retired_at
+            row.retired_at = merge_retirement(row.retired_at, key.retired_at)
     if document.name:
         peer.name = document.name[:200]
     peer.updated_at = utcnow()

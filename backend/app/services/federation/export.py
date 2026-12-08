@@ -1,13 +1,15 @@
 """Build a document bundle for a peer (PROTOCOL §17.4).
 
 Only a current, locally owned document is served. The bundle carries no approving person,
-no submitter and no figure URLs; descriptions travel inside the Markdown. A document whose
-``via_instance_id`` is set was received from a peer and is never passed on.
+no submitter, no internal editorial notes and no figure URLs; descriptions travel inside
+the Markdown. A document whose ``via_instance_id`` is set was received from a peer and is
+never passed on. The source-quality basis is copied without the editorial entry, which
+contains an acting user id for an override (finding FED-14).
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,10 +56,12 @@ async def build_bundle(
     content, content_warnings = build_content(document, version, settings=settings)
     info = document_to_api(document, version=version, show_identity=False)
     exported = FederationDocument(
-        **info.model_dump(exclude={"approval", "figures"}),
+        **info.model_dump(exclude={"approval", "figures", "source_quality_basis"}),
+        source_quality_basis=_export_source_quality_basis(document.source_quality_basis),
+        # The internal editorial note is not part of the approval a peer receives; only
+        # the fact, time and method of approval travel (finding FED-14).
         approval=FederationDocumentApproval(
             approved_at=document.approved_at,
-            note=document.notes,
             method=_method(document),
             peer_instance_id=document.via_instance_id,
         ),
@@ -100,3 +104,14 @@ async def build_bundle(
 
 def _method(document: Document) -> Literal["editor", "peer_adoption"]:
     return "peer_adoption" if document.approval_method == "peer_adoption" else "editor"
+
+
+def _export_source_quality_basis(basis: dict[str, Any] | None) -> dict[str, Any]:
+    """Copy a grade basis without fields that identify a local editor.
+
+    ``apply_source_quality`` records ``entry: "editorial:usr_…"`` for a document-level
+    override. The approving person's identity must never leave the instance, so the
+    editorial entry is dropped; the rest of the basis (source, list version, declared
+    grade) is provenance a peer may see (finding FED-14).
+    """
+    return {str(key): value for key, value in (basis or {}).items() if str(key) != "entry"}

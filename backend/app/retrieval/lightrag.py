@@ -15,15 +15,24 @@ from typing import Any
 from urllib.parse import quote
 
 from app.core.config import Settings
-from app.core.http import OutboundHTTP
+from app.core.http import CircuitOpenError, OutboundHTTP
 
 FORBIDDEN_PATHS = ("/query", "/query/stream")
 
 
 class LightRAGError(RuntimeError):
-    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        provider_detail: str = "",
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        # The response body is kept for the internal 409 retry decision only; the message
+        # (which reaches job.error and HTTP responses) never contains it (retest low).
+        self.provider_detail = provider_detail
 
 
 # FastAPI returns the reason as ``detail``. Only these two 409s are transient: LightRAG is
@@ -76,17 +85,23 @@ class LightRAGClient:
         if path in FORBIDDEN_PATHS or path.startswith("/query/stream"):
             raise LightRAGError(f"{path} is answer generation and is never called")
         self.calls.append((method.upper(), path))
-        response = await self._http.request(
-            method,
-            f"{self._base}{path}",
-            headers=self._headers(),
-            **kwargs,
-        )
+        try:
+            response = await self._http.request(
+                method,
+                f"{self._base}{path}",
+                headers=self._headers(),
+                **kwargs,
+            )
+        except CircuitOpenError as exc:
+            # The retest found this escaping as a 500 and aborting whole batches.
+            raise LightRAGError("LightRAG is temporarily unavailable.", status_code=503) from exc
         if response.status_code >= 400:
+            # Never copy the service response body into an error that can reach job.error
+            # or the API; it may contain retrieved text (retest low finding).
             raise LightRAGError(
-                f"LightRAG {method} {path} returned HTTP {response.status_code}: "
-                f"{response.text[:300]}",
+                f"LightRAG {method} {path} returned HTTP {response.status_code}.",
                 status_code=response.status_code,
+                provider_detail=response.text[:300],
             )
         if not response.content:
             return {}
@@ -131,7 +146,7 @@ class LightRAGClient:
                 payload = await self._request("POST", "/documents/text", json=body)
                 break
             except LightRAGError as exc:
-                detail = str(exc)
+                detail = exc.provider_detail or str(exc)
                 if exc.status_code != 409 or not any(
                     marker in detail for marker in _TRANSIENT_INSERT_CONFLICTS
                 ):

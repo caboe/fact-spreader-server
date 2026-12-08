@@ -6,10 +6,12 @@ check is cheap: a declared ``Content-Length`` over the cap is rejected before th
 reads anything, and a chunked body is counted as it arrives.
 
 FastAPI parses a declared JSON body before authentication runs, so without this an
-anonymous request could make the process materialise hundreds of megabytes. The per-path
-caps mirror the published limits: batches are allowed up to 200 MB (PROTOCOL §2 limits
-table), an upload check up to the file cap plus multipart overhead, and everything else a
-small JSON body.
+anonymous request could make the process materialise hundreds of megabytes. The large
+caps are scoped to the exact POST routes that accept an upload: a document batch (200 MB,
+PROTOCOL §2 limits table), a single document upload and a fact-check upload (the 20 MB
+file cap plus multipart overhead). Every other path — including JSON PATCH/GET calls under
+those prefixes — gets the small default, so a 220 MB anonymous body cannot reach a route
+that never reads one (retest H5a).
 """
 
 from __future__ import annotations
@@ -24,19 +26,31 @@ DEFAULT_LIMIT = 2 * MIB
 API_LIMIT = 2 * MIB
 INTERNAL_LIMIT = 2 * MIB
 CHECK_LIMIT = 32 * MIB
+DOCUMENT_UPLOAD_LIMIT = 32 * MIB
 DOCUMENT_BATCH_LIMIT = 220 * MIB
 
-# Longest prefix wins, so /v1/documents/batches can differ from /v1/documents later.
-_PATH_LIMITS: tuple[tuple[str, int], ...] = (
+# Exact request routes that may carry a large body. Everything else is small. The batch
+# estimate sends the same files as the submission it prices, so it shares the batch cap;
+# with only 2 MB it could not price any batch above 2 MB (retest regression).
+_ROUTE_LIMITS: tuple[tuple[str, str, int], ...] = (
+    ("POST", "/v1/documents/batches", DOCUMENT_BATCH_LIMIT),
+    ("POST", "/v1/documents/batches/estimate", DOCUMENT_BATCH_LIMIT),
+    ("POST", "/v1/documents", DOCUMENT_UPLOAD_LIMIT),
+    ("POST", "/v1/factcheck", CHECK_LIMIT),
+)
+_DEFAULT_PATH_LIMITS: tuple[tuple[str, int], ...] = (
     ("/api/", API_LIMIT),
     ("/internal/", INTERNAL_LIMIT),
-    ("/v1/documents", DOCUMENT_BATCH_LIMIT),
-    ("/v1/factcheck", CHECK_LIMIT),
 )
 
 
-def limit_for_path(path: str) -> int:
-    for prefix, limit in _PATH_LIMITS:
+def limit_for_path(path: str, method: str = "") -> int:
+    """Return the body cap for one (method, path) pair; unknown pairs get the default."""
+    upper = method.upper()
+    for rule_method, rule_path, limit in _ROUTE_LIMITS:
+        if upper == rule_method and path.rstrip("/") == rule_path.rstrip("/"):
+            return limit
+    for prefix, limit in _DEFAULT_PATH_LIMITS:
         if path == prefix.rstrip("/") or path.startswith(prefix):
             return limit
     return DEFAULT_LIMIT
@@ -56,7 +70,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = limit_for_path(scope.get("path", ""))
+        limit = limit_for_path(scope.get("path", ""), scope.get("method", ""))
         for name, value in scope.get("headers", []):
             if name.lower() == b"content-length":
                 try:

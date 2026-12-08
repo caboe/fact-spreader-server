@@ -34,7 +34,7 @@ from app.services.documents import (
     extract_pdf_images,
     latest_version,
 )
-from app.services.pdf_ocr import pdf_page_texts, textless_page_numbers
+from app.services.pdf_ocr import pdf_page_count, pdf_page_texts, textless_page_numbers
 
 logger = logging.getLogger(__name__)
 
@@ -65,15 +65,25 @@ def sanitise_zip(data: bytes, settings: Settings) -> tuple[list[tuple[str, bytes
             if info.file_size > settings.upload_max_bytes:
                 warnings.append(f"zip_sanitized: skipped oversized entry {name!r}")
                 continue
-            total += info.file_size
-            if total > MAX_TOTAL_BYTES or len(files) >= MAX_FILES:
-                warnings.append("zip_sanitized: archive limits exceeded; remaining entries skipped")
-                break
+            compressed_entry = max(1, info.compress_size)
+            if info.file_size > compressed_entry * settings.zip_max_compression_ratio:
+                warnings.append(f"zip_sanitized: skipped implausible compression {name!r}")
+                continue
             try:
-                payload = archive.read(info)
+                # Read at most the entry cap, so a lying central directory cannot expand
+                # an unbounded member (retest H5d).
+                with archive.open(info) as member:
+                    payload = member.read(settings.upload_max_bytes + 1)
             except (RuntimeError, zipfile.BadZipFile):
                 warnings.append(f"zip_sanitized: could not read {name!r}")
                 continue
+            if len(payload) > settings.upload_max_bytes:
+                warnings.append(f"zip_sanitized: skipped oversized entry {name!r}")
+                continue
+            total += len(payload)
+            if total > MAX_TOTAL_BYTES or len(files) >= MAX_FILES:
+                warnings.append("zip_sanitized: archive limits exceeded; remaining entries skipped")
+                break
             media = mimetypes.guess_type(name)[0] or "application/octet-stream"
             files.append((name.rsplit("/", 1)[-1], payload, media))
     return files, warnings
@@ -241,8 +251,14 @@ def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMeta
             if not isinstance(raw, dict):
                 return {}
             for key, value in raw.items():
-                if isinstance(value, dict):
+                if not isinstance(value, dict):
+                    continue
+                try:
                     result[str(key)] = DocumentMetadata.model_validate(value)
+                except (ValueError, TypeError):
+                    # One bad row (for example an invalid url) must not discard the rows
+                    # after it (retest low finding).
+                    logger.warning("batch_metadata_sidecar_row_invalid")
             return result
         reader = csv.DictReader(io.StringIO(text))
         for row in reader:
@@ -271,8 +287,11 @@ def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMeta
                     payload[field] = [
                         item.strip() for item in value.replace("|", ";").split(";") if item.strip()
                     ]
-            result[name] = DocumentMetadata.model_validate(payload)
-    except (ValueError, TypeError, json.JSONDecodeError):
+            try:
+                result[name] = DocumentMetadata.model_validate(payload)
+            except (ValueError, TypeError):
+                logger.warning("batch_metadata_sidecar_row_invalid")
+    except (ValueError, TypeError, json.JSONDecodeError, csv.Error):
         logger.warning("batch_metadata_sidecar_invalid")
     return result
 
@@ -285,6 +304,10 @@ def estimate_batch_uploads(uploads: list[tuple[str, bytes, str]], settings: Sett
             ".pdf"
         )
         if not is_pdf:
+            continue
+        page_count = pdf_page_count(data)
+        if page_count is not None and page_count > settings.pdf_max_pages:
+            # The parser will reject this document; do not spend time estimating it.
             continue
         page_texts = pdf_page_texts(data)
         pages = len(page_texts) if page_texts else max(1, len(data) // 100_000 + 1)

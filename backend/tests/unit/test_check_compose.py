@@ -22,6 +22,16 @@ def test_the_committed_compose_files_pass_their_checks() -> None:
     assert check_dev_overlay(_load("compose.dev.yml")) == []
 
 
+def test_a_worker_without_egress_or_a_flat_data_plane_fails_the_check() -> None:
+    """Retest regression: worker on internal-only lost federation sync."""
+    data = _load("docker-compose.yml")
+    data["services"]["worker"]["networks"] = ["internal"]
+    data["services"]["lightrag"]["networks"] = ["internal", "cache"]
+    errors = check_production(data)
+    assert any("worker: networks" in error for error in errors)
+    assert any("lightrag: networks" in error for error in errors)
+
+
 def test_the_dev_overlay_may_only_touch_backend_and_worker() -> None:
     errors = check_dev_overlay({"services": {"postgres": {"command": ["postgres"]}}})
     assert errors == ["dev overlay: service 'postgres' is not allowed"]

@@ -351,6 +351,12 @@ only behind the edge on <https://localhost:8443>; a web change reaches the edge 
 `make stack-up`. Playwright uses the same port with `reuseExistingServer`, so a running
 `make web-dev` is the server the end-to-end tests run against.
 
+`.env.example` ships `APP_ENV=production` because the stack is a deployment: it marks the
+session cookie `Secure` and refuses a placeholder `APP_SECRET_KEY`. For the plain-http
+browser loop above, put `APP_ENV=development` in your own `.env`; that switches the `Secure`
+flag off, and it is also the only case in which the bundled default `APP_SECRET_KEY` is
+accepted. A key that contains a template placeholder is refused in every mode.
+
 **Image rebuilds.** A change to `backend/app` rebuilds the backend image in about two
 seconds. The dependency layer is keyed on the third-party requirements exported from
 `uv.lock`, not on `pyproject.toml`, so a release bump of the project version no longer

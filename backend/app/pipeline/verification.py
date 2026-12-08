@@ -239,15 +239,26 @@ async def verify_statement(
 def _format_candidate(candidate: Evidence) -> str:
     provenance = candidate.provenance
     parts = [
-        f"[{candidate.id}] {provenance.publisher} | {provenance.publication_date or 'undated'} "
-        f"| quality {provenance.source_quality} | {provenance.title}",
-        f"Passage: {candidate.passage}",
+        f"[{candidate.id}] {_candidate_text(provenance.publisher)} | "
+        f"{provenance.publication_date or 'undated'} "
+        f"| quality {provenance.source_quality} | {_candidate_text(provenance.title)}",
+        f"Passage: {_candidate_text(candidate.passage)}",
     ]
     if provenance.dataset_id:
-        parts.append(f"Dataset: {provenance.dataset_id}")
+        parts.append(f"Dataset: {_candidate_text(provenance.dataset_id)}")
     if provenance.url:
-        parts.append(f"URL: {provenance.url}")
+        parts.append(f"URL: {_candidate_text(provenance.url)}")
     return "\n".join(parts)
+
+
+def _candidate_text(value: str) -> str:
+    """Neutralise a candidate field before it enters the verification prompt (M7).
+
+    The real candidate id stays outside this helper: only the untrusted publisher, title,
+    passage and URL are escaped, so the model can still cite ``[E1]`` but a passage cannot
+    open a delimiter block or forge another candidate id.
+    """
+    return neutralise_candidate_refs(neutralise_tags(value))
 
 
 def _validate(

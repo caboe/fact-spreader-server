@@ -12,10 +12,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
-from app.core.http import OutboundHTTP
+from app.core.http import CircuitOpenError, OutboundHTTP
 from app.llm.aliases import FS_EMBEDDING
 
 T = TypeVar("T", bound=BaseModel)
@@ -93,6 +94,17 @@ class LLMClient:
         self._api_key_id = api_key_id
         self._base = settings.internal_gateway_url.rstrip("/")
         self._key = settings.internal_llm_key.get_secret_value()
+
+    async def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+        """Call the gateway, mapping an open circuit to a client-visible 503."""
+        try:
+            return await self._http.request(method, url, **kwargs)
+        except CircuitOpenError as exc:
+            raise LLMError(
+                503,
+                "provider_unavailable",
+                "The provider circuit breaker is open; retry shortly.",
+            ) from exc
 
     async def chat_structured(
         self,
@@ -199,7 +211,7 @@ class LLMClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-        response = await self._http.request(
+        response = await self._request(
             "POST",
             f"{self._base}/chat/completions",
             json=body,
@@ -241,7 +253,7 @@ class LLMClient:
             headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
-        response = await self._http.request(
+        response = await self._request(
             "POST",
             f"{self._base}/embeddings",
             json={"model": FS_EMBEDDING, "input": text},
@@ -286,7 +298,7 @@ class LLMClient:
             headers["X-FS-Api-Key-Id"] = self._api_key_id
         if self._request_id:
             headers["X-Request-Id"] = self._request_id
-        response = await self._http.request(
+        response = await self._request(
             "POST",
             f"{self._base}/embeddings",
             json={"model": FS_EMBEDDING, "input": texts},
@@ -336,7 +348,7 @@ class LLMClient:
             "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
         }
-        response = await self._http.request(
+        response = await self._request(
             "POST",
             f"{self._base}/chat/completions",
             json=body,

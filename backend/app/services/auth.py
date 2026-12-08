@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import hmac
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -51,6 +53,7 @@ TOTP_REQUIRED_PERMISSIONS = frozenset(
         "documents:review",
         "quality:read",
         "federation:manage",
+        "devices:manage",
     }
 )
 
@@ -170,6 +173,7 @@ async def _authenticate_device(session: AsyncSession, token: str) -> Principal:
         email=user.email,
         display_name=user.display_name,
         permissions=permissions,
+        api_key_id=device.api_key_id,
         via="device",
     )
 
@@ -192,7 +196,7 @@ async def _authenticate_session(request: Request, session: AsyncSession, cookie:
         raise _authentication_error("The user is inactive.")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         csrf = request.headers.get("X-CSRF-Token", "")
-        if not csrf or csrf != token.csrf_token:
+        if not csrf or not hmac.compare_digest(csrf, token.csrf_token):
             raise AppError(403, "csrf_failed", "The CSRF token is missing or invalid.")
     token.last_seen_at = now
     permissions = effective_permissions(user)
@@ -385,10 +389,13 @@ async def authenticate_password(session: AsyncSession, email: str, password: str
     ).scalar_one_or_none()
     if user is None or not user.is_active:
         # Spend the same Argon2 work as a real password check so response timing does not
-        # reveal whether the account exists (audit finding M2).
-        verify_password(password, DUMMY_PASSWORD_HASH)
+        # reveal whether the account exists (audit finding M2). Argon2 is synchronous and
+        # expensive, so it runs off the event loop; otherwise an unknown email would be a
+        # cheap event-loop DoS (retest low finding).
+        await asyncio.to_thread(verify_password, password, DUMMY_PASSWORD_HASH)
         return None
-    if not verify_password(password, user.password_hash):
+    valid = await asyncio.to_thread(verify_password, password, user.password_hash)
+    if not valid:
         return None
     return user
 
@@ -466,13 +473,15 @@ def verify_totp(
         for offset in (0, -1, 1):
             counter = current_counter + offset
             if totp.at(counter * TOTP_STEP_SECONDS) == code:
-                if (
-                    single_use
-                    and user.totp_last_counter is not None
-                    and counter <= user.totp_last_counter
-                ):
-                    return False, False
-                user.totp_last_counter = counter
+                if single_use:
+                    if user.totp_last_counter is not None and counter <= user.totp_last_counter:
+                        return False, False
+                    user.totp_last_counter = counter
+                elif user.totp_last_counter is None or counter > user.totp_last_counter:
+                    # Re-authentication must never move the replay counter backwards: a
+                    # code from an older window would otherwise become usable again
+                    # (retest low finding).
+                    user.totp_last_counter = counter
                 return True, False
     # Recovery codes are always single-use regardless of ``single_use``.
     hashed = hash_token(code)

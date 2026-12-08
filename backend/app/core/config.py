@@ -16,6 +16,16 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # The placeholder that used to be accepted silently. Production must replace it: the same
 # value protects provider keys, TOTP seeds and the federation signing key (finding M5).
 INSECURE_DEFAULT_APP_SECRET = "dev-only-change-me-please-32-bytes-min"
+# Values shipped in .env.example, docs or used as obvious test placeholders. The retest
+# found that a 33-character placeholder and "a"*32 passed the production guard.
+INSECURE_SECRET_MARKERS = (
+    "replace-with",
+    "change-me",
+    "changeme",
+    "dev-only",
+    "your-",
+    "example",
+)
 
 
 class Settings(BaseSettings):
@@ -118,6 +128,9 @@ class Settings(BaseSettings):
     pdf_ocr_enabled: bool = True
     pdf_ocr_max_pages: int = 10
     pdf_ocr_min_chars: int = 200
+    # A textless page is rendered before OCR; without a pixel cap a tiny PDF could ask for
+    # a multi-gigabyte bitmap (retest H5c).
+    pdf_ocr_max_pixels: int = 20_000_000
     image_max_bytes: int = 15_000_000
     image_max_pixels: int = 20_000_000
     rate_limit_per_minute: int = 60
@@ -156,6 +169,15 @@ class Settings(BaseSettings):
     fixture_corpus_dir: str = "../tests/fixtures/corpus"
     docs_openapi_path: str = "../docs/openapi.json"
 
+    @field_validator("cors_extension_origins")
+    @classmethod
+    def _no_cors_wildcard(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = [part.strip() for part in value.split(",") if part.strip()]
+        if isinstance(value, list) and any(item == "*" for item in value):
+            raise ValueError("A wildcard CORS origin is not allowed with credentials.")
+        return value
+
     @field_validator("supported_languages", "cors_extension_origins", mode="before")
     @classmethod
     def _split_csv(cls, value: object) -> object:
@@ -184,21 +206,49 @@ class Settings(BaseSettings):
         """Derive Fernet/session material from the deployment secret."""
         return self.app_secret_key.get_secret_value().encode("utf-8")
 
+    @property
+    def session_cookie_secure(self) -> bool:
+        """Whether the session cookie carries ``Secure``.
+
+        ``APP_ENV=production`` is the primary signal, but an operator who copies an
+        environment template and forgets to change it would keep sending the session cookie
+        over plain http. The published base URL is the second signal: an instance that is
+        reached over https must never emit a non-Secure session cookie (retest M5).
+        """
+        return self.is_production or self.public_base_url.lower().startswith("https://")
+
     @model_validator(mode="after")
     def _production_must_not_use_dev_defaults(self) -> Settings:
-        """Refuse to start a production instance with the public placeholder secret.
+        """Refuse the bundled default in production and any configured placeholder everywhere.
 
-        The placeholder is fine for tests and a throwaway dev volume, but in production it
-        would mean every deployment shares the key that encrypts provider keys, TOTP seeds
-        and the federation signing key (finding M5).
+        The bundled default is a source-code constant: it is the value a bare ``Settings()``
+        gets (unit tests, a local dev process without a `.env`), and it is refused as soon as
+        a real deployment mode is selected. A value that merely *contains* a placeholder
+        marker, by contrast, was configured on purpose — `cp .env.example .env` used to leave
+        `APP_ENV=development` and skip the check entirely, so those are refused in every mode
+        except ``test`` (retest M5). Length and entropy are enforced in production.
         """
-        if self.app_env != "production":
+        if self.app_env == "test":
             return self
         secret = self.app_secret_key.get_secret_value()
-        if secret == INSECURE_DEFAULT_APP_SECRET or len(secret) < 32:
+        lowered = secret.casefold()
+        if secret == INSECURE_DEFAULT_APP_SECRET:
+            if self.app_env == "production":
+                raise ValueError(
+                    "APP_SECRET_KEY must be set: the bundled default is public and would let "
+                    "anyone with a database dump decrypt provider keys, TOTP seeds and the "
+                    "federation signing key. Generate one with "
+                    'python -c "import secrets; print(secrets.token_urlsafe(48))".'
+                )
+        elif any(marker in lowered for marker in INSECURE_SECRET_MARKERS):
             raise ValueError(
-                "APP_SECRET_KEY must be set to a random value of at least 32 characters "
-                "when APP_ENV=production."
+                "APP_SECRET_KEY is a template placeholder. Generate a random value: "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))".'
+            )
+        if self.app_env == "production" and (len(secret) < 32 or len(set(secret)) < 8):
+            raise ValueError(
+                "APP_SECRET_KEY must be a random value of at least 32 characters with "
+                "enough entropy when APP_ENV=production; repeated characters are refused."
             )
         return self
 

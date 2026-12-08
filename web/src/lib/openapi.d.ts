@@ -4465,6 +4465,8 @@ export interface components {
             dry_run: boolean;
             /** Job Events Deleted */
             job_events_deleted: number;
+            /** Job Payloads Redacted */
+            job_payloads_redacted: number;
             /** Jobs Deleted */
             jobs_deleted: number;
             /** Usage Events Deleted */
@@ -4486,6 +4488,8 @@ export interface components {
             job_event_retention_days: number;
             /** Job Events Due */
             job_events_due: number;
+            /** Job Payloads Due */
+            job_payloads_due: number;
             /** Job Retention Days */
             job_retention_days: number;
             /** Jobs Due */

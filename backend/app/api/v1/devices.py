@@ -60,9 +60,15 @@ async def create_device(
     principal: CurrentPrincipal,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> DeviceCreated:
-    # PROTOCOL §11.1: a browser session, or a bearer credential that holds devices:manage.
-    # Before this check any credential — even a claims:submit device token — could mint
-    # long-lived successors (finding M4).
+    # PROTOCOL §11.1: a browser session, or an API key that holds devices:manage. A device
+    # token itself may never mint another device: the grandchild would not be bound to the
+    # key and would survive its revocation (retest M4 bypass).
+    if principal.via == "device":
+        raise AppError(
+            403,
+            "permission_denied",
+            "A device token cannot create another device token.",
+        )
     if principal.via != "session" and not principal.has("devices:manage"):
         raise AppError(
             403,

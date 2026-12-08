@@ -7,9 +7,9 @@ OpenAPI all go through them; an ad-hoc dict in a route is a bug.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from app.contracts.enums import (
     JobState,
@@ -34,6 +34,25 @@ class ApiModel(BaseModel):
 
 class RequestModel(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+def _output_http_url(value: Any) -> str | None:
+    """Filter a URL on its way out: a non-http(s) value is dropped, never rendered.
+
+    The request contract rejects a bad URL with a 422; an output model must not raise for a
+    legacy row. A stored ``javascript:``/``file:``/``data:`` value therefore becomes
+    ``None`` so the SPA and the extension never receive it as an ``href`` (finding M13).
+    """
+    if value is None or isinstance(value, str):
+        try:
+            return safe_http_url(value)
+        except ValueError:
+            return None
+    return None
+
+
+# An output-only URL: an absolute http(s) URL or nothing at all.
+HttpUrl = Annotated[str | None, BeforeValidator(_output_http_url)]
 
 
 class TimeScope(ApiModel):
@@ -88,7 +107,7 @@ class Provenance(ApiModel):
     publisher: str
     authors: list[str] = Field(default_factory=list)
     publication_date: date | None = None
-    url: str | None = None
+    url: HttpUrl = None
     doi: str | None = None
     locator: str | None = None
     dataset_id: str | None = None
@@ -236,7 +255,7 @@ class InputInfo(ApiModel):
     type: Literal["text", "url", "file", "image"]
     text: str
     language: str | None = None
-    url: str | None = None
+    url: HttpUrl = None
     file_name: str | None = None
     media_type: str | None = None
     size_bytes: int | None = None
@@ -293,7 +312,7 @@ class KeyEvidence(ApiModel):
     citation: str
     publisher: str
     publication_date: date | None = None
-    url: str | None = None
+    url: HttpUrl = None
 
 
 class CompactReport(ApiModel):
@@ -627,6 +646,7 @@ class RetentionStatus(ApiModel):
     contexts_due: int
     job_events_due: int
     jobs_due: int
+    job_payloads_due: int
     usage_events_due: int
     audit_entries_due: int
     last_run_at: datetime | None = None
@@ -641,6 +661,7 @@ class RetentionRunResult(ApiModel):
     contexts_redacted: int
     job_events_deleted: int
     jobs_deleted: int
+    job_payloads_redacted: int
     usage_events_rolled_up: int
     usage_events_deleted: int
     audit_entries_deleted: int
@@ -953,7 +974,7 @@ class ResearchDocumentSummary(ApiModel):
     publication_date: date | None = None
     source_quality: str
     language: str
-    url: str | None = None
+    url: HttpUrl = None
     license: str | None = None
     redistribution: str = "metadata_only"
 
@@ -1022,7 +1043,7 @@ class RawRetrievalDocumentSummary(ApiModel):
     publication_date: date | None = None
     source_quality: str
     language: str
-    url: str | None = None
+    url: HttpUrl = None
     license: str | None = None
     redistribution: str = "metadata_only"
 
@@ -1119,7 +1140,7 @@ class DocumentInfo(ApiModel):
     publisher: str
     authors: list[str] = Field(default_factory=list)
     publication_date: date | None = None
-    url: str | None = None
+    url: HttpUrl = None
     doi: str | None = None
     dataset_id: str | None = None
     source_quality: str
@@ -1175,7 +1196,7 @@ class FederationDocument(ApiModel):
     publisher: str
     authors: list[str] = Field(default_factory=list)
     publication_date: date | None = None
-    url: str | None = None
+    url: HttpUrl = None
     doi: str | None = None
     dataset_id: str | None = None
     source_quality: str

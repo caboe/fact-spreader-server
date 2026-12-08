@@ -135,7 +135,8 @@ stack-logs:
 
 bootstrap:
 	$(COMPOSE) exec -T backend python -m app.cli bootstrap --print-api-key > $(API_KEY_FILE)
-	@echo "API key written to $(API_KEY_FILE) (gitignored); value not printed."
+	@chmod 600 $(API_KEY_FILE)
+	@echo "API key written to $(API_KEY_FILE) (gitignored, mode 0600); value not printed."
 
 seed-fixtures:
 	$(COMPOSE) exec -T backend python -m app.cli seed-fixtures --approve

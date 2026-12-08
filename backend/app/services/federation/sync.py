@@ -9,15 +9,17 @@ LightRAG without a local approval (or an explicit per-peer policy, Phase 3).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.api import DocumentWarning
+from app.contracts.api import DocumentWarning, PeerSummary
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, sha256_bytes, sha256_text, utcnow
@@ -44,6 +46,17 @@ CONTENT_MODES = frozenset({"metadata_only", "excerpt", "full_text"})
 GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
 REDISTRIBUTION_ORDER = {"metadata_only": 0, "excerpts_only": 1, "full_text": 2}
 CORPUS_STATES = frozenset({"approved", "indexing", "indexed"})
+# A local editorial decision that peer adoption must never overrule (finding FED-9).
+LOCAL_REFUSED_STATES = frozenset({"rejected", "withdrawn"})
+# The origin document id is stored in a ``String(64)`` column (PROTOCOL §1 says ids are
+# opaque prefixed ULIDs). A peer id that cannot fit is a document failure, not a sync
+# failure; a length/charset bound keeps the column safe without rejecting a peer that uses
+# another printable id shape (finding FED-12).
+MAX_ORIGIN_DOCUMENT_ID = 64
+ORIGIN_DOCUMENT_ID_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
+MAX_DB_INTEGER = 2**31 - 1
+MAX_SUMMARY_CHARS = 2000
+MAX_WARNING_CHARS = 1000
 
 
 class FederationSyncError(Exception):
@@ -135,9 +148,52 @@ def _warning_list(items: Any) -> list[DocumentWarning]:
     for item in items or []:
         if isinstance(item, dict) and item.get("code"):
             warnings.append(
-                DocumentWarning(code=str(item["code"]), message=str(item.get("message") or ""))
+                DocumentWarning(
+                    code=str(item["code"])[:80],
+                    message=str(item.get("message") or "")[:MAX_WARNING_CHARS],
+                )
             )
     return warnings
+
+
+def _origin_document_id(value: Any) -> str | None:
+    """Return a peer document id that fits the local column and safe characters, else None."""
+    if not isinstance(value, str) or len(value) > MAX_ORIGIN_DOCUMENT_ID:
+        return None
+    return value if ORIGIN_DOCUMENT_ID_PATTERN.fullmatch(value) else None
+
+
+def _change_version(value: Any) -> int | None:
+    """Return a version that both the protocol and the database integer column accept."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if 1 <= value <= MAX_DB_INTEGER else None
+
+
+def _safe_peer_summary(value: Any) -> dict[str, Any] | None:
+    """Validate a peer summary before it is stored (finding FED-12).
+
+    The summary reaches the editorial queue as a schema-validated object; an unreadable
+    or oversized shape is dropped and the editors see the document without a summary, so
+    one malformed bundle can never break ``GET /v1/review/queue``.
+    """
+    if not isinstance(value, dict):
+        return None
+    try:
+        summary = PeerSummary.model_validate(value)
+    except ValidationError:
+        return None
+    if len(summary.text) > MAX_SUMMARY_CHARS:
+        return None
+    return summary.model_dump(mode="json")
+
+
+def _warning_codes(document: Document) -> set[str]:
+    return {
+        str(item.get("code"))
+        for item in (document.warnings or [])
+        if isinstance(item, dict) and item.get("code")
+    }
 
 
 def _append_warning(document: Document, warning: DocumentWarning) -> None:
@@ -367,6 +423,34 @@ async def _audit(
     )
 
 
+async def _reject_change(ctx: SyncContext, change: Any, *, code: str) -> None:
+    """Record a change row we cannot import and let the cursor move past it (FED-12).
+
+    The audit row is keyed on the peer, not on the rejected value, because a malformed
+    document id may not fit ``audit_log.object_id``; the detail keeps a bounded prefix for
+    the operator to correlate with the peer's log.
+    """
+    payload = change if isinstance(change, dict) else {}
+    session = ctx.session
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=None,
+            actor_type="peer",
+            action="federation_import_rejected",
+            object_type="federation_peer",
+            object_id=ctx.peer.id,
+            detail={
+                "code": code,
+                "peer_instance_id": ctx.peer.instance_id,
+                "document_id": str(payload.get("document_id"))[:200],
+                "version": str(payload.get("version"))[:40],
+            },
+            created_at=utcnow(),
+        )
+    )
+
+
 async def _local_document(
     session: AsyncSession, *, peer: FederationPeer, origin_document_id: str
 ) -> Document | None:
@@ -412,9 +496,7 @@ def _common_fields(
         "via_instance_id": ctx.peer.instance_id,
         "approval_method": str(approval.get("method") or "editor"),
         "peer_approved_at": _parse_datetime(approval.get("approved_at"), utcnow()),
-        "peer_summary": (
-            dict(bundle["summary"]) if isinstance(bundle.get("summary"), dict) else None
-        ),
+        "peer_summary": _safe_peer_summary(bundle.get("summary")),
     }
 
 
@@ -432,18 +514,47 @@ async def _duplicate_of(
     ).scalar_one_or_none()
 
 
-async def _maybe_auto_approve(ctx: SyncContext, document: Document, *, has_content: bool) -> None:
-    """Apply the peer's explicit `auto` policy, or record why it did not apply (D106)."""
+async def _maybe_auto_approve(
+    ctx: SyncContext,
+    document: Document,
+    *,
+    has_content: bool,
+    locally_refused: bool = False,
+) -> None:
+    """Apply the peer's explicit `auto` policy, or record why it did not apply (D106).
+
+    Adoption is bounded by the editorial decisions that outrank a standing peer policy:
+    four-eyes, a duplicate, a grade below the gate, a peer that was blocked mid-run, a
+    document the editors already rejected or withdrew (finding FED-9) and a document that
+    carries the injection flag (FED-11).
+    """
     if not has_content or ctx.peer.approval_mode != "auto":
         return
     four_eyes = await effective_four_eyes(ctx.session, ctx.settings)
+    current_status = (
+        await ctx.session.execute(
+            select(FederationPeer.status).where(FederationPeer.id == ctx.peer.id)
+        )
+    ).scalar_one_or_none()
     reason: str | None = None
     if four_eyes.enabled:
         reason = "four_eyes"
+    elif current_status is None:
+        reason = "peer_unknown"
+    elif current_status != "active":
+        reason = "peer_blocked"
+    elif locally_refused:
+        # A peer re-emitting an approved state may put a locally rejected or withdrawn
+        # document back into the queue, but only an editor may re-approve it (FED-9).
+        reason = "locally_rejected"
     elif document.state == "duplicate":
         reason = "duplicate"
     elif not grade_at_least(document.source_quality, GATE_MIN_QUALITY):
         reason = "below_gate"
+    elif "injection_suspected" in _warning_codes(document):
+        # The import flags instruction-like text; a standing policy cannot overrule the
+        # editorial check the flag exists for (FED-11).
+        reason = "injection_suspected"
     elif ctx.peer.approval_mode_by is None:
         reason = "approver_missing"
     if reason is not None:
@@ -713,7 +824,8 @@ async def _same_version(
             ),
         )
         return False
-    if document.state in {"withdrawn", "rejected"} and str(change.get("state")) == "approved":
+    if document.state in LOCAL_REFUSED_STATES and str(change.get("state")) == "approved":
+        locally_refused = True
         document.state = "ready" if stored_markdown is not None else "received"
         document.approved_by = None
         document.approved_at = None
@@ -727,7 +839,12 @@ async def _same_version(
                 "origin_version": fields["origin_version"],
             },
         )
-        await _maybe_auto_approve(ctx, document, has_content=stored_markdown is not None)
+        await _maybe_auto_approve(
+            ctx,
+            document,
+            has_content=stored_markdown is not None,
+            locally_refused=locally_refused,
+        )
     return False
 
 
@@ -834,20 +951,27 @@ async def _upgrade(
         },
     )
     await _maybe_auto_approve(
-        ctx, document, has_content=markdown is not None and duplicate_of is None
+        ctx,
+        document,
+        has_content=markdown is not None and duplicate_of is None,
+        locally_refused=previous_state in LOCAL_REFUSED_STATES,
     )
     return True
 
 
-async def _apply_change(ctx: SyncContext, change: dict[str, Any]) -> bool:
-    document_id = str(change.get("document_id") or "")
-    version = int(change.get("version") or 0)
-    if not document_id or version <= 0:
-        raise FederationSyncError(
-            "invalid_change", "The peer sent a change without a document id or version."
-        )
+async def _apply_change(ctx: SyncContext, change: Any) -> bool:
+    document_id = _origin_document_id(change.get("document_id"))
+    version = _change_version(change.get("version"))
+    deleted = change.get("deleted", False)
+    if deleted is None:
+        deleted = False
+    if document_id is None or version is None or not isinstance(deleted, bool):
+        # A malformed row is the peer's document failure, not the sync's: record it and let
+        # the cursor move past it so one bad row cannot wedge the feed (FED-12).
+        await _reject_change(ctx, change, code="invalid_change")
+        return False
     existing = await _local_document(ctx.session, peer=ctx.peer, origin_document_id=document_id)
-    if change.get("deleted"):
+    if deleted:
         if existing is None or existing.deleted or existing.state == "withdrawn":
             return False
         if existing.state in CORPUS_STATES and ctx.lightrag is None:
@@ -883,10 +1007,7 @@ async def _apply_change(ctx: SyncContext, change: dict[str, Any]) -> bool:
             # The change row proves the content is unchanged: apply the licence and the
             # (possibly narrower) redistribution without fetching a bundle.
             existing.updated_at = utcnow()
-            if (
-                existing.state in {"withdrawn", "rejected"}
-                and str(change.get("state")) == "approved"
-            ):
+            if existing.state in LOCAL_REFUSED_STATES and str(change.get("state")) == "approved":
                 current = await latest_version(ctx.session, existing)
                 existing.state = "ready" if current is not None else "received"
                 existing.approved_by = None
@@ -924,6 +1045,12 @@ async def _apply_change(ctx: SyncContext, change: dict[str, Any]) -> bool:
                 reason="peer_withdrawal",
                 actor_id=None,
             )
+            return False
+        if exc.retryable:
+            # A 5xx, 429 or transport failure can succeed later. Keep the cursor at the
+            # previous page so the next sync fetches this document again; returning False
+            # here would advance past it and lose the document (finding FED-15).
+            raise FederationSyncError(exc.code, exc.detail, retryable=True) from exc
         return False
     approval_instance = str(_approval(bundle).get("instance_id") or "")
     if approval_instance and approval_instance != ctx.peer.instance_id:
@@ -945,6 +1072,27 @@ async def _apply_change(ctx: SyncContext, change: dict[str, Any]) -> bool:
             previous_redistribution=previous_redistribution,
         )
     return await _upgrade(ctx, existing, change=change, bundle=bundle, content=content)
+
+
+async def _ensure_peer_active(session: AsyncSession, peer: FederationPeer) -> None:
+    """Stop the run when the peer was blocked (or deleted) since it started (finding FED-7).
+
+    The peer row is re-read from the database on every check, so a block committed by the
+    operator or the verify path takes effect mid-sync instead of after the whole feed was
+    imported.
+    """
+    row = (
+        await session.execute(
+            select(FederationPeer.status, FederationPeer.blocked_reason).where(
+                FederationPeer.id == peer.id
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        raise FederationSyncError("peer_unknown", "The peer was deleted during the sync.")
+    status, blocked_reason = row
+    if status == "blocked":
+        raise FederationSyncError("peer_blocked", blocked_reason or "The peer is blocked.")
 
 
 async def run_federation_sync_job(
@@ -996,6 +1144,7 @@ async def run_federation_sync_job(
     imported = 0
     try:
         while True:
+            await _ensure_peer_active(session, peer)
             request_cursor = peer.last_cursor
             page = await ctx.client.changes(
                 peer, cursor=request_cursor, limit=settings.federation_page_size
@@ -1004,8 +1153,12 @@ async def run_federation_sync_job(
             if not isinstance(data, list):
                 raise FederationSyncError("invalid_change", "The change page has no data list.")
             for change in data:
-                if isinstance(change, dict) and await _apply_change(ctx, change):
+                await _ensure_peer_active(session, peer)
+                if await _apply_change(ctx, change):
                     imported += 1
+            # A block may have arrived during the last bundle fetch of the page; discard
+            # the page instead of committing imports after the block.
+            await _ensure_peer_active(session, peer)
             next_cursor = page.get("next_cursor")
             peer.last_cursor = str(next_cursor) if next_cursor else request_cursor
             peer.last_sync_at = utcnow()
@@ -1021,7 +1174,10 @@ async def run_federation_sync_job(
                 )
     except (FederationClientError, FederationSyncError, AppError) as exc:
         await session.rollback()
-        await _record_failure(session, peer_id=peer_id, error=exc)
+        # A block is an operator decision, not a peer failure: it must not feed the
+        # circuit breaker that gates the next sync after an unblock.
+        if getattr(exc, "code", "") != "peer_blocked":
+            await _record_failure(session, peer_id=peer_id, error=exc)
         if isinstance(exc, FederationSyncError):
             raise
         if isinstance(exc, FederationClientError):

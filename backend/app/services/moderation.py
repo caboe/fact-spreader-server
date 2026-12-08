@@ -15,6 +15,7 @@ from app.contracts.api import ModerationInfo
 from app.contracts.enums import ModerationAction
 from app.llm.aliases import FS_MODERATION
 from app.llm.client import LLMError, StructuredLLM
+from app.llm.prompt_safety import neutralise_tags
 
 MODERATION_PROMPT_VERSION = "1"
 
@@ -102,7 +103,12 @@ class ModerationService:
             )
         messages = [
             {"role": "system", "content": _SYSTEM + hint},
-            {"role": "user", "content": f"<input>\n{text}\n</input>"},
+            {
+                "role": "user",
+                # The classifier text is data: escape delimiter words so it cannot close
+                # the block and pose as instructions to the flagging call itself (M7).
+                "content": f"<input>\n{neutralise_tags(text)}\n</input>",
+            },
         ]
         try:
             output, _ = await self._llm.chat_structured(

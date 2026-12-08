@@ -61,6 +61,7 @@ from app.pipeline.verification import (
 )
 from app.retrieval.lightrag import LightRAGClient, LightRAGError, RetrievalChunk
 from app.retrieval.relevance import Embedder, build_retriever
+from app.services.chunk_integrity import chunk_matches_version
 from app.services.language import LanguageService
 from app.services.methodology import Confounder, Methodology
 from app.services.publishers import PublisherRegistry
@@ -603,8 +604,7 @@ class CheckPipeline:
         sources = parse_sources(chunk.file_path)
         if not sources:
             return None
-        chunk_text = _normalise_passage(chunk.content)
-        if not chunk_text:
+        if not chunk.content.strip():
             return None
         for document_id, version_number in sources:
             row = (
@@ -620,15 +620,9 @@ class CheckPipeline:
             if row is None:
                 continue
             version_row, document = row
-            if document.deleted or document.state not in {"approved", "indexed"}:
-                continue
-            # The metadata shown with the passage belongs to the current approved version.
-            if (
-                version_row.version != document.version
-                or version_row.content_hash != document.content_hash
-            ):
-                continue
-            if chunk_text in _normalise_passage(version_row.content_md):
+            # The metadata shown with the passage belongs to the current approved version
+            # and the chunk text must be part of it (shared with research/raw retrieval).
+            if chunk_matches_version(chunk.content, document, version_row):
                 return version_row, document
         logger.warning(
             "lightrag_chunk_unverified",
@@ -793,10 +787,6 @@ def _retrieval_query(
     if keywords:
         return f"{statement} {' '.join(keywords[:8])}"
     return statement
-
-
-def _normalise_passage(value: str) -> str:
-    return " ".join(value.split()).casefold()
 
 
 def _dedupe(values: list[str]) -> list[str]:

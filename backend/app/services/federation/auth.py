@@ -126,6 +126,11 @@ async def _refresh_peer_key(
     except (FederationFetchError, AppError):
         return None
     if not unchanged:
+        # ``verify_peer`` blocked the peer and wrote the audit row into this request's
+        # session. The request now fails, and the session dependency does not commit on an
+        # error, so the block must be committed here or the rolled-back session would
+        # leave the peer active (finding FED-5).
+        await session.commit()
         raise AppError(403, "peer_blocked", "The peer's identity changed and it is blocked.")
     session.add(
         AuditLog(

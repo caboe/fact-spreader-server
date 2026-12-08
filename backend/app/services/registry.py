@@ -324,7 +324,9 @@ def _validate_capabilities(capabilities: list[str]) -> list[str]:
     return sorted(set(capabilities))
 
 
-async def create_model(session: AsyncSession, body: ModelCreate) -> ModelInfo:
+async def create_model(
+    session: AsyncSession, body: ModelCreate, *, actor_id: str | None = None
+) -> ModelInfo:
     provider = await session.get(Provider, body.provider_id)
     if provider is None:
         raise AppError(404, "provider_not_found", "The provider does not exist.")
@@ -346,11 +348,21 @@ async def create_model(session: AsyncSession, body: ModelCreate) -> ModelInfo:
         created_at=utcnow(),
     )
     session.add(model)
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="model_created",
+        object_type="model",
+        object_id=model.id,
+        detail={"provider_id": provider.id, "model_name": model.model_name},
+    )
     await session.commit()
     return _model_info(model, {})
 
 
-async def update_model(session: AsyncSession, model_id: str, body: ModelUpdate) -> ModelInfo:
+async def update_model(
+    session: AsyncSession, model_id: str, body: ModelUpdate, *, actor_id: str | None = None
+) -> ModelInfo:
     model = await session.get(ModelRecord, model_id)
     if model is None:
         raise AppError(404, "not_found", "The model does not exist.")
@@ -364,6 +376,14 @@ async def update_model(session: AsyncSession, model_id: str, body: ModelUpdate) 
         model.input_cost_per_mtok = Decimal(str(body.input_cost_per_mtok))
     if body.output_cost_per_mtok is not None:
         model.output_cost_per_mtok = Decimal(str(body.output_cost_per_mtok))
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="model_updated",
+        object_type="model",
+        object_id=model.id,
+        detail={"enabled": model.enabled, "capabilities": list(model.capabilities or [])},
+    )
     await session.commit()
     grouped = await _tests_by_model(session, [model.id])
     return _model_info(model, grouped.get(model.id, {}))
@@ -374,6 +394,8 @@ async def probe_model(
     settings: Settings,
     model_id: str,
     capabilities: list[str],
+    *,
+    actor_id: str | None = None,
 ) -> CapabilityProbeReport:
     model = await session.get(ModelRecord, model_id)
     if model is None:
@@ -514,7 +536,9 @@ async def role_infos(session: AsyncSession) -> list[RoleInfo]:
     return infos
 
 
-async def assign_role(session: AsyncSession, alias: str, model_id: str) -> RoleInfo:
+async def assign_role(
+    session: AsyncSession, alias: str, model_id: str, *, actor_id: str | None = None
+) -> RoleInfo:
     if alias not in ROLE_REQUIREMENTS:
         raise AppError(404, "unknown_role", f"Unknown gateway role {alias!r}.")
     model = await session.get(ModelRecord, model_id)
@@ -569,6 +593,14 @@ async def assign_role(session: AsyncSession, alias: str, model_id: str) -> RoleI
         binding.enabled = True
         binding.input_cost_per_mtok = model.input_cost_per_mtok
         binding.output_cost_per_mtok = model.output_cost_per_mtok
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="role_assigned",
+        object_type="role",
+        object_id=alias,
+        detail={"model_id": model.id},
+    )
     await session.commit()
     infos = await role_infos(session)
     return next(info for info in infos if info.alias == alias)
@@ -586,7 +618,9 @@ async def get_data_flow(session: AsyncSession) -> DataFlowPolicy:
     )
 
 
-async def set_data_flow(session: AsyncSession, policy: DataFlowPolicy) -> DataFlowPolicy:
+async def set_data_flow(
+    session: AsyncSession, policy: DataFlowPolicy, *, actor_id: str | None = None
+) -> DataFlowPolicy:
     if policy.fallback_alias is not None and policy.fallback_alias not in ALL_ALIASES:
         raise AppError(422, "unknown_alias", "The fallback alias is not a gateway role.")
     row = await session.get(Setting, "data_flow.allow_external")
@@ -596,6 +630,17 @@ async def set_data_flow(session: AsyncSession, policy: DataFlowPolicy) -> DataFl
     else:
         row.value = value
         row.updated_at = utcnow()
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="data_flow_changed",
+        object_type="setting",
+        object_id="data_flow.allow_external",
+        detail={
+            "allow_external": policy.allow_external,
+            "fallback_alias": policy.fallback_alias,
+        },
+    )
     await session.commit()
     return policy
 
@@ -610,7 +655,9 @@ async def get_role_budgets(session: AsyncSession) -> dict[str, float]:
     return {str(alias): float(limit) for alias, limit in dict(roles).items() if limit is not None}
 
 
-async def set_role_budgets(session: AsyncSession, roles: dict[str, float]) -> dict[str, float]:
+async def set_role_budgets(
+    session: AsyncSession, roles: dict[str, float], *, actor_id: str | None = None
+) -> dict[str, float]:
     clean: dict[str, float] = {}
     for alias, limit in roles.items():
         if alias not in ALL_ALIASES:
@@ -626,5 +673,13 @@ async def set_role_budgets(session: AsyncSession, roles: dict[str, float]) -> di
     else:
         row.value = value
         row.updated_at = utcnow()
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="role_budgets_changed",
+        object_type="setting",
+        object_id="budgets.roles",
+        detail={"roles": clean},
+    )
     await session.commit()
     return clean

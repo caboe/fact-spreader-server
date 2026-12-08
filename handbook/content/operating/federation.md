@@ -86,6 +86,12 @@ the change is audited. It does not apply when:
 If you turn four-eyes on later, adoption is suspended with a warning on the peer card;
 nothing is approved retroactively. It resumes when four-eyes is turned off.
 
+Adoption never overrides a local editorial decision: a document you rejected or withdrew
+returns to the queue for a human instead of being re-approved, and a document whose import
+carries the injection warning is not adopted. A peer summary that does not fit the summary
+schema is ignored (the document still arrives), and an invalid origin identifier skips only
+that document instead of blocking the sync.
+
 ## What arrives
 
 An imported document carries an **origin badge** in the queue, the peer's approval date,
@@ -121,7 +127,10 @@ normally if you want them gone.
 **Verify identity** re-reads the peer's instance document. If the instance identifier
 changed, or a key that was active disappears without a rotation entry, the peer is blocked
 with `peer_identity_changed`, an audit entry is written and its card shows the reason.
-Blocking stops future pulls; imported documents stay.
+Blocking stops future pulls; imported documents stay. A key that was published as retired is
+never made active again by a later refresh, and a failed key refresh keeps the block: the
+peer has to be re-registered by an operator. A sync that is running when you block the peer
+stops before its next page instead of importing the rest.
 
 A blocked peer is not unblocked automatically. Check with the peer operator what happened,
 confirm the new fingerprint, remove the registration and register the peer again. The new
@@ -130,7 +139,9 @@ duplicated.
 
 **Sync now** queues an immediate sync. Otherwise the worker syncs every 15 minutes
 (`FEDERATION_SYNC_INTERVAL_MINUTES`). A failing peer shows its last error and a consecutive
-failure count; the imported documents already held are unaffected. After five consecutive
+failure count; the imported documents already held are unaffected. If fetching one bundle
+fails with a temporary error, that document stays before the cursor and the next sync
+retries it; a document is not lost because the peer answered `503` once. After five consecutive
 failures the peer's circuit breaker pauses outbound calls for five minutes (`circuit_open`),
 then allows one attempt. A peer answers `429 rate_limited` when you exceed its limit; the
 sync client honours `Retry-After` and retries twice more on server errors or timeouts.

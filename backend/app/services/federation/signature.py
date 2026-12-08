@@ -71,6 +71,20 @@ def _query_value(url_query: str) -> str:
     return "?" + url_query
 
 
+def request_path(request: Request) -> str:
+    """Return the ``@path`` component exactly as the client sent it.
+
+    RFC 9421 signs the request-target path, not a decoded form of it. Starlette's
+    ``request.url.path`` is percent-decoded, so verifying against it lets a proxy that
+    decodes differently change the signed value; the raw path bytes are used instead
+    (finding FED-11).
+    """
+    raw = request.scope.get("raw_path")
+    if isinstance(raw, bytes) and raw:
+        return raw.decode("latin-1")
+    return request.url.path
+
+
 def _signature_base(*, method: str, authority: str, path: str, query: str, params: str) -> str:
     return "\n".join(
         (
@@ -198,7 +212,7 @@ def verify_request_signature(
     base = _signature_base(
         method=request.method,
         authority=expected_authority,
-        path=request.url.path,
+        path=request_path(request),
         query=_query_value(request.url.query),
         params=params,
     )

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
@@ -25,6 +26,14 @@ class CircuitOpenError(RuntimeError):
 
 class ResponseTooLargeError(RuntimeError):
     """The streamed response exceeded the caller's byte cap (finding H5)."""
+
+
+class UnsupportedContentEncoding(RuntimeError):
+    """The response uses a content encoding the capped reader refuses to guess about."""
+
+
+class InvalidCompressedResponse(RuntimeError):
+    """The declared content encoding could not be decoded."""
 
 
 @dataclass
@@ -148,15 +157,23 @@ class OutboundHTTP:
         headers: dict[str, str] | None = None,
         request_timeout: float | None = None,
         extensions: dict[str, Any] | None = None,
+        breaker_key: str | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
-        """Fetch a response, counting decoded bytes and aborting above ``max_bytes``.
+        """Fetch a response, decoding it ourselves under a hard byte cap.
 
-        ``httpx`` decompresses content streams before yielding them, so a gzip bomb is cut
-        off at the cap instead of being materialised at its expanded size. The whole read
-        is also bounded by one overall deadline, so a slow-drip server cannot hold a
-        request open indefinitely (findings H5).
+        The retest found that stacked ``Content-Encoding: gzip, gzip`` expanded 1.7 KiB to
+        1.7 GiB before the cap, because httpx decoded the body before yielding chunks. The
+        reader therefore asks for ``identity``, reads the *raw* bytes through a cap, and
+        decodes exactly one gzip/deflate layer with ``zlib.decompressobj(max_length)``.
+        Multiple or unknown encodings are refused rather than guessed about (finding H5b).
+
+        The whole read is also bounded by one overall deadline, so a slow-drip server
+        cannot hold a request open indefinitely.
         """
-        origin = str(httpx.URL(url).copy_with(path="", query=b""))
+        # The fetched URL is pinned to an IP for SSRF safety; the breaker must be keyed
+        # by the *public host* instead, otherwise five failures against one shared CDN
+        # address would block every site behind it (retest regression).
+        origin = breaker_key or str(httpx.URL(url).copy_with(path="", query=b""))
         breaker = self.breaker_for(origin)
         await breaker.allow()
         timeout = request_timeout or self._timeout
@@ -173,7 +190,10 @@ class OutboundHTTP:
                             trust_env=False,
                         ) as client,
                         client.stream(
-                            method, url, headers=headers, extensions=extensions
+                            method,
+                            url,
+                            headers={"Accept-Encoding": "identity", **(headers or {})},
+                            extensions=extensions,
                         ) as response,
                     ):
                         status = response.status_code
@@ -183,16 +203,33 @@ class OutboundHTTP:
                             # may itself be a bomb.
                             body = b""
                         else:
-                            chunks: list[bytes] = []
-                            total = 0
-                            async for chunk in response.aiter_bytes():
-                                total += len(chunk)
-                                if total > max_bytes:
+                            if response.is_stream_consumed:
+                                # A preloaded transport response has already applied
+                                # httpx's content decoding; use it as-is so a test double
+                                # is not decoded twice.
+                                try:
+                                    body = bytes(response.content)
+                                except httpx.HTTPError as exc:
+                                    raise InvalidCompressedResponse(
+                                        "The response could not be decompressed."
+                                    ) from exc
+                                if len(body) > max_bytes:
                                     raise ResponseTooLargeError(
-                                        "The response is larger than the configured cap."
+                                        "The response is larger than the cap."
                                     )
-                                chunks.append(chunk)
-                            body = b"".join(chunks)
+                            else:
+                                raw = bytearray()
+                                async for chunk in response.aiter_raw():
+                                    raw.extend(chunk)
+                                    if len(raw) > max_bytes:
+                                        raise ResponseTooLargeError(
+                                            "The compressed response is larger than the cap."
+                                        )
+                                body = _decode_content(
+                                    bytes(raw),
+                                    response_headers.get("content-encoding", ""),
+                                    max_bytes,
+                                )
                 if status >= 500 and attempt < self._retries:
                     await breaker.record_failure()
                     attempt += 1
@@ -221,3 +258,35 @@ class OutboundHTTP:
                 await asyncio.sleep(0.2 * attempt)
         assert last_error is not None
         raise last_error
+
+
+_WBITS_BY_ENCODING = {"gzip": zlib.MAX_WBITS | 16, "deflate": zlib.MAX_WBITS}
+
+
+def _decode_content(raw: bytes, encoding: str, max_bytes: int) -> bytes:
+    """Decode at most one gzip/deflate layer without ever materialising more than the cap."""
+    layers = [part.strip().lower() for part in encoding.split(",") if part.strip()]
+    if not layers or layers == ["identity"]:
+        if len(raw) > max_bytes:
+            raise ResponseTooLargeError("The response is larger than the configured cap.")
+        return raw
+    if len(layers) != 1 or layers[0] not in _WBITS_BY_ENCODING:
+        raise UnsupportedContentEncoding(
+            "Only a single gzip or deflate content encoding is accepted."
+        )
+    decompressor = zlib.decompressobj(_WBITS_BY_ENCODING[layers[0]])
+    out = bytearray()
+    data = raw
+    try:
+        while data:
+            remaining = max_bytes + 1 - len(out)
+            out.extend(decompressor.decompress(data, remaining))
+            if len(out) > max_bytes:
+                raise ResponseTooLargeError("The decoded response is larger than the cap.")
+            data = decompressor.unconsumed_tail
+        out.extend(decompressor.flush(max_bytes + 1 - len(out)))
+    except zlib.error as exc:
+        raise InvalidCompressedResponse("The response could not be decompressed.") from exc
+    if len(out) > max_bytes:
+        raise ResponseTooLargeError("The decoded response is larger than the cap.")
+    return bytes(out)

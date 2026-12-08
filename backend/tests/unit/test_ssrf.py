@@ -449,7 +449,17 @@ def test_fetch_readable_uses_ocr_for_a_scanned_pdf(
 
 @pytest.mark.parametrize(
     "address",
-    ["10.0.0.7", "127.0.0.1", "169.254.169.254", "fd00:ec2::254", "192.168.1.1"],
+    [
+        "10.0.0.7",
+        "127.0.0.1",
+        "169.254.169.254",
+        "fd00:ec2::254",
+        "192.168.1.1",
+        # IPv4-embedding IPv6 ranges: NAT64/6to4 can reach the encoded IPv4 host.
+        "64:ff9b::7f00:1",
+        "64:ff9b::a9fe:a9fe",
+        "2002:7f00:1::",
+    ],
 )
 def test_fetch_readable_refuses_a_private_resolution_before_connecting(address: str) -> None:
     """H1: a hostname answer in a private or link-local range is refused, not connected to."""
@@ -707,7 +717,7 @@ def test_the_circuit_breaker_is_shared_per_origin_across_instances() -> None:
     import httpx
     from app.core import http as http_module
     from app.core.config import Settings
-    from app.core.http import CircuitOpenError, OutboundHTTP
+    from app.core.http import OutboundHTTP
     from app.services import input_reader
 
     http_module._shared_breaker.cache_clear()
@@ -732,7 +742,9 @@ def test_the_circuit_breaker_is_shared_per_origin_across_instances() -> None:
                         transport=transport,
                     )
                 )
-        with pytest.raises(CircuitOpenError):
+        # The breaker is open; the reader maps it to a fetch error instead of letting
+        # CircuitOpenError escape as an unhandled 500 (retest regression).
+        with pytest.raises(UrlFetchError, match="temporarily unavailable"):
             asyncio.run(
                 input_reader.fetch_readable(
                     "https://public.example/report",

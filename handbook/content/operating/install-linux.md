@@ -120,7 +120,11 @@ Compose network. An empty `LIGHTRAG_AUTH_ACCOUNTS` or the stock `TOKEN_SECRET` m
 LightRAG report `auth_mode=disabled` and issue guest tokens, so both values are required.
 
 Set `APP_SECRET_KEY` once and keep it. It encrypts the provider keys stored in the
-database; changing it later makes those keys unreadable.
+database; changing it later makes those keys unreadable. The value shipped in the template
+is a placeholder and the backend refuses it at startup, so a copied `.env` does not start a
+working instance until you replace it. `APP_ENV=development` is only for the local plain-http
+editing loop: it turns the `Secure` session-cookie flag off, and it is the only mode that
+accepts the bundled default key.
 
 The provider keys in `.env.example` (`DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, and the
 `PROVIDER_*` values) are for the `make bootstrap` path. The setup wizard stores provider

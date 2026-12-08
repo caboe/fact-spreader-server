@@ -1,7 +1,9 @@
 """Retention jobs for context metadata, job events and terminal jobs.
 
-Context text is redacted from old results while the result row and its verdict stay; job
-events and terminal job rows without a result are deleted. Usage events older than the
+Context text is redacted from old results while the result row and its verdict stay. A
+terminal job older than the job retention period loses its payload (input text, URL,
+context) while the row keeps its state, result id and counts; terminal job rows without a
+result are deleted. Usage events older than the
 configured period are aggregated into monthly rollups (bucketed by user, consumer,
 provider and model), then the detail events are purged; the aggregate keeps costs and
 counts, never contents. Every run writes an audit row with counts, including a dry run.
@@ -15,7 +17,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +33,7 @@ class RetentionReport:
     contexts_redacted: int = 0
     job_events_deleted: int = 0
     jobs_deleted: int = 0
+    job_payloads_redacted: int = 0
     usage_events_rolled_up: int = 0
     usage_events_deleted: int = 0
     audit_entries_deleted: int = 0
@@ -41,6 +44,7 @@ class RetentionReport:
             "contexts_redacted": self.contexts_redacted,
             "job_events_deleted": self.job_events_deleted,
             "jobs_deleted": self.jobs_deleted,
+            "job_payloads_redacted": self.job_payloads_redacted,
             "usage_events_rolled_up": self.usage_events_rolled_up,
             "usage_events_deleted": self.usage_events_deleted,
             "audit_entries_deleted": self.audit_entries_deleted,
@@ -58,6 +62,7 @@ class RetentionStatus:
     contexts_due: int
     job_events_due: int
     jobs_due: int
+    job_payloads_due: int
     usage_events_due: int
     audit_entries_due: int
     last_run_at: datetime | None = None
@@ -73,11 +78,26 @@ class RetentionStatus:
             "contexts_due": self.contexts_due,
             "job_events_due": self.job_events_due,
             "jobs_due": self.jobs_due,
+            "job_payloads_due": self.job_payloads_due,
             "usage_events_due": self.usage_events_due,
             "audit_entries_due": self.audit_entries_due,
             "last_run_at": self.last_run_at,
             "last_run": self.last_run,
         }
+
+
+def _redactable_payload_clauses(cutoff: datetime) -> tuple[Any, ...]:
+    """Old terminal jobs that keep their row because a result references them.
+
+    A job without a result is deleted by the job retention rule, so redacting its payload
+    would be counted twice; only surviving rows lose their payload (finding M1).
+    """
+    return (
+        Job.created_at < cutoff,
+        Job.state.in_(["done", "failed", "cancelled"]),
+        exists().where(Result.job_id == Job.id),
+        Job.payload != func.jsonb_build_object(),
+    )
 
 
 async def retention_status(session: AsyncSession, settings: Settings) -> RetentionStatus:
@@ -115,6 +135,13 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
             )
         )
     ).scalar_one()
+    job_payloads_due = (
+        await session.execute(
+            select(func.count(Job.id)).where(
+                *_redactable_payload_clauses(job_cutoff),
+            )
+        )
+    ).scalar_one()
     usage_events_due = (
         await session.execute(
             select(func.count(UsageEvent.id)).where(UsageEvent.created_at < usage_cutoff)
@@ -142,6 +169,7 @@ async def retention_status(session: AsyncSession, settings: Settings) -> Retenti
         contexts_due=int(contexts_due),
         job_events_due=int(job_events_due),
         jobs_due=int(jobs_due),
+        job_payloads_due=int(job_payloads_due),
         usage_events_due=int(usage_events_due),
         audit_entries_due=int(audit_entries_due),
         last_run_at=last.created_at if last else None,
@@ -223,8 +251,17 @@ async def run_retention(
 
     job_ids = (await session.execute(job_query)).scalars().all()
     report.jobs_deleted = len(job_ids)
-    if job_ids and not dry_run:
-        await session.execute(delete(Job).where(Job.id.in_(job_ids)))
+    payload_query = select(Job.id).where(*_redactable_payload_clauses(job_cutoff))
+    payload_ids = (await session.execute(payload_query)).scalars().all()
+    report.job_payloads_redacted = len(payload_ids)
+    if not dry_run:
+        if job_ids:
+            await session.execute(delete(Job).where(Job.id.in_(job_ids)))
+        if payload_ids:
+            # Keep the row, its state, result id and attempts; only the input text, URL
+            # and context in the payload are context metadata with the job retention
+            # period (finding M1).
+            await session.execute(update(Job).where(Job.id.in_(payload_ids)).values(payload={}))
 
     audit_query = select(AuditLog.id).where(AuditLog.created_at < audit_cutoff)
     if dry_run:

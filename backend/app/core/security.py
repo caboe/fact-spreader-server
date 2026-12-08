@@ -72,6 +72,11 @@ def new_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+# Values shipped in `.env.example`, the handbook and the bootstrap defaults. They are never
+# a legitimate administrator password, and they pass a naive length check (retest M5).
+PLACEHOLDER_PASSWORD_MARKERS = ("replace-with", "change-me", "changeme", "your-password", "example")
+
+
 def validate_password(password: str, email: str) -> None:
     """Reject passwords an operator would otherwise leave on a fresh install."""
     if len(password) < 12:
@@ -86,3 +91,9 @@ def validate_password(password: str, email: str) -> None:
         raise AppError(422, "weak_password", "The password must not contain the email name.")
     if lowered in {"change-me-now", "changeme", "password", "password1234"}:
         raise AppError(422, "weak_password", "That password is too common.")
+    if any(marker in lowered for marker in PLACEHOLDER_PASSWORD_MARKERS):
+        raise AppError(
+            422,
+            "weak_password",
+            "That password is a template placeholder; choose your own.",
+        )

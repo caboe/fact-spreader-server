@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Any
@@ -59,6 +60,16 @@ class PdfOcr:
             "ocr_model": self.model,
             "ocr_truncated": self.truncated,
         }
+
+
+def pdf_page_count(data: bytes) -> int | None:
+    """Return the number of pages without extracting text, or ``None`` for a bad PDF."""
+    try:
+        from pypdf import PdfReader
+
+        return len(PdfReader(BytesIO(data)).pages)
+    except Exception:
+        return None
 
 
 def pdf_page_texts(data: bytes) -> list[str]:
@@ -122,7 +133,20 @@ async def ocr_pdf_pages(
             bitmap = None
             try:
                 page = document[number - 1]
-                bitmap = page.render(scale=PAGE_RENDER_SCALE)
+                width, height = page.get_size()
+                scale = PAGE_RENDER_SCALE
+                if width * height * scale * scale > settings.pdf_ocr_max_pixels:
+                    # Downscale instead of rendering the attacker's page size; a page that
+                    # would still be too large at a readable scale is skipped.
+                    scale = math.sqrt(settings.pdf_ocr_max_pixels / max(width * height, 1.0))
+                    if scale < 0.25:
+                        logger.warning(
+                            "pdf_ocr_page_too_large page=%s pixels=%s",
+                            number,
+                            int(width * height),
+                        )
+                        continue
+                bitmap = page.render(scale=scale)
                 image = bitmap.to_pil().convert("RGB")
                 buffer = BytesIO()
                 image.save(buffer, format="PNG", optimize=True)

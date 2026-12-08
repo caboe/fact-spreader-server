@@ -20,21 +20,23 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
 ) -> None:
     old = utcnow() - timedelta(days=200)
     async with app.state.db.session_factory() as session:
+        result_row_id = new_id("fc")
         job = Job(
             id=new_id("job"),
             kind="check",
             state="done",
-            payload={},
+            payload={"text": "A retained claim.", "source_url": "https://social.example/post/1"},
             progress=1.0,
             created_at=old,
             started_at=old,
             finished_at=old,
+            result_id=result_row_id,
         )
         no_result_job = Job(
             id=new_id("job"),
             kind="check",
             state="done",
-            payload={},
+            payload={"text": "An orphaned job payload."},
             progress=1.0,
             created_at=old,
             started_at=old,
@@ -44,7 +46,7 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         await session.flush()
         session.add(
             Result(
-                id=new_id("fc"),
+                id=result_row_id,
                 job_id=job.id,
                 version=1,
                 status="complete",
@@ -94,6 +96,7 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         session.add(old_audit)
         await session.commit()
         old_job_id = no_result_job.id
+        surviving_job_id = job.id
         old_audit_id = old_audit.id
         job_event_id = (
             await session.execute(select(JobEvent.id).where(JobEvent.job_id == no_result_job.id))
@@ -149,12 +152,16 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         report = await run_retention(session, settings, dry_run=True)
     assert report.dry_run is True
     assert report.contexts_redacted == 1
+    assert report.job_payloads_redacted == 1
     assert report.usage_events_rolled_up == 2
     assert report.audit_entries_deleted == 1
     async with app.state.db.session_factory() as session:
         untouched = await session.get(Result, result_id)
         assert untouched is not None
         assert untouched.input["context"] is not None
+        untouched_job = await session.get(Job, surviving_job_id)
+        assert untouched_job is not None
+        assert untouched_job.payload["text"] == "A retained claim."
         dry_audit = (
             (
                 await session.execute(
@@ -177,6 +184,7 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
     assert report.contexts_redacted == 1
     assert report.job_events_deleted == 1
     assert report.jobs_deleted == 1
+    assert report.job_payloads_redacted == 1
     assert report.audit_entries_deleted == 1
     async with app.state.db.session_factory() as session:
         result = await session.get(Result, result_id)
@@ -186,6 +194,11 @@ async def test_retention_redacts_old_context_and_deletes_old_job_events(
         assert result.input["context"] is None
         assert result.input["context_redacted"] is True
         assert await session.get(Job, old_job_id) is None
+        retained_job = await session.get(Job, surviving_job_id)
+        assert retained_job is not None
+        assert retained_job.payload == {}
+        assert retained_job.state == "done"
+        assert retained_job.result_id == result_id
         rollups = (await session.execute(select(UsageRollup))).scalars().all()
         assert len(rollups) == 1
         assert rollups[0].events == 2
@@ -207,7 +220,7 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
             id=new_id("job"),
             kind="check",
             state="done",
-            payload={},
+            payload={"text": "A retained claim.", "context": {"messages": []}},
             progress=1.0,
             created_at=old,
             started_at=old,
@@ -255,6 +268,7 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
     assert status["context_retention_days"] == 90
     assert status["audit_retention_days"] == 365
     assert status["contexts_due"] >= 1
+    assert status["job_payloads_due"] >= 1
     assert status["audit_entries_due"] >= 0
     assert status["last_run_at"] is None
 
@@ -262,6 +276,7 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
     assert dry.status_code == 200
     assert dry.json()["dry_run"] is True
     assert dry.json()["contexts_redacted"] >= 1
+    assert dry.json()["job_payloads_redacted"] >= 1
 
     async with app.state.db.session_factory() as session:
         kept = (await session.execute(select(Result).where(Result.id == result_id))).scalar_one()
@@ -270,6 +285,7 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
     real = await client.post("/v1/config/retention/run", json={"dry_run": False})
     assert real.status_code == 200
     assert real.json()["dry_run"] is False
+    assert real.json()["job_payloads_redacted"] >= 1
 
     async with app.state.db.session_factory() as session:
         redacted = (
@@ -296,3 +312,4 @@ async def test_retention_status_and_run_are_exposed_to_config_managers(
     assert after.status_code == 200
     assert after.json()["last_run_at"] is not None
     assert after.json()["last_run"]["dry_run"] is False
+    assert after.json()["last_run"]["job_payloads_redacted"] >= 1

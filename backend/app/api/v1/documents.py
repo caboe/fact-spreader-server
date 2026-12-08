@@ -603,9 +603,14 @@ async def reject_document(
     if document.state not in {"received", "ready", "warning", "parsed", "approved"}:
         raise AppError(409, "invalid_state", "The document cannot be rejected in this state.")
     now = utcnow()
+    previous_state = document.state
     document.state = "rejected"
     document.notes = body.reason
     document.updated_at = now
+    if previous_state in {"approved", "indexing", "indexed"}:
+        # A rejected approved document must leave the peers' corpora too; without this
+        # tombstone a peer keeps serving it as evidence (retest H6).
+        await record_document_change(session, document=document, deleted=True)
     # Rejection may follow an approval whose index job is still queued; that job must not
     # publish the document later (H6).
     cancelled_jobs = await cancel_queued_index_jobs(
@@ -1276,9 +1281,12 @@ async def reject_batch(
             results.append({"document_id": document_id, "error": "not_found"})
             continue
         now = utcnow()
+        previous_state = document.state
         document.state = "rejected"
         document.notes = body.reason
         document.updated_at = now
+        if previous_state in {"approved", "indexing", "indexed"}:
+            await record_document_change(session, document=document, deleted=True)
         # A bulk rejection can hit a document whose approval index job is still queued.
         cancelled_jobs = await cancel_queued_index_jobs(
             session, document.id, reason="document_rejected"

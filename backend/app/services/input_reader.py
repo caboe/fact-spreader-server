@@ -29,7 +29,13 @@ from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 import httpx
 
 from app.core.config import Settings
-from app.core.http import OutboundHTTP, ResponseTooLargeError
+from app.core.http import (
+    CircuitOpenError,
+    InvalidCompressedResponse,
+    OutboundHTTP,
+    ResponseTooLargeError,
+    UnsupportedContentEncoding,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -130,11 +136,23 @@ def _split_checked_url(url: str) -> tuple[SplitResult, str, int]:
     return parsed, host, port or (443 if parsed.scheme == "https" else 80)
 
 
+# IPv6 ranges whose payload is an IPv4 address. On a NAT64/6to4 network they can encode
+# loopback or a metadata address that the raw address check would not see (retest H1
+# residual).
+_EMBEDDED_V4_NETWORKS = tuple(
+    ipaddress.ip_network(cidr) for cidr in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "::/96")
+)
+
+
 def _refuse_non_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
     """Refuse one resolved address; IPv4-mapped IPv6 answers are judged as IPv4."""
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         _refuse_non_public(address.ipv4_mapped)
         return
+    if isinstance(address, ipaddress.IPv6Address) and any(
+        address in network for network in _EMBEDDED_V4_NETWORKS
+    ):
+        raise UrlSafetyError("The URL resolves to an IPv4-embedding IPv6 address.")
     if str(address) in _METADATA_ADDRESSES or address.is_link_local:
         raise UrlSafetyError("The URL resolves to a link-local or metadata address.")
     if not address.is_global:
@@ -273,9 +291,19 @@ async def fetch_readable(
                 max_bytes=settings.url_fetch_max_bytes,
                 headers={"User-Agent": _USER_AGENT, **pinned_headers},
                 extensions=extensions,
+                breaker_key=urlsplit(current).hostname or current,
             )
         except ResponseTooLargeError as exc:
             raise UrlFetchError("The URL response is too large.") from exc
+        except UnsupportedContentEncoding as exc:
+            raise UrlFetchError("The URL uses an unsupported content encoding.") from exc
+        except InvalidCompressedResponse as exc:
+            raise UrlFetchError("The URL response could not be decompressed.") from exc
+        except CircuitOpenError as exc:
+            # A broken site must not surface as a 500 for the whole check.
+            raise UrlFetchError("The URL is temporarily unavailable.") from exc
+        except httpx.InvalidURL as exc:
+            raise UrlFetchError("The URL is invalid.") from exc
         except httpx.HTTPError as exc:
             raise UrlFetchError(f"The URL could not be fetched: {type(exc).__name__}.") from exc
         if status in {301, 302, 303, 307, 308}:
@@ -455,7 +483,12 @@ def read_file_bytes_with_meta(
 
 
 def _check_zip_bomb(content: bytes, settings: Settings | None) -> None:
-    """Refuse a ZIP container whose declared expansion is implausible (finding H5)."""
+    """Refuse a ZIP container whose real expansion is implausible (retest H5d).
+
+    The central directory's declared sizes are attacker-controlled, so the guard reads
+    each member through ``archive.open`` with a hard cap and counts the bytes that are
+    actually produced. A member is never materialised beyond the remaining budget.
+    """
     if settings is None:
         return
     import zipfile
@@ -464,15 +497,24 @@ def _check_zip_bomb(content: bytes, settings: Settings | None) -> None:
         with zipfile.ZipFile(BytesIO(content)) as archive:
             uncompressed = 0
             for info in archive.infolist():
-                uncompressed += max(0, info.file_size)
-                if uncompressed > settings.docx_max_uncompressed_bytes:
-                    raise UrlFetchError("The DOCX expands to too much data.")
-            compressed = max(1, len(content))
-            if uncompressed > compressed * settings.zip_max_compression_ratio:
+                if info.is_dir():
+                    continue
+                compressed_entry = max(1, info.compress_size)
+                if info.file_size > compressed_entry * settings.zip_max_compression_ratio:
+                    raise UrlFetchError("The DOCX has an implausible compression ratio.")
+                with archive.open(info) as member:
+                    while True:
+                        chunk = member.read(64 * 1024)
+                        if not chunk:
+                            break
+                        uncompressed += len(chunk)
+                        if uncompressed > settings.docx_max_uncompressed_bytes:
+                            raise UrlFetchError("The DOCX expands to too much data.")
+            if uncompressed > max(1, len(content)) * settings.zip_max_compression_ratio:
                 raise UrlFetchError("The DOCX has an implausible compression ratio.")
     except UrlFetchError:
         raise
-    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+    except (zipfile.BadZipFile, OSError, ValueError, RuntimeError) as exc:
         raise UrlFetchError("The DOCX could not be parsed.") from exc
 
 

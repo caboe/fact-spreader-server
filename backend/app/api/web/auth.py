@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -56,6 +57,18 @@ async def _limit(request: Request, key: str, limit: int) -> None:
         await limiter.hit(key, limit=limit)
 
 
+async def _check(request: Request, key: str, limit: int) -> None:
+    limiter = getattr(request.app.state, "auth_limiter", None)
+    if limiter is not None:
+        await limiter.check(key, limit=limit)
+
+
+async def _reset(request: Request, key: str) -> None:
+    limiter = getattr(request.app.state, "auth_limiter", None)
+    if limiter is not None:
+        await limiter.reset(key)
+
+
 def _audit(session: AsyncSession, *, actor_id: str, action: str) -> None:
     session.add(
         AuditLog(
@@ -104,21 +117,46 @@ async def login(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> JSONResponse:
     email = body.email.casefold().strip()
-    await _limit(request, f"login:ip:{_client_ip(request)}", LOGIN_PER_IP_MINUTE)
-    await _limit(request, f"login:email:{email}", LOGIN_PER_EMAIL_MINUTE)
+    ip_key = f"login:ip:{_client_ip(request)}"
+    email_key = f"login:email:{email}"
+    # Only failures consume the budget, and the per-email budget is never consulted
+    # before a correct password. Otherwise anyone could lock a known account out with
+    # junk logins (regression reported by the 2026-12-07 retest).
+    await _check(request, ip_key, LOGIN_PER_IP_MINUTE)
+
+    async def _failed_attempt() -> None:
+        try:
+            await _limit(request, ip_key, LOGIN_PER_IP_MINUTE)
+            await _limit(request, email_key, LOGIN_PER_EMAIL_MINUTE)
+        except AppError as exc:
+            if exc.status == 429 and user_for_audit is not None:
+                _audit(session, actor_id=user_for_audit.id, action="auth_rate_limited")
+                await session.commit()
+            raise
+
     user = await authenticate_password(session, email, body.password)
+    user_for_audit = user
     if user is None:
+        await _failed_attempt()
         raise AppError(401, "invalid_credentials", "Email or password is incorrect.")
     effective = effective_permissions(user)
     setup_required = totp_required(effective) and not user.totp_enabled
     if user.totp_enabled:
+        # The same 401 and detail are used for a wrong password, a missing code and a
+        # wrong code. A distinct 403 "totp_required" told an attacker that the password
+        # was correct (retest M2 password oracle).
+        invalid = AppError(401, "invalid_credentials", "Email or password is incorrect.")
         if not body.totp_code:
-            raise AppError(403, "totp_required", "A TOTP code is required for this account.")
+            await _failed_attempt()
+            raise invalid
         valid, recovery = verify_totp(user, body.totp_code, request.app.state.settings)
         if not valid:
-            raise AppError(401, "invalid_totp", "The TOTP or recovery code is invalid.")
+            await _failed_attempt()
+            raise invalid
         if recovery:
             _audit(session, actor_id=user.id, action="recovery_code_used")
+    await _reset(request, email_key)
+    _audit(session, actor_id=user.id, action="user_login")
     client = request.client.host if request.client else "unknown"
     _token, raw, csrf = await create_session(
         session,
@@ -146,7 +184,7 @@ async def login(
         SESSION_COOKIE,
         raw,
         httponly=True,
-        secure=request.app.state.settings.is_production,
+        secure=request.app.state.settings.session_cookie_secure,
         samesite="lax",
         max_age=SESSION_HOURS * 3600,
         path="/",
@@ -207,10 +245,17 @@ async def logout(
             )
         ).scalar_one_or_none()
         if row is not None:
+            csrf = request.headers.get("X-CSRF-Token", "")
+            if not csrf or not hmac.compare_digest(csrf, row.csrf_token):
+                # Logout is state-changing and was the only cookie mutation without a CSRF
+                # check (retest low finding).
+                raise AppError(403, "csrf_failed", "The CSRF token is missing or invalid.")
             row.revoked_at = utcnow()
+            _audit(session, actor_id=row.user_id, action="user_logout")
             await session.commit()
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.headers["Clear-Site-Data"] = '"cache", "cookies", "storage"'
     return response
 
 

@@ -6900,6 +6900,10 @@
             "title": "Job Events Deleted",
             "type": "integer"
           },
+          "job_payloads_redacted": {
+            "title": "Job Payloads Redacted",
+            "type": "integer"
+          },
           "jobs_deleted": {
             "title": "Jobs Deleted",
             "type": "integer"
@@ -6917,6 +6921,7 @@
           "contexts_redacted",
           "job_events_deleted",
           "jobs_deleted",
+          "job_payloads_redacted",
           "usage_events_rolled_up",
           "usage_events_deleted",
           "audit_entries_deleted",
@@ -6949,6 +6954,10 @@
           },
           "job_events_due": {
             "title": "Job Events Due",
+            "type": "integer"
+          },
+          "job_payloads_due": {
+            "title": "Job Payloads Due",
             "type": "integer"
           },
           "job_retention_days": {
@@ -7001,6 +7010,7 @@
           "contexts_due",
           "job_events_due",
           "jobs_due",
+          "job_payloads_due",
           "usage_events_due",
           "audit_entries_due"
         ],

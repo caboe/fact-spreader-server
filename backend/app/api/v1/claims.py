@@ -44,10 +44,13 @@ def _is_blocked(row: Result) -> bool:
 def _archive_input(payload: dict[str, Any], row: Result, principal: Principal) -> dict[str, Any]:
     """Redact the archive's context metadata for callers without ``quality:read``.
 
-    PROTOCOL §3: ``input.context.author`` and ``input.url`` are redacted for those callers;
-    the claim text, verdict and evidence stay public. A file name is context metadata too
-    and is withheld for the same reason. A blocked input (``sexual_minors``) is not
-    published at all: the archive keeps the refusal record, not the text (finding M1).
+    PROTOCOL §3: the input context, ``input.url`` and ``input.file_name`` are context
+    metadata and are withheld for those callers; the claim text, verdict and evidence stay
+    public. The stored context is ``{"messages": [...]}`` whose text can name the post
+    author, so the whole context is removed — filtering the separate ``author`` key alone
+    left the author name in the message bodies (finding M1). A blocked input
+    (``sexual_minors``) is not published at all: the archive keeps the refusal record, not
+    the text.
     """
     if _is_blocked(row):
         return {
@@ -62,10 +65,7 @@ def _archive_input(payload: dict[str, Any], row: Result, principal: Principal) -
     redacted = dict(payload)
     redacted["url"] = None
     redacted["file_name"] = None
-    context = redacted.get("context")
-    if isinstance(context, dict):
-        context = {key: value for key, value in context.items() if key != "author"}
-        redacted["context"] = context or None
+    redacted["context"] = None
     return redacted
 
 
@@ -138,7 +138,12 @@ async def list_claims(
     if mine:
         statement = statement.where(Result.user_id == principal.user_id)
     if query:
-        statement = statement.where(Result.input["text"].astext.ilike(f"%{query}%"))
+        # A blocked input is never published, and its stored text must not be usable as a
+        # search oracle over the archive (finding M1).
+        statement = statement.where(
+            func.coalesce(Result.moderation["action"].astext, "") != "block",
+            Result.input["text"].astext.ilike(f"%{query}%"),
+        )
     if cursor:
         statement = statement.where(Result.id < cursor)
     rows = (

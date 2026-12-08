@@ -44,8 +44,8 @@ async def test_totp_enrollment_then_login_requires_a_code_or_recovery_code(app: 
             "/api/auth/login",
             json={"email": "admin@test.invalid", "password": "correct-horse-battery-9"},
         )
-        assert missing.status_code == 403
-        assert missing.json()["code"] == "totp_required"
+        assert missing.status_code == 401
+        assert missing.json()["code"] == "invalid_credentials"
         wrong = await fresh.post(
             "/api/auth/login",
             json={
@@ -55,7 +55,7 @@ async def test_totp_enrollment_then_login_requires_a_code_or_recovery_code(app: 
             },
         )
         assert wrong.status_code == 401
-        assert wrong.json()["code"] == "invalid_totp"
+        assert wrong.json()["code"] == "invalid_credentials"
         code = pyotp.TOTP(secret).now()
         valid = await fresh.post(
             "/api/auth/login",
@@ -632,6 +632,59 @@ async def test_login_and_totp_attempts_are_rate_limited(app: Any) -> None:
         assert limited.status_code == 429
         assert limited.json()["code"] == "rate_limited"
         assert "Retry-After" in limited.headers
+
+
+@pytest.mark.asyncio
+async def test_failed_logins_do_not_lock_out_a_correct_password(app: Any) -> None:
+    """Retest regression: junk requests must not lock the account out."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        for _ in range(8):
+            wrong = await client.post(
+                "/api/auth/login",
+                json={"email": "admin@test.invalid", "password": "definitely-wrong"},
+            )
+            assert wrong.status_code == 401
+        # The per-email budget is exhausted for failures, but a correct password from the
+        # same IP still logs in (successful logins are not counted).
+        correct = await client.post(
+            "/api/auth/login",
+            json={"email": "admin@test.invalid", "password": "correct-horse-battery-9"},
+        )
+        assert correct.status_code == 200, correct.text
+
+
+@pytest.mark.asyncio
+async def test_devices_manage_requires_totp_and_device_tokens_cannot_mint(app: Any) -> None:
+    """Retest M4: no grandchild device token, and the operator permission is TOTP-gated."""
+    admin = await _logged_in(app, email="admin@test.invalid", password="correct-horse-battery-9")
+    try:
+        # Before TOTP enrolment devices:manage is stripped from the session, so a token
+        # requesting it is an escalation (the permission is TOTP-gated).
+        blocked = await admin.post(
+            "/v1/devices",
+            json={"name": "operator device", "permissions": ["devices:manage", "claims:submit"]},
+        )
+        assert blocked.status_code == 403
+        assert blocked.json()["code"] == "permission_denied"
+        await _enroll_totp(admin, "correct-horse-battery-9")
+        created = await admin.post(
+            "/v1/devices",
+            json={"name": "operator device", "permissions": ["devices:manage", "claims:submit"]},
+        )
+        assert created.status_code == 201, created.text
+        device_token = created.json()["token"]
+    finally:
+        await admin.aclose()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {device_token}"},
+    ) as device_client:
+        grandchild = await device_client.post("/v1/devices", json={"name": "grandchild"})
+        assert grandchild.status_code == 403
+        assert grandchild.json()["code"] == "permission_denied"
 
 
 @pytest.mark.asyncio

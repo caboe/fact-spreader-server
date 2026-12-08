@@ -150,7 +150,7 @@ async def create_model(
     principal: ConfigManage,
     session: SessionDep,
 ) -> ModelInfo:
-    return await registry.create_model(session, body)
+    return await registry.create_model(session, body, actor_id=principal.user_id)
 
 
 @router.patch("/models/{model_id}", response_model=ModelInfo)
@@ -160,7 +160,7 @@ async def update_model(
     principal: ConfigManage,
     session: SessionDep,
 ) -> ModelInfo:
-    return await registry.update_model(session, model_id, body)
+    return await registry.update_model(session, model_id, body, actor_id=principal.user_id)
 
 
 @router.post("/models/{model_id}/probe", response_model=CapabilityProbeReport)
@@ -172,7 +172,11 @@ async def probe_model(
     session: SessionDep,
 ) -> CapabilityProbeReport:
     return await registry.probe_model(
-        session, request.app.state.settings, model_id, body.capabilities
+        session,
+        request.app.state.settings,
+        model_id,
+        body.capabilities,
+        actor_id=principal.user_id,
     )
 
 
@@ -188,7 +192,7 @@ async def assign_role(
     principal: ConfigManage,
     session: SessionDep,
 ) -> RoleInfo:
-    return await registry.assign_role(session, alias, body.model_id)
+    return await registry.assign_role(session, alias, body.model_id, actor_id=principal.user_id)
 
 
 @router.get("/data-flow", response_model=DataFlowPolicy)
@@ -202,7 +206,7 @@ async def set_data_flow(
     principal: ConfigManage,
     session: SessionDep,
 ) -> DataFlowPolicy:
-    return await registry.set_data_flow(session, body)
+    return await registry.set_data_flow(session, body, actor_id=principal.user_id)
 
 
 _AUDIT_DETAIL_DROP = ("password", "secret", "token", "hash")
@@ -793,7 +797,9 @@ async def get_budgets(principal: ConfigManage, session: SessionDep) -> RoleBudge
 async def set_budgets(
     body: RoleBudgets, principal: ConfigManage, session: SessionDep
 ) -> RoleBudgets:
-    return RoleBudgets(roles=await registry.set_role_budgets(session, body.roles))
+    return RoleBudgets(
+        roles=await registry.set_role_budgets(session, body.roles, actor_id=principal.user_id)
+    )
 
 
 @router.get("/retention", response_model=RetentionStatus)

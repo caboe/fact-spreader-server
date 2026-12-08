@@ -25,7 +25,7 @@ from app.contracts.api import (
     PipelineInfo,
     WarningInfo,
 )
-from app.contracts.enums import JobState, TurnType
+from app.contracts.enums import JobState, ModerationAction, TurnType
 from app.core.config import Settings
 from app.core.ids import new_id, utcnow
 from app.db.models import Document, Instance, ModerationEvent, Result, UsageEvent
@@ -405,10 +405,17 @@ async def run_check_job(
     job_row.progress = 1.0
     job_row.finished_at = utcnow()
     await session.flush()
-    injection_flagged = any(warning.code == "prompt_injection" for warning in result.warnings)
+    injection_flagged = (
+        "prompt_injection" in result.moderation.categories
+        or result.moderation.action == ModerationAction.BLOCK
+    )
     if result.status == "complete" and not result.preliminary and not injection_flagged:
-        # A shared semantic cache entry is served to other users; an injection-flagged
-        # result must not become someone else's preliminary answer (finding M7).
+        # A shared semantic cache entry is served to other users. The pipeline records an
+        # injection attempt in ``result.moderation.categories``, not in a warning code, so
+        # the guard keys on the moderation signal itself: a flagged input must not become
+        # someone else's preliminary answer (finding M7). A blocked input cannot reach
+        # this line (the refusal result is not ``complete``), but the action check keeps
+        # the cache safe if that ever changes.
         await remember_claim(
             session,
             LLMClient(settings, consumer="cache", api_key_id=api_key_id),

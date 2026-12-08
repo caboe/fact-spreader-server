@@ -9,12 +9,13 @@ otherwise the lists are returned with ``summary_consistency_failed`` and no part
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
@@ -36,8 +37,11 @@ from app.llm.aliases import FS_CHAT, FS_VERIFY
 from app.llm.client import LLMError, StructuredLLM
 from app.retrieval.lightrag import RetrievalChunk
 from app.retrieval.relevance import RelevantRetriever
+from app.services.chunk_integrity import chunk_matches_version
 from app.services.publishers import grade_at_least
 from app.services.source_refs import parse_source
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -292,6 +296,15 @@ class ResearchService:
     async def _document_for_chunk(
         self, chunk: RetrievalChunk
     ) -> tuple[Document, DocumentVersion] | None:
+        """Resolve a retrieved chunk to the approved document it claims to come from.
+
+        The reference in ``file_path`` is only a claim: LightRAG content is not trusted. The
+        chunk is accepted only when ``chunk_matches_version`` holds, i.e. the reference
+        parses, it points at the *current* approved version (version number and content
+        hash), and the chunk text occurs verbatim in that version's Markdown. Research used
+        to accept any chunk whose document was approved, so a forged or superseded chunk
+        was served with the approved document's title, publisher and grade (retest H2).
+        """
         source = parse_source(chunk.file_path)
         if source is None:
             return None
@@ -309,7 +322,11 @@ class ResearchService:
         if row is None:
             return None
         version, document = row
-        if document.deleted or document.state not in {"approved", "indexed"}:
+        if not chunk_matches_version(chunk.content, document, version):
+            logger.warning(
+                "lightrag_chunk_unverified",
+                extra={"event": "research", "file_path": (chunk.file_path or "")[:200]},
+            )
             return None
         return document, version
 
@@ -336,11 +353,14 @@ class ResearchService:
         if not words:
             return []
         clauses = [Result.input["text"].astext.ilike(f"%{word}%") for word in words]
+        # A blocked input (sexual_minors) is never published; its stored text must not be
+        # reachable through the archive hits of /v1/search (finding M1).
+        not_blocked = func.coalesce(Result.moderation["action"].astext, "") != "block"
         rows = (
             (
                 await self.session.execute(
                     select(Result)
-                    .where(Result.deleted.is_(False), or_(*clauses))
+                    .where(Result.deleted.is_(False), not_blocked, or_(*clauses))
                     .order_by(Result.created_at.desc())
                     .limit(5)
                 )

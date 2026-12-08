@@ -28,6 +28,7 @@ from app.contracts.api import (
 from app.db.models import Document, DocumentVersion
 from app.retrieval.lightrag import RetrievalChunk
 from app.retrieval.relevance import RelevantRetriever
+from app.services.chunk_integrity import chunk_matches_version
 from app.services.source_refs import parse_source, parse_sources
 
 
@@ -73,8 +74,15 @@ class RawRetrievalService:
         dropped_chunks = 0
         for chunk in result.chunks:
             source = parse_source(chunk.file_path)
-            document = live.get(source) if source is not None else None
-            if source is None or document is None:
+            resolved = live.get(source) if source is not None else None
+            document = resolved[0] if resolved is not None else None
+            version = resolved[1] if resolved is not None else None
+            if (
+                source is None
+                or document is None
+                or version is None
+                or not chunk_matches_version(chunk.content, document, version)
+            ):
                 dropped_chunks += 1
                 continue
             key = (document.id, source[1])
@@ -119,7 +127,7 @@ class RawRetrievalService:
 
     async def _live_documents(
         self, sources: set[tuple[str, int]]
-    ) -> dict[tuple[str, int], Document]:
+    ) -> dict[tuple[str, int], tuple[Document, DocumentVersion]]:
         if not sources:
             return {}
         rows = (
@@ -129,7 +137,7 @@ class RawRetrievalService:
                 .where(DocumentVersion.document_id.in_({source[0] for source in sources}))
             )
         ).all()
-        live: dict[tuple[str, int], Document] = {}
+        live: dict[tuple[str, int], tuple[Document, DocumentVersion]] = {}
         for version, document in rows:
             key = (document.id, version.version)
             if (
@@ -137,7 +145,7 @@ class RawRetrievalService:
                 and not document.deleted
                 and document.state in {"approved", "indexed"}
             ):
-                live[key] = document
+                live[key] = (document, version)
         return live
 
     @staticmethod
@@ -169,7 +177,7 @@ class RawRetrievalService:
 
     @staticmethod
     def _live_graph(
-        items: list[dict[str, Any]], live: dict[tuple[str, int], Document]
+        items: list[dict[str, Any]], live: dict[tuple[str, int], tuple[Document, DocumentVersion]]
     ) -> tuple[list[dict[str, Any]], int]:
         kept: list[dict[str, Any]] = []
         dropped = 0

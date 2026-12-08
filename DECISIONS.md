@@ -2376,3 +2376,134 @@ for explicit entries and (where named) human confirmation.
 
 **Rejected:** one large unreviewable change; marking the audit complete because the high
 findings are closed.
+
+## D131 — The 0.3.0 fix round regressed worker egress, login lockout and breaker handling
+
+**What:** The retest of `a50cbff` (0.3.0) found three regressions introduced by D117–D129,
+fixed in this round:
+1. the worker was attached only to the `internal` network, so federation sync and peer
+   fetches had no egress. The worker now shares the non-internal `edge` network with the
+   backend; Redis and LightRAG got separate internal networks (`cache`, `internal`) so the
+   data plane is not flat. `make compose-check` asserts the network sets.
+2. the login limiter counted every attempt before authentication and keyed the budget by
+   email, so junk requests could lock a known account out. Only failed attempts are
+   counted, a correct password never consults the per-email budget, and the IP budget was
+   raised to a shared-NAT-safe value. The TOTP password oracle (distinct 403 only for a
+   correct password) is gone: missing and wrong codes return the same 401 as a wrong
+   password.
+3. the circuit breaker (now actually opening after D118) escaped `CircuitOpenError` as a
+   500 in the LLM/LightRAG clients and URL fetch, and it was keyed by the pinned SSRF IP,
+   so five failures against one shared CDN address could block every site behind it. The
+   breaker maps to a 503 and URL fetches key it by the public host. `FORWARDED_ALLOW_IPS`
+   is narrowed from `*` to Docker/loopback ranges.
+
+**Why:** these were operational/security regressions of the previous round, not new audit
+findings; leaving them would have meant a security release that broke federation and could
+be used to deny logins. The retest has the PoCs; the new tests in `test_auth.py`,
+`test_ssrf.py`, `test_security_hardening.py` and `test_check_compose.py` cover the fixed
+behaviour.
+
+**Rejected:** reverting the breaker/pinning work (the SSRF fix stays); removing the per-IP
+limit entirely (a shared NAT needs a high cap, not none); keeping the old 403 TOTP code for
+UX (the login form already shows the code field, so a generic 401 is acceptable).
+
+## D132 — Retest round: H5 scope/encoding, H2 retrieval integrity, M1/M7 and federation
+
+**What:** Additional fixes from the retest, beyond D131:
+- H5: the 220 MB Caddy/ASGI body cap applies only to the exact `POST /v1/documents/batches`
+  route (32 MB for a single document or fact-check upload, 2 MB elsewhere); stacked
+  `Content-Encoding` is refused and one gzip/deflate layer is decoded by us with
+  `decompressobj(max_length)`; OCR page renders are pixel-capped; DOCX and batch ZIP
+  expansion is measured from the actually decompressed bytes instead of the header's
+  declared sizes; batch estimates stop at the page cap.
+- H2: `/v1/search` and `/v1/retrieval` now use the shared `chunk_integrity` rule (exact
+  source, current version/content hash, at least a two-word verbatim fragment) like the
+  check pipeline; rejecting an approved document writes a peer tombstone (H6); NAT64/6to4
+  embedded IPv4 addresses are refused (H1 residual).
+- M1/M7: archive `context` is withheld entirely without `quality:read`; blocked results are
+  excluded from archive queries and search; the fast cache clears foreign
+  statements/spans/flags; old job payloads are redacted by retention; the semantic-cache
+  guard uses the moderation injection category; delimiter escaping is
+  case/whitespace/full-width-insensitive and also applies to moderation, candidate and
+  judge prompts.
+- M3/M4/M5/M6/M12 and cheap lows: PATCH hierarchy, no device-to-device minting, key-bound
+  device limits, TOTP-gated `devices:manage`, placeholder/entropy secret guard, production
+  `APP_ENV` default, registry audit rows, local file modes, logout CSRF +
+  `Clear-Site-Data`, constant-time CSRF, CORS wildcard refusal, LightRAG error bodies kept
+  out of job errors, CSV sidecar errors, last-admin denied permissions, auth audit rows.
+- Federation retest: FED-5/7/9/11/12/14/15 fixed; FED-16/17 address guard; signature uses
+  the raw request target. See PROTOCOL §17 and the tests in
+  `tests/unit/test_federation_*` / `tests/integration/test_federation_harness.py`.
+
+**Why:** the retest's priority list (section 5) and the unprotected surfaces it identified.
+The previous decision D130 kept the covered items deferred; this round closes them except
+the explicit list in D133.
+
+**Rejected:** lowering the batch size contract (PROTOCOL §2 says 200 MB); accepting only
+`identity` content encoding (breaks normal gzip sites); blocking all auto-adoption (review
+remains the default, adoption is an audited editor policy).
+
+## D133 — What the retest still leaves open, and why
+
+**What:** The following retest findings are **not** fixed in this round and are not hidden:
+- IAM/identity: the global `/v1` token bucket with the protocol's `RateLimit-*` headers
+  (M2), per-secret key derivation instead of one Fernet key (M5), a migration that
+  invalidates pre-fix 40-bit recovery codes and pre-fix device tokens (the retest's info
+  item; silently revoking credentials would lock users out — it needs a release note and a
+  decision), device-token expiry, and legacy URL rows are neutralised on output but not
+  rewritten.
+- Delivery: moderation before *every* paid vision call, research/batch budgets, a budget
+  reservation, and OpenAI `max_tokens` capping (M8); CSP without `unsafe-inline` and the
+  remaining CSP/HSTS rollout details; database role separation, current Postgres/pgvector/
+  Python images (M11); CI action SHA-pinning, image signing/digests (M14); Caddy/Starlette/
+  cryptography/SvelteKit version bumps.
+- Federation: FED-3/4/6/8 remain deferred from D130 (response signing, pre-auth fetch
+  amplification — the retest re-confirmed it reproduces, sync size/time/page caps,
+  trust-cap on evidence), and FED-10 (serving bundles spends instance budget on summaries)
+  needs a budget-policy decision.
+- Parsing still runs in the request/worker process, bounded by the new caps; moving it to a
+  resource-limited subprocess remains the follow-up. The HTML article recovery can still be
+  quadratic on adversarial input.
+- The retest's "host ports stop working on an internal network" note did not reproduce on
+  this Docker (a published loopback port on an `internal` network answered); no compose
+  change was made for it. `backup-test.sh` still waits on the published loopback health
+  port of its disposable project.
+
+**Why:** each item changes deployment, a credential contract or provider behaviour and
+needs its own tested slice; the retest itself marks several of them ⏸. Listing them here
+keeps the security document honest (AGENTS.md "say what actually ran").
+
+**Rejected:** closing the audit by claiming all findings fixed; a big unverifiable change;
+silently invalidating user credentials in a migration.
+
+## D134 — The second retest round closes three follow-ups before the release
+
+**What:** the retest of the round-1 fixes (`.local/SECURITY_RETEST2_2026-12-07.md`) found
+three items that could not wait for the next slice:
+1. `/v1/search` did not call the shared chunk-integrity rule. `ResearchService` resolved a
+   chunk to an approved document without checking that the referenced version was current,
+   that its content hash matched or that the chunk text occurred in it, so a forged or
+   superseded chunk was returned with the approved title, publisher and grade. All three
+   retrieval paths now use `chunk_matches_version`.
+2. `POST /v1/documents/batches/estimate` fell under the 2 MB default cap while the
+   submission it prices allows 200 MB, so the SPA could not price any batch above 2 MB. The
+   estimate shares the batch cap, and the route match normalises a trailing slash in both
+   Caddy and the ASGI middleware so the cap cannot be downgraded by a redirect.
+3. `APP_ENV` came from `.env.example` as `development`, which switched the production
+   secret guard and the `Secure` cookie off for an operator who copied the template. The
+   template now ships `production`; a *configured* placeholder `APP_SECRET_KEY` is refused
+   in every mode except `test` (the bundled source-code default stays usable for a bare
+   `Settings()` in tests and in the local editing loop); the session cookie is `Secure`
+   whenever `PUBLIC_BASE_URL` is https, independently of `APP_ENV`; and template
+   placeholder admin passwords are refused.
+
+**Why:** the three are small, testable and each one contradicted a claim already made in
+`CHANGELOG.md`, `PROTOCOL.md` and `docs/SECURITY.md`; shipping the release with them would
+have made the security documentation untrue. The estimate cap is also a functional
+regression of the fix round that would have appeared as "batch upload is broken".
+
+**Alternatives rejected:** dropping `/v1/search` from the chunk-integrity claim instead of
+implementing it (the claim is right, the code was not); lowering the published 200 MB batch
+limit to 2 MB (PROTOCOL §2 defines it); making the placeholder guard depend on `APP_ENV`
+alone (that was the hole); refusing the bundled default in every mode (it would break the
+unit suite and the plain-http editing loop, which never leaves the process).

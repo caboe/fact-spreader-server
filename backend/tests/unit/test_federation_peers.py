@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -9,6 +11,7 @@ from app.core.ids import new_id
 from app.services.federation.identity import generate_key_pair
 from app.services.federation.peers import (
     ensure_foreign_instance_id,
+    merge_retirement,
     normalize_base_url,
     parse_instance_document,
     validate_instance_id,
@@ -131,3 +134,18 @@ def test_an_ipv6_base_url_keeps_its_brackets() -> None:
         normalize_base_url("https://[2606:4700:4700::1111]:8443", _settings())
         == "https://[2606:4700:4700::1111]:8443"
     )
+
+
+def test_a_recorded_key_retirement_is_never_cleared_or_moved_backwards() -> None:
+    """FED-5: a peer could publish a retired key as active again and revive it."""
+    retired = datetime(2026, 6, 1, tzinfo=UTC)
+    later = datetime(2026, 7, 1, tzinfo=UTC)
+    # Not yet retired: the first published retirement is recorded.
+    assert merge_retirement(None, retired) == retired
+    # Already retired: a re-published active marker cannot revive the key.
+    assert merge_retirement(retired, None) == retired
+    # Already retired: neither a later nor an earlier marker changes the first record.
+    assert merge_retirement(retired, later) == retired
+    assert merge_retirement(retired, datetime(2026, 5, 1, tzinfo=UTC)) == retired
+    # Never retired stays never retired.
+    assert merge_retirement(None, None) is None

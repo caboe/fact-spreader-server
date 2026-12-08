@@ -59,6 +59,13 @@ async def lookup(
     result = await session.get(Result, row.result_id)
     if result is None or result.deleted:
         return None
+    moderation = result.moderation or {}
+    categories = moderation.get("categories") or []
+    if "prompt_injection" in categories or moderation.get("action") == "block":
+        # Defence in depth for entries written before the write guard keyed on the
+        # moderation signal: a shared cache hit is served to other users, so an
+        # injection-flagged result must never be reused as their preliminary answer (M7).
+        return None
     return result, float(row.similarity)
 
 

@@ -193,3 +193,28 @@ def test_a_cursor_is_bound_to_the_peer_and_cannot_be_forged() -> None:
         decode_cursor(settings, instance_id=INSTANCE, cursor=forged)
     assert tampered.value.code == "invalid_cursor"
     assert cursor_position(settings, instance_id=INSTANCE, cursor="garbage") is None
+
+
+def test_the_signed_path_is_the_encoded_request_target_not_the_decoded_path() -> None:
+    """FED-11: verifying the decoded ``request.url.path`` let proxies change the signed value."""
+    private = Ed25519PrivateKey.generate()
+    encoded_url = "https://a.test/v1/federation/changes%41?limit=10"
+    headers = sign_headers("GET", encoded_url, private_key=private, keyid=KID)
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "https",
+        "path": "/v1/federation/changesA",  # what a decoding proxy hands the app
+        "raw_path": b"/v1/federation/changes%41",
+        "query_string": b"limit=10",
+        "headers": [(b"host", b"a.test")],
+        "server": ("a.test", 443),
+        "client": ("127.0.0.1", 1234),
+    }
+    for name, value in headers.items():
+        scope["headers"].append((name.lower().encode(), value.encode()))
+    parsed = verify_request_signature(
+        Request(scope), public_key_b64=_public(private), expected_authority=AUTHORITY
+    )
+    assert parsed.kid == "key_test"

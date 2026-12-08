@@ -45,6 +45,29 @@ def check_production(data: dict[str, Any]) -> list[str]:
         build = services.get(name, {}).get("build") or {}
         if build.get("context") != "." or build.get("dockerfile") != "backend/Dockerfile":
             errors.append(f"{name}: expected root context and backend/Dockerfile")
+
+    # Network segmentation and the worker's egress path are load-bearing: a worker on the
+    # internal network only cannot reach peers, so federation sync silently stops (retest
+    # regression). LightRAG must not reach the cache or the edge; Redis must not be
+    # reachable from LightRAG or Caddy.
+    expected_networks = {
+        "backend": {"edge", "internal", "cache"},
+        "worker": {"edge", "internal", "cache"},
+        "lightrag": {"internal"},
+        "caddy": {"edge"},
+        "redis": {"cache"},
+        "postgres": {"internal"},
+    }
+    for name, expected in expected_networks.items():
+        actual = set((services.get(name) or {}).get("networks") or [])
+        if actual != expected:
+            errors.append(f"{name}: networks {sorted(actual)} != expected {sorted(expected)}")
+    declared = data.get("networks") or {}
+    for network in ("internal", "cache"):
+        if not (declared.get(network) or {}).get("internal"):
+            errors.append(f"network {network!r} must be internal")
+    if (declared.get("edge") or {}).get("internal"):
+        errors.append("network 'edge' must not be internal (it is the egress path)")
     return errors
 
 
