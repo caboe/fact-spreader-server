@@ -1,14 +1,25 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-08
 
-Follow-up to the 2026-12-07 security retest of 0.3.0: it fixes the regressions that round
-introduced, the remaining high/medium items and the low items that were cheap to close.
-Deployment note: the worker now has the egress path it needs for federation sync; no
-schema change is required beyond 0.3.0. The second retest round added three follow-ups
-(`DECISIONS.md` D134): `/v1/search` really applies the chunk rule now, the batch estimate
-accepts the files it prices, and a copied `.env.example` no longer starts in development
-mode with a placeholder key.
+Security release: the second and third rounds of the 2026-12-07 audit fixes. It closes the
+regressions that the 0.3.0 fix round introduced, the remaining high and medium findings, and
+the low findings that were cheap to close (`DECISIONS.md` D131–D134).
+
+Deployment steps for an existing instance:
+
+- Pull the `0.4.0` images and recreate the stack. No new migration: the schema is the one
+  `0.3.0` introduced.
+- **Check `APP_ENV` and `APP_SECRET_KEY` before you restart.** A configured placeholder
+  secret is now refused at startup, so an instance still carrying
+  `APP_SECRET_KEY=replace-with-a-long-random-secret` will not start until the value is
+  replaced (that is the intent: one public key would decrypt every deployment's provider
+  keys, TOTP seeds and federation key). The session cookie is `Secure` whenever
+  `PUBLIC_BASE_URL` is https, independently of `APP_ENV`.
+- Compose now attaches the worker to the `edge` network and moves Redis and LightRAG onto
+  separate internal networks; recreating the stack is required for federation sync to keep
+  working.
+- LightRAG stays on v1.5.8 with the mandatory accounts and token secret from `0.3.0`.
 
 ### Security
 
