@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.1] - 2026-12-08
+
+Publishing fix. `v0.4.0` was tagged but its release workflow stopped in `make verify`: that
+step lacked values for three variables `docker-compose.yml` marks as required, so
+`docker compose config` failed and nothing was built or published. The shipped code is
+`0.4.0` plus the workflow fix; behaviour and schema are unchanged, and the deployment steps
+from `0.4.0` still apply.
+
+`v0.4.0` stays as a tag because a published tag is never moved (`docs/RELEASING.md`); treat
+`0.4.1` as the first release of the 0.4 line.
+
+### Fixed
+
+- CI and the release workflow provide `APP_SECRET_KEY`, `LIGHTRAG_AUTH_ACCOUNTS` and
+  `LIGHTRAG_TOKEN_SECRET` to the verify step, so `compose-check` can interpolate the stack
+  without a `.env` file and a tag can reach the publish job.
+- The live-smoke job generates LightRAG credentials instead of inheriting the placeholders
+  from `.env.example`.
+
 ## [0.4.0] - 2026-12-08
 
 Security release: the second and third rounds of the 2026-12-07 audit fixes. It closes the
