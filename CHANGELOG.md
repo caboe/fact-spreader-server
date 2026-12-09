@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0] - 2026-12-09
 
 Per-user permission editing in the admin console. An operator with `users:manage` can add or
 remove a single right on an account without changing its role and without calling the API by

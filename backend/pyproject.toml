@@ -1,6 +1,6 @@
 [project]
 name = "fact-spreader-server"
-version = "0.6.1"
+version = "0.7.0"
 description = "Fact Spreader — fact-check and research service over an approved corpus"
 readme = "../README.md"
 requires-python = ">=3.12"

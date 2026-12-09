@@ -3909,7 +3909,7 @@
             "type": "boolean"
           },
           "software_version": {
-            "default": "0.6.1",
+            "default": "0.7.0",
             "title": "Software Version",
             "type": "string"
           },
@@ -5204,7 +5204,7 @@
             "title": "Publisher List Version"
           },
           "software_version": {
-            "default": "0.6.1",
+            "default": "0.7.0",
             "title": "Software Version",
             "type": "string"
           }
@@ -8903,7 +8903,7 @@
   "info": {
     "description": "Fact-check and research service over an editorially approved corpus. Phase 1 exposes the check pipeline, jobs and the internal LLM gateway.",
     "title": "Fact Spreader",
-    "version": "0.6.1"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
