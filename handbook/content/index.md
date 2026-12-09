@@ -21,6 +21,8 @@ has approved and indexed. Fact Spreader does not search the open web for evidenc
 
 ## Start here
 
+- [Signing in](./signing-in/) covers accounts, two-factor authentication and what the
+  sign-in box means when a session ends in an open tab.
 - [Checking a claim](./checking-a-claim/) explains the inputs, what happens during a check
   and what fast mode changes.
 - [Reading a report](./reading-a-report/) walks through the sections of a report and the

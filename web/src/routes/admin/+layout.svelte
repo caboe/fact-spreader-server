@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { getSession } from '$lib/api';
   import { session } from '$lib/session';
@@ -26,6 +25,9 @@
   const onFederationPage = $derived($page.url.pathname.startsWith('/admin/federation'));
   const allowed = $derived(canAdmin || (canFederation && onFederationPage));
 
+  // The root layout owns the session and the sign-in overlay. A signed-out visitor is
+  // covered by that overlay; an authenticated one without an admin permission sees the
+  // notice below.
   onMount(async () => {
     if (!$session) {
       try {
@@ -34,7 +36,6 @@
         session.set(null);
       }
     }
-    if (!$session) await goto('/login');
   });
 </script>
 

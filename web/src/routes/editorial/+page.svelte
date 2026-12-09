@@ -615,7 +615,11 @@
   </p>
 {/if}
 
-{#if !canReview}
+{#if !$session}
+  <!-- The sign-in overlay covers this page; a signed-out visitor has no editorial role to
+       report, so the queue area stays neutral instead of claiming a missing permission. -->
+  <p class="notice">{tr('common.loading')}</p>
+{:else if !canReview}
   <p class="notice" role="alert">{tr('editorial.forbidden')}</p>
 {:else}
   <div class="tabs" role="tablist" aria-label={tr('editorial.title')}>

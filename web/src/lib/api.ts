@@ -1,3 +1,4 @@
+import { authenticationFailed } from './auth';
 import type { components } from './openapi';
 
 // The native check route parses its body manually (it also accepts multipart), so
@@ -52,6 +53,40 @@ export function setCsrf(token: string): void {
   csrfToken = token;
 }
 
+interface ErrorBody {
+  code: string;
+  detail: string;
+  reasons: string[];
+}
+
+/**
+ * Read the problem response and remember a rejected credential.
+ *
+ * A missing or expired credential answers `401 authentication_required`, and only that
+ * code is a sign-in problem: a wrong password on the sign-in form also answers 401, but
+ * with `invalid_credentials`, and a wrong TOTP code with `invalid_totp`. The layout decides
+ * later whether the page needs the overlay; this module only reports the failure.
+ */
+async function readError(response: Response): Promise<ErrorBody> {
+  let code = 'http_error';
+  let detail = response.statusText;
+  let reasons: string[] = [];
+  try {
+    const payload = (await response.json()) as Record<string, unknown>;
+    const error = payload.error as Record<string, unknown> | undefined;
+    code = String(error?.code ?? payload.code ?? code);
+    detail = String(error?.message ?? payload.detail ?? detail);
+    const raw = error?.reasons ?? payload.reasons;
+    if (Array.isArray(raw)) reasons = raw.map(String);
+  } catch {
+    /* HTML error page or empty body */
+  }
+  if (response.status === 401 && code === 'authentication_required') {
+    authenticationFailed.set(true);
+  }
+  return { code, detail, reasons };
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const body = init.body;
@@ -63,19 +98,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const response = await fetch(path, { ...init, headers, credentials: 'include' });
   if (!response.ok) {
-    let code = 'http_error';
-    let detail = response.statusText;
-    let reasons: string[] = [];
-    try {
-      const payload = (await response.json()) as Record<string, unknown>;
-      const error = payload.error as Record<string, unknown> | undefined;
-      code = String(error?.code ?? payload.code ?? code);
-      detail = String(error?.message ?? payload.detail ?? detail);
-      const raw = error?.reasons ?? payload.reasons;
-      if (Array.isArray(raw)) reasons = raw.map(String);
-    } catch {
-      /* HTML error page or empty body */
-    }
+    const { code, detail, reasons } = await readError(response);
     throw new ApiError(response.status, code, detail, reasons);
   }
   if (response.status === 204) return undefined as T;
@@ -208,16 +231,8 @@ export async function rawRetrieval(
 }
 
 async function errorFrom(response: Response): Promise<ApiError> {
-  let code = 'http_error';
-  let detail = response.statusText;
-  try {
-    const payload = (await response.json()) as Record<string, unknown>;
-    code = String(payload.code ?? code);
-    detail = String(payload.detail ?? detail);
-  } catch {
-    /* ignore */
-  }
-  return new ApiError(response.status, code, detail);
+  const { code, detail, reasons } = await readError(response);
+  return new ApiError(response.status, code, detail, reasons);
 }
 
 export interface ChatStreamResult {
@@ -619,6 +634,8 @@ export async function getDocumentContent(id: string): Promise<string> {
     credentials: 'include',
   });
   if (!response.ok) {
+    // Reading the problem body also reports an expired credential to the login gate.
+    await readError(response);
     throw new ApiError(response.status, 'content_failed', 'The document text could not be loaded.');
   }
   return response.text();

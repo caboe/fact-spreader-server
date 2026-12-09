@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
   import {
     ApiError,
     getSession,
@@ -38,6 +37,7 @@
   const entities = $derived(result?.entities ?? []);
   const relationships = $derived(result?.relationships ?? []);
 
+  // The root layout owns the sign-in overlay for a page that needs a session.
   onMount(async () => {
     if (!$session) {
       try {
@@ -46,7 +46,6 @@
         session.set(null);
       }
     }
-    if (!$session) await goto('/login');
   });
 
   async function submit(event: SubmitEvent): Promise<void> {

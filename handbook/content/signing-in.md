@@ -1,0 +1,37 @@
+---
+title: Signing in
+description: How to sign in to Fact Spreader, what two-factor authentication asks for, and what the sign-in overlay means.
+---
+
+Fact Spreader accounts are created by an administrator on the instance; there is no public
+sign-up. Sign in with the email address and password that were set up for you. If your
+account uses two-factor authentication, the form also asks for the six-digit code from your
+authenticator app; a recovery code works instead of the code.
+
+## Sessions
+
+A session lasts twelve hours. Closing the tab does not end it, and leaving it open does not
+extend it: after twelve hours the session is gone, even in a tab that was never closed.
+
+Most pages need a session: the editorial queue, document submission, the archive, chat, raw
+retrieval, the admin pages and the settings. The check page and this handbook stay readable
+without one, but starting a check asks you to sign in.
+
+## When the session ends in an open tab
+
+If a page needs a session and there is none, the application covers the page with a sign-in
+box and greys out what is behind it. Signing in there continues on the page you were on; the
+address stays the same, including a link to a specific document or report.
+
+The box also appears when a request reports that the session has ended, for example after a
+page sat in the background overnight. It says that the session expired, so the reason is
+visible instead of the page failing quietly.
+
+Closing the box without signing in leaves a page that works without a session as it is. On a
+page that needs a session, it sends you to the check page, because that page cannot show
+anything useful signed out.
+
+## Signing out
+
+Open the account menu in the header (your name) and choose **Sign out**. Signing out ends the
+session on the server, so other tabs of the same browser have to sign in again as well.

@@ -9,6 +9,7 @@
     type CheckInput,
     type Job,
   } from '$lib/api';
+  import { promptLogin } from '$lib/auth';
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
   const tr = $derived($t);
@@ -96,7 +97,7 @@
     error = '';
     statements = [];
     if (!$session) {
-      error = tr('check.requires_login');
+      promptLogin();
       return;
     }
     busy = true;

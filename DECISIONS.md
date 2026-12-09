@@ -2700,3 +2700,32 @@ origin the operator never verified, finding M6); keeping the pills limited to fi
 for the same origin, is refused for another origin, and reports `has_key` without the key. The
 Playwright spec goes back from the models step, sees the saved provider and the stored-key hint,
 tests without a key, and moves through the pills.
+
+## D142 — A sign-in overlay covers pages that need a session instead of bouncing to `/login`
+
+**What:** the web application keeps the list of routes without a usable signed-out state in
+`web/src/lib/auth.ts`. When such a route is opened without a session, or any request answers
+`401 authentication_required` while the tab believed it was signed in, a native modal
+`<dialog>` shows the sign-in form over a greyed-out page. Signing in there keeps the address
+and reloads the page with the new session. Closing it on such a route goes to the check page;
+on a page that works signed out it just closes. A session re-check runs when a tab returns
+from the background after five minutes, so the expiry is visible before the first click
+fails. A 401 is confirmed against `/api/auth/session` before the overlay is raised, so an
+optional endpoint that answers 401 cannot cover a page whose session is still valid.
+
+**Why:** a tab left open overnight loses its session (12 h, `SESSION_HOURS`). The pages then
+showed raw 401 text or empty tables, and nothing said that signing in was the missing step;
+the admin layout and the raw-retrieval page redirected to `/login` and lost the deep link.
+The overlay makes the required action unmissable and keeps the place. The route list and the
+session confirmation keep it away from the check page, which an anonymous visitor may read.
+
+**Alternatives rejected:** redirecting every protected route to `/login` (loses the route and
+the state); a banner in the header (easy to miss, which was the reported problem); raising
+the overlay on every 401 (an anonymous visitor's optional `/v1/models` call on the check page
+would cover a page that works signed out); a native `confirm()` or an inline hint (both are
+what the bug looked like).
+
+**Verified:** `web/tests/e2e/session.spec.ts` covers the overlay at load, signing in from it,
+Escape and the close action, the check page action, and expiry on the next request; the full
+Playwright suite passes with the live tests skipped, `make web-check` and `make site-check`
+pass, and the overlay was checked in light, dark and 360 px captures.

@@ -3,8 +3,16 @@
   import { afterNavigate, goto } from '$app/navigation';
   import { dev } from '$app/environment';
   import { page } from '$app/stores';
-  import { getSession, logout, setupStatus } from '$lib/api';
-  import { session } from '$lib/session';
+  import { getSession, logout, setupStatus, type SessionInfo } from '$lib/api';
+  import {
+    authenticationFailed,
+    clearLoginPrompt,
+    loginRequired,
+    promptLogin,
+    requiresLogin,
+  } from '$lib/auth';
+  import LoginOverlay from '$lib/LoginOverlay.svelte';
+  import { session, sessionLoaded } from '$lib/session';
   import { LANG_LABELS, LANGS, initialLang, lang, setLang, t, type Lang } from '$lib/i18n';
   import { applyTheme, initialTheme, type Theme } from '$lib/theme';
   import '../app.css';
@@ -29,8 +37,40 @@
   // A disclosure menu must not survive a route change or a click elsewhere.
   afterNavigate((navigation) => {
     menuOpen = false;
-    void enforceSetup(navigation.to?.url.pathname ?? '');
+    const path = navigation.to?.url.pathname ?? '';
+    void enforceSetup(path);
+    // The route guard: a page without a usable signed-out state raises the overlay as
+    // soon as it is reached, before its first request returns 401.
+    if ($sessionLoaded && !$session && requiresLogin(path)) promptLogin();
   });
+
+  // A request answered 401 `authentication_required`. One refused route is not proof that
+  // the session is gone (a page may probe an optional endpoint), so ask the session
+  // endpoint before the overlay covers the page. This is also the path that catches an
+  // expired session when the visitor acts on a page they were already on.
+  $effect(() => {
+    if (!$authenticationFailed) return;
+    authenticationFailed.set(false);
+    void confirmSignInRequired();
+  });
+
+  async function confirmSignInRequired(): Promise<void> {
+    const believedSignedIn = $session !== null;
+    if (!believedSignedIn && !requiresLogin(window.location.pathname)) return;
+    if ($loginRequired) return;
+    let current: SessionInfo | null;
+    try {
+      current = await getSession();
+    } catch {
+      return; // the backend is unreachable or the status is hidden; the page reports it
+    }
+    if (current) {
+      // The session is still valid; the failed request was not an expired credential.
+      session.set(current);
+      return;
+    }
+    promptLogin();
+  }
 
   // Until the first-run setup is complete, an administrator is sent to the wizard from any
   // page. The server already refuses checks, research and chat with 503 setup_required
@@ -70,7 +110,43 @@
   onMount(() => {
     document.addEventListener('pointerdown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('visibilitychange', recheckAfterBackground);
   });
+
+  // A tab left open overnight keeps yesterday's session in memory. When it comes back
+  // after a while, ask the server once: an expired session then shows before the first
+  // click fails, which was the confusing part of the reported bug.
+  const BACKGROUND_RECHECK_MS = 5 * 60_000;
+  let hiddenSince = 0;
+
+  function recheckAfterBackground(): void {
+    if (document.visibilityState === 'hidden') {
+      hiddenSince = Date.now();
+      return;
+    }
+    const hiddenFor = hiddenSince ? Date.now() - hiddenSince : 0;
+    hiddenSince = 0;
+    if (hiddenFor >= BACKGROUND_RECHECK_MS) void refreshSession();
+  }
+
+  async function refreshSession(): Promise<void> {
+    try {
+      const current = await getSession();
+      if (current) {
+        session.set(current);
+        clearLoginPrompt();
+        return;
+      }
+    } catch {
+      return; // the backend is unreachable; the next real request decides
+    }
+    if (requiresLogin(window.location.pathname)) {
+      // promptLogin reads the stale session still in the store for the expired copy.
+      promptLogin();
+    } else {
+      session.set(null);
+    }
+  }
 
   onMount(async () => {
     if (!dev && 'serviceWorker' in navigator) {
@@ -95,7 +171,16 @@
     theme = initialTheme();
     applyTheme(theme);
     try {
-      session.set(await getSession());
+      const loaded = await getSession();
+      session.set(loaded);
+      sessionLoaded.set(true);
+      if (loaded) {
+        // A session that arrived after an early 401 (or a sign-in in another tab) clears
+        // the overlay again.
+        clearLoginPrompt();
+      } else if (requiresLogin(window.location.pathname)) {
+        promptLogin();
+      }
     } catch {
       session.set(null);
     }
@@ -106,6 +191,7 @@
   onDestroy(() => {
     document.removeEventListener('pointerdown', closeOnOutside);
     document.removeEventListener('keydown', closeOnEscape);
+    document.removeEventListener('visibilitychange', recheckAfterBackground);
     removePromptListener?.();
   });
 
@@ -298,6 +384,10 @@
 <main class="shell-main">
   {@render children()}
 </main>
+
+{#if $loginRequired && $page.url.pathname !== '/login'}
+  <LoginOverlay />
+{/if}
 
 <style>
   .install-banner {

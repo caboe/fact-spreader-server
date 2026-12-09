@@ -35,6 +35,7 @@ export default defineConfig({
           label: 'Using Fact Spreader',
           items: [
             { label: 'Overview', link: '/' },
+            { label: 'Signing in', slug: 'signing-in' },
             { label: 'Checking a claim', slug: 'checking-a-claim' },
             { label: 'Reading a report', slug: 'reading-a-report' },
             { label: 'Verdicts', slug: 'verdicts' },

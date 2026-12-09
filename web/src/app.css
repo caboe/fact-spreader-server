@@ -80,6 +80,11 @@ body {
   line-height: 1.6;
 }
 
+/* The modal sign-in overlay owns the viewport; the page behind it must not scroll. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 a {
   color: var(--fs-accent);
   text-underline-offset: 0.2em;
