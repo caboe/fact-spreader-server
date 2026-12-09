@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import {
     ApiError,
     type DocumentInfo,
@@ -38,6 +38,11 @@
 
   let tab = $state<Tab>('queue');
   let queue = $state<DocumentInfo[]>([]);
+  let queueScrollEl: HTMLDivElement | null = $state(null);
+  /* Scroll affordance: the list scrolls inside its own box, so a fade at the
+   * edge the user has not reached yet signals that more documents follow. */
+  let queueAtTop = $state(true);
+  let queueAtBottom = $state(true);
   let indexingStatus = $state<IndexingStatusResponse>({ active: [], aborted: [] });
   let counts = $state<Record<string, number>>({});
   let progressTimer: ReturnType<typeof setInterval> | null = null;
@@ -248,6 +253,8 @@
       counts = result.counts;
       selectedIds = [];
       syncHeaderQuality();
+      await tick();
+      updateQueueScrollHints();
       if (!detail && queue.length > 0) await selectDocument(queue[0]!);
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -321,6 +328,13 @@
     notice = '';
     await selectDocument(duplicateTarget);
     scrollDetailIntoView();
+  }
+
+  function updateQueueScrollHints(): void {
+    const el = queueScrollEl;
+    if (!el) return;
+    queueAtTop = el.scrollTop <= 4;
+    queueAtBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
   }
 
   function scrollDetailIntoView(): void {
@@ -927,7 +941,12 @@
         {#if selectedIds.length > 0 && deletableSelected.length === 0}
           <p class="muted small">{tr('editorial.delete_selected_hint')}</p>
         {/if}
-        <div class="queue-scroll">
+        <div class="queue-wrap">
+        <div
+          class="queue-scroll"
+          bind:this={queueScrollEl}
+          onscroll={updateQueueScrollHints}
+        >
         {#if queue.length === 0}
           <p class="muted">{tr('editorial.empty')}</p>
         {/if}
@@ -975,6 +994,9 @@
             </li>
           {/each}
         </ul>
+        </div>
+        <span class="queue-fade top" class:hidden={queueAtTop} aria-hidden="true"></span>
+        <span class="queue-fade bottom" class:hidden={queueAtBottom} aria-hidden="true"></span>
         </div>
       </section>
       <section id="editorial-detail" class="detail" aria-label={tr('editorial.detail')}>
@@ -1496,11 +1518,52 @@
     /* The document list scrolls inside its own box instead of growing the page. */
     max-height: min(78vh, 64rem);
   }
+  .queue-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
   .queue-scroll {
+    flex: 1 1 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
     min-height: 0;
     padding-right: 0.25rem;
+    /* A visible scrollbar, so the box reads as scrollable at a glance. */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--fs-border) 65%, transparent) transparent;
+  }
+  .queue-scroll::-webkit-scrollbar {
+    width: 0.45rem;
+  }
+  .queue-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fs-border) 65%, transparent);
+  }
+  .queue-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  /* Fades at the edge that still has content beyond it. */
+  .queue-fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2.25rem;
+    pointer-events: none;
+    transition: opacity 0.18s ease-in-out;
+  }
+  .queue-fade.top {
+    top: 0;
+    background: linear-gradient(to bottom, var(--fs-surface), transparent);
+  }
+  .queue-fade.bottom {
+    bottom: 0;
+    background: linear-gradient(to top, var(--fs-surface), transparent);
+  }
+  .queue-fade.hidden {
+    opacity: 0;
   }
   .badge {
     display: inline-flex;
