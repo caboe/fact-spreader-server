@@ -529,6 +529,11 @@ const en: Catalog = {
     'A document that has not entered the corpus can be deleted, for example a duplicate. Approved documents must be withdrawn instead.',
   'editorial.delete_confirm': 'Delete "{title}"? This cannot be undone.',
   'editorial.deleted_ok': 'Document deleted.',
+  'editorial.delete_selected': 'Delete selected',
+  'editorial.delete_selected_confirm': 'Delete {count} selected documents? This cannot be undone.',
+  'editorial.deleted_count': '{count} documents deleted, {skipped} skipped.',
+  'editorial.delete_selected_hint':
+    'Only documents that have not entered the corpus can be deleted. Approved documents must be withdrawn instead.',
   'editorial.contradictions_hint': 'Contradictions between approved documents. Acknowledge records the finding; resolve closes it.',
   'editorial.contradictions_empty': 'No contradictions recorded.',
   'editorial.gaps_hint': 'Topics the corpus does not cover well, ordered by frequency.',
@@ -1350,6 +1355,12 @@ const de: Catalog = {
     'Ein Dokument, das noch nicht in den Korpus aufgenommen wurde, lässt sich löschen, etwa ein Duplikat. Freigegebene Dokumente müssen stattdessen zurückgezogen werden.',
   'editorial.delete_confirm': '„{title}“ löschen? Das kann nicht rückgängig gemacht werden.',
   'editorial.deleted_ok': 'Dokument gelöscht.',
+  'editorial.delete_selected': 'Ausgewählte löschen',
+  'editorial.delete_selected_confirm':
+    '{count} ausgewählte Dokumente löschen? Das kann nicht rückgängig gemacht werden.',
+  'editorial.deleted_count': '{count} Dokumente gelöscht, {skipped} übersprungen.',
+  'editorial.delete_selected_hint':
+    'Nur Dokumente, die noch nicht in den Korpus aufgenommen wurden, können gelöscht werden. Freigegebene Dokumente müssen stattdessen zurückgezogen werden.',
   'editorial.contradictions_hint': 'Widersprüche zwischen freigegebenen Dokumenten. Bestätigen hält den Befund fest, Lösen schließt ihn.',
   'editorial.contradictions_empty': 'Keine Widersprüche erfasst.',
   'editorial.gaps_hint': 'Themen ohne ausreichende Korpusabdeckung, nach Häufigkeit sortiert.',
@@ -2177,6 +2188,12 @@ const fr: Catalog = {
     'Un document qui n’est pas entré dans le corpus peut être supprimé, par exemple un doublon. Les documents approuvés doivent être retirés à la place.',
   'editorial.delete_confirm': 'Supprimer « {title} » ? Cette action est irréversible.',
   'editorial.deleted_ok': 'Document supprimé.',
+  'editorial.delete_selected': 'Supprimer la sélection',
+  'editorial.delete_selected_confirm':
+    'Supprimer {count} documents sélectionnés ? Cette action est irréversible.',
+  'editorial.deleted_count': '{count} documents supprimés, {skipped} ignorés.',
+  'editorial.delete_selected_hint':
+    'Seuls les documents qui ne sont pas encore entrés dans le corpus peuvent être supprimés. Les documents approuvés doivent être retirés à la place.',
   'editorial.contradictions_hint': 'Contradictions entre documents approuvés. Prendre acte les consigne, Résoudre les clôt.',
   'editorial.contradictions_empty': 'Aucune contradiction enregistrée.',
   'editorial.gaps_hint': 'Sujets insuffisamment couverts, classés par fréquence.',
@@ -3002,6 +3019,12 @@ const es: Catalog = {
     'Un documento que no ha entrado en el corpus se puede eliminar, por ejemplo un duplicado. Los documentos aprobados deben retirarse en su lugar.',
   'editorial.delete_confirm': '¿Eliminar «{title}»? No se puede deshacer.',
   'editorial.deleted_ok': 'Documento eliminado.',
+  'editorial.delete_selected': 'Eliminar selección',
+  'editorial.delete_selected_confirm':
+    '¿Eliminar {count} documentos seleccionados? No se puede deshacer.',
+  'editorial.deleted_count': '{count} documentos eliminados, {skipped} omitidos.',
+  'editorial.delete_selected_hint':
+    'Solo se pueden eliminar los documentos que aún no han entrado en el corpus. Los documentos aprobados deben retirarse en su lugar.',
   'editorial.contradictions_hint': 'Contradicciones entre documentos aprobados. Reconocer las registra, Resolver las cierra.',
   'editorial.contradictions_empty': 'No hay contradicciones registradas.',
   'editorial.gaps_hint': 'Temas con cobertura insuficiente, ordenados por frecuencia.',

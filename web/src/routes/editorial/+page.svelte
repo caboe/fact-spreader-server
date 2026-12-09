@@ -114,6 +114,13 @@
         ['ready', 'warning', 'parsed'].includes(document.state),
       ),
   );
+  // Only submissions that never entered the corpus can be deleted. Approved,
+  // indexing or indexed selections must be withdrawn instead, so they are
+  // counted separately and stay selected.
+  const deletableSelected = $derived(
+    selectedDocuments.filter((document) => DELETABLE_STATES.includes(document.state)),
+  );
+  const canDeleteSelected = $derived(deletableSelected.length > 0 && busy !== 'delete-bulk');
   const activeIndexing = $derived(indexingStatus.active ?? []);
   const abortedIndexing = $derived(indexingStatus.aborted ?? []);
   const approvedCohort = $derived(
@@ -439,6 +446,51 @@
       batchQuality = '';
       syncHeaderQuality();
       notice = tr('editorial.approved_count', { count: approved });
+      await loadQueue();
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function deleteSelected(): Promise<void> {
+    if (!canDeleteSelected) return;
+    if (
+      !window.confirm(
+        tr('editorial.delete_selected_confirm', { count: deletableSelected.length }),
+      )
+    ) {
+      return;
+    }
+    busy = 'delete-bulk';
+    error = '';
+    notice = '';
+    try {
+      const targets = deletableSelected.map((document) => document.id);
+      const skipped = selectedIds.length - targets.length;
+      let deleted = 0;
+      const failed: string[] = [];
+      for (const id of targets) {
+        try {
+          await deleteDocument(id);
+          deleted += 1;
+        } catch (cause) {
+          failed.push(id);
+          error = cause instanceof ApiError ? cause.message : tr('common.error');
+        }
+      }
+      if (detail !== null && targets.includes(detail.id) && !failed.includes(detail.id)) {
+        detail = null;
+        content = '';
+        duplicateTarget = null;
+        duplicateTargetMissing = false;
+      }
+      // Keep the failures and the documents that cannot be deleted
+      // (approved/indexed ones) selected so they can be withdrawn or retried.
+      selectedIds = selectedIds.filter((id) => !targets.includes(id) || failed.includes(id));
+      syncHeaderQuality();
+      if (deleted > 0) {
+        notice = tr('editorial.deleted_count', { count: deleted, skipped });
+      }
       await loadQueue();
     } finally {
       busy = '';
@@ -809,35 +861,6 @@
 
     <div class="split">
       <section class="list" aria-label={tr('editorial.queue')}>
-        <div class="list-head">
-          <label class="select-all">
-            <input type="checkbox" checked={allVisibleSelected} onchange={toggleAll} />
-            <span>{tr('editorial.select_all')}</span>
-          </label>
-          <span class="selected-count">{selectedIds.length} {tr('editorial.selected')}</span>
-          <div class="bulk-quality">
-            <label>
-              <span>{tr('editorial.source_quality')}</span>
-              <select bind:value={headerQuality} disabled={selectedIds.length === 0}>
-                <option value="">—</option>
-                {#if headerQuality === 'mixed'}
-                  <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
-                {/if}
-                {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-              </select>
-            </label>
-            <button
-              type="button"
-              class="ghost"
-              onclick={applyHeaderQuality}
-              disabled={!canApplyQuality || busy === 'quality-bulk'}
-              >{tr('editorial.quality_apply')}</button
-            >
-          </div>
-        </div>
-        {#if selectedIds.length > 0 && !qualityEligible}
-          <p class="muted small">{tr('editorial.quality_only_approved')}</p>
-        {/if}
         <div class="approve-controls">
           <label class="confirm">
             <input type="checkbox" bind:checked={licenseConfirmed} />
@@ -862,9 +885,49 @@
             type="button"
             onclick={approveSelected}
             disabled={!approvableSelected || !batchQuality || busy === 'batch'}
-            >{tr('editorial.approve_selected')} ({selectedIds.length})</button
+            >{tr('editorial.approve_selected')} <span class="badge">{selectedIds.length}</span></button
           >
         </div>
+        <div class="list-head">
+          <label class="select-all">
+            <input type="checkbox" checked={allVisibleSelected} onchange={toggleAll} />
+            <span>{tr('editorial.select_all')}</span>
+          </label>
+          <span class="selected-count badge">{selectedIds.length} {tr('editorial.selected')}</span>
+          <button
+            type="button"
+            class="danger"
+            onclick={deleteSelected}
+            disabled={!canDeleteSelected}
+            >{tr('editorial.delete_selected')} <span class="badge">{deletableSelected.length}</span></button
+          >
+          <div class="bulk-quality">
+            <label>
+              <span>{tr('editorial.source_quality')}</span>
+              <select bind:value={headerQuality} disabled={selectedIds.length === 0}>
+                <option value="">—</option>
+                {#if headerQuality === 'mixed'}
+                  <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
+                {/if}
+                {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+              </select>
+            </label>
+            <button
+              type="button"
+              class="ghost"
+              onclick={applyHeaderQuality}
+              disabled={!canApplyQuality || busy === 'quality-bulk'}
+              >{tr('editorial.quality_apply')}</button
+            >
+          </div>
+        </div>
+        {#if selectedIds.length > 0 && !qualityEligible}
+          <p class="muted small">{tr('editorial.quality_only_approved')}</p>
+        {/if}
+        {#if selectedIds.length > 0 && deletableSelected.length === 0}
+          <p class="muted small">{tr('editorial.delete_selected_hint')}</p>
+        {/if}
+        <div class="queue-scroll">
         {#if queue.length === 0}
           <p class="muted">{tr('editorial.empty')}</p>
         {/if}
@@ -912,6 +975,7 @@
             </li>
           {/each}
         </ul>
+        </div>
       </section>
       <section id="editorial-detail" class="detail" aria-label={tr('editorial.detail')}>
         {#if !detail}
@@ -1426,11 +1490,36 @@
     box-shadow: var(--fs-shadow-soft);
     padding: 1rem;
   }
+  .list {
+    display: flex;
+    flex-direction: column;
+    /* The document list scrolls inside its own box instead of growing the page. */
+    max-height: min(78vh, 64rem);
+  }
+  .queue-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+    padding-right: 0.25rem;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 18%, transparent);
+    font-size: 0.78em;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
   .list-head {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem 0.6rem;
-    align-items: end;
+    align-items: center;
     padding-bottom: 0.55rem;
     margin-bottom: 0.55rem;
     border-bottom: 1px solid color-mix(in srgb, var(--fs-border) 45%, transparent);
@@ -1450,33 +1539,57 @@
   .bulk-quality {
     display: flex;
     gap: 0.4rem;
-    align-items: end;
+    align-items: center;
     margin-left: auto;
   }
-  .bulk-quality label,
-  .approval-quality {
-    display: grid;
-    gap: 0.2rem;
-    font-size: 0.75rem;
+  .bulk-quality label {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    font-size: 0.78rem;
     color: var(--fs-muted);
   }
   .bulk-quality select {
     min-width: 5.5rem;
+    height: 2.4rem;
+  }
+  .bulk-quality button {
+    height: 2.4rem;
   }
   .approve-controls {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem 0.6rem;
-    align-items: end;
+    align-items: center;
     padding-bottom: 0.6rem;
     margin-bottom: 0.4rem;
   }
   .approve-controls .confirm,
   .approve-controls .redistribution {
     margin-bottom: 0;
+    min-height: 2.4rem;
+  }
+  .approve-controls .redistribution {
+    justify-content: flex-start;
+  }
+  .approval-quality {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    min-height: 2.4rem;
+    font-size: 0.78rem;
+    color: var(--fs-muted);
   }
   .approve-controls .approval-quality select {
     min-width: 7rem;
+    height: 2.4rem;
+  }
+  .approve-controls button,
+  .list-head button {
+    height: 2.4rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
   .list ul,
   .records {
@@ -1490,7 +1603,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.5rem;
-    align-items: start;
+    align-items: center;
     border-radius: 0.6rem;
     padding: 0.5rem;
   }
@@ -1659,7 +1772,12 @@
   .list-head button,
   .approve-controls button {
     justify-self: start;
-    padding: 0.45rem 0.9rem;
+    box-sizing: border-box;
+    height: 2.4rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 0.9rem;
     border-radius: 0.5rem;
     border: none;
     background: var(--fs-accent);
