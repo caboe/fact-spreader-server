@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.1] - 2026-12-09
+
+Sign-in failures now name the TOTP code as a possible cause, and the editorial queue can delete a selection in one go. No schema change, no migration and no API contract change.
+
+### Added
+
+- The editorial queue has a bulk delete next to approve: it removes every selected document whose state allows deletion, confirms with the count first, reports deleted versus skipped, and keeps approved or indexed documents selected because they must be withdrawn, not deleted.
+- Bulk actions carry count badges: the selection size on approve and the number of deletable selected documents on delete.
+
+### Fixed
+
+- A failed sign-in no longer only blames the e-mail address or password; the message states that the TOTP code may be wrong as well. The status and error code are unchanged, so clients see the same shape.
+- The editorial queue scrolls inside its own container under the select-all and bulk controls instead of growing with the page, and the filter controls, buttons and list rows share one alignment.
+
 ## [0.7.0] - 2026-12-09
 
 Per-user permission editing in the admin console. An operator with `users:manage` can add or
