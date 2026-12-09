@@ -278,6 +278,61 @@ const en: Catalog = {
   'admin.max_batch_files': 'Max batch files',
   'admin.user_created': 'User created.',
   'admin.user_saved': 'User saved.',
+  'admin.permissions': 'Permissions',
+  'admin.permissions_hint':
+    'Each right is inherited from the roles, allowed explicitly or denied. Deny wins over every role; an allow survives a role change. The server recomputes the result on every request.',
+  'admin.permission_inherited': 'Inherited',
+  'admin.permission_allow': 'Allow',
+  'admin.permission_deny': 'Deny',
+  'admin.via_role': 'via {role}',
+  'admin.totp_protected': 'TOTP-protected',
+  'admin.needs_totp': 'The right stays withheld until this account enables TOTP.',
+  'admin.effective_permissions': 'Effective permissions',
+  'admin.effective_hint': 'Live preview. The saved account is authoritative.',
+  'admin.no_permissions': 'No effective permission.',
+  'admin.cannot_grant': 'You cannot grant or deny a right you do not hold.',
+  'admin.not_manageable':
+    'This account holds rights you do not. The form is read-only because you cannot change an account with more rights than your own.',
+  'admin.last_admin_error':
+    'The instance needs at least one active administrator. Make another account an administrator first.',
+  'admin.conflict_error': 'A right cannot be both granted and denied.',
+  'admin.self_edit_warning':
+    'You are editing your own account. The last active administrator cannot be stripped of its rights.',
+  'admin.explicit_hint': 'Explicit grants and denials that differ from the role templates.',
+  'permission.chat:use.label': 'Chat and check',
+  'permission.chat:use.description': 'Use the chat and the check screen.',
+  'permission.claims:submit.label': 'Submit claims',
+  'permission.claims:submit.description': 'Start a check from text, file, URL or image.',
+  'permission.claims:recheck.label': 'Re-check claims',
+  'permission.claims:recheck.description': 'Re-run a check and start gap-driven re-checks.',
+  'permission.search:use.label': 'Research',
+  'permission.search:use.description':
+    'Search approved documents, passages and earlier checks.',
+  'permission.documents:submit.label': 'Submit documents',
+  'permission.documents:submit.description': 'Upload a document as a file, URL or batch.',
+  'permission.documents:review.label': 'Review documents',
+  'permission.documents:review.description':
+    'Approve, reject, withdraw and delete submissions; read document content and the gap list.',
+  'permission.quality:read.label': 'Quality data',
+  'permission.quality:read.description':
+    'See submitter identities, raw context data and flagged users; delete archive entries.',
+  'permission.config:manage.label': 'Configuration',
+  'permission.config:manage.description':
+    'Manage providers, models, data flow, budgets, re-indexing and settings.',
+  'permission.methodology:manage.label': 'Methodology',
+  'permission.methodology:manage.description':
+    'Edit checklists, patterns, domains, publishers, personas and language support.',
+  'permission.users:manage.label': 'Manage users',
+  'permission.users:manage.description':
+    'Create users; edit roles, grants and denials; reset passwords and TOTP.',
+  'permission.federation:manage.label': 'Federation',
+  'permission.federation:manage.description':
+    'Manage peers, trust caps, approval adoption, manual sync and key verification.',
+  'permission.usage:read.label': 'All usage',
+  'permission.usage:read.description': 'Read usage summaries for every account and role.',
+  'permission.devices:manage.label': 'All devices and keys',
+  'permission.devices:manage.description':
+    'See and revoke device tokens and API keys of other accounts.',
   'admin.from': 'From',
   'admin.to': 'To',
   'admin.refresh': 'Refresh',
@@ -1037,6 +1092,67 @@ const de: Catalog = {
   'admin.max_batch_files': 'Max. Batch-Dateien',
   'admin.user_created': 'Nutzer angelegt.',
   'admin.user_saved': 'Nutzer gespeichert.',
+  'admin.permissions': 'Berechtigungen',
+  'admin.permissions_hint':
+    'Jedes Recht wird von den Rollen geerbt, ausdrücklich erlaubt oder verweigert. Verweigern gewinnt gegen jede Rolle; ein Erlauben übersteht einen Rollenwechsel. Der Server berechnet das Ergebnis bei jeder Anfrage neu.',
+  'admin.permission_inherited': 'Geerbt',
+  'admin.permission_allow': 'Erlauben',
+  'admin.permission_deny': 'Verweigern',
+  'admin.via_role': 'über {role}',
+  'admin.totp_protected': 'TOTP-geschützt',
+  'admin.needs_totp': 'Das Recht ruht, bis dieses Konto TOTP aktiviert.',
+  'admin.effective_permissions': 'Wirksame Berechtigungen',
+  'admin.effective_hint': 'Live-Vorschau. Nach dem Speichern gilt der Serverstand.',
+  'admin.no_permissions': 'Keine wirksame Berechtigung.',
+  'admin.cannot_grant':
+    'Du kannst kein Recht vergeben oder verweigern, das du nicht selbst hast.',
+  'admin.not_manageable':
+    'Dieses Konto hat Rechte, die du nicht hast. Das Formular ist schreibgeschützt, weil du kein Konto mit mehr Rechten als deinen eigenen ändern kannst.',
+  'admin.last_admin_error':
+    'Die Instanz braucht mindestens einen aktiven Administrator. Mache zuerst ein anderes Konto zum Administrator.',
+  'admin.conflict_error': 'Ein Recht kann nicht zugleich erlaubt und verweigert werden.',
+  'admin.self_edit_warning':
+    'Du bearbeitest dein eigenes Konto. Dem letzten aktiven Administrator können die Rechte nicht entzogen werden.',
+  'admin.explicit_hint':
+    'Ausdrückliche Erlaubnisse und Verbote, die von den Rollenvorlagen abweichen.',
+  'permission.chat:use.label': 'Chat und Prüfung',
+  'permission.chat:use.description': 'Chat und Prüfansicht nutzen.',
+  'permission.claims:submit.label': 'Aussagen einreichen',
+  'permission.claims:submit.description':
+    'Eine Prüfung aus Text, Datei, URL oder Bild starten.',
+  'permission.claims:recheck.label': 'Aussagen erneut prüfen',
+  'permission.claims:recheck.description':
+    'Eine Prüfung erneut ausführen und lückengetriebene Nachprüfungen starten.',
+  'permission.search:use.label': 'Recherche',
+  'permission.search:use.description':
+    'Genehmigte Dokumente, Passagen und frühere Prüfungen durchsuchen.',
+  'permission.documents:submit.label': 'Dokumente einreichen',
+  'permission.documents:submit.description':
+    'Ein Dokument als Datei, URL oder Stapel hochladen.',
+  'permission.documents:review.label': 'Dokumente prüfen',
+  'permission.documents:review.description':
+    'Einreichungen genehmigen, ablehnen, zurückziehen und löschen; Dokumentinhalte und Lückenliste lesen.',
+  'permission.quality:read.label': 'Qualitätsdaten',
+  'permission.quality:read.description':
+    'Einreicheridentitäten, Rohkontextdaten und markierte Nutzer sehen; Archiveinträge löschen.',
+  'permission.config:manage.label': 'Konfiguration',
+  'permission.config:manage.description':
+    'Anbieter, Modelle, Datenfluss, Budgets, Neuindexierung und Einstellungen verwalten.',
+  'permission.methodology:manage.label': 'Methodik',
+  'permission.methodology:manage.description':
+    'Checklisten, Muster, Domains, Herausgeber, Personas und Sprachunterstützung bearbeiten.',
+  'permission.users:manage.label': 'Nutzer verwalten',
+  'permission.users:manage.description':
+    'Nutzer anlegen; Rollen, Erlaubnisse und Verbote bearbeiten; Passwörter und TOTP zurücksetzen.',
+  'permission.federation:manage.label': 'Föderation',
+  'permission.federation:manage.description':
+    'Peers, Vertrauensgrenzen, Genehmigungsübernahme, manuelle Synchronisierung und Schlüsselprüfung verwalten.',
+  'permission.usage:read.label': 'Gesamte Nutzung',
+  'permission.usage:read.description':
+    'Nutzungsübersichten für alle Konten und Rollen lesen.',
+  'permission.devices:manage.label': 'Alle Geräte und Schlüssel',
+  'permission.devices:manage.description':
+    'Geräte-Token und API-Schlüssel anderer Konten sehen und widerrufen.',
   'admin.from': 'Von',
   'admin.to': 'Bis',
   'admin.refresh': 'Aktualisieren',
@@ -1800,6 +1916,68 @@ const fr: Catalog = {
   'admin.max_batch_files': 'Fichiers max. par lot',
   'admin.user_created': 'Utilisateur créé.',
   'admin.user_saved': 'Utilisateur enregistré.',
+  'admin.permissions': 'Autorisations',
+  'admin.permissions_hint':
+    'Chaque droit est hérité des rôles, autorisé explicitement ou refusé. Un refus l’emporte sur tous les rôles ; une autorisation survit à un changement de rôle. Le serveur recalcule le résultat à chaque requête.',
+  'admin.permission_inherited': 'Hérité',
+  'admin.permission_allow': 'Autoriser',
+  'admin.permission_deny': 'Refuser',
+  'admin.via_role': 'via {role}',
+  'admin.totp_protected': 'Protégé par TOTP',
+  'admin.needs_totp': 'Le droit reste suspendu jusqu’à ce que ce compte active le TOTP.',
+  'admin.effective_permissions': 'Autorisations effectives',
+  'admin.effective_hint': 'Aperçu en direct. Le compte enregistré fait foi.',
+  'admin.no_permissions': 'Aucune autorisation effective.',
+  'admin.cannot_grant':
+    'Vous ne pouvez ni accorder ni refuser un droit que vous ne détenez pas.',
+  'admin.not_manageable':
+    'Ce compte détient des droits que vous n’avez pas. Le formulaire est en lecture seule, car vous ne pouvez pas modifier un compte qui a plus de droits que le vôtre.',
+  'admin.last_admin_error':
+    'L’instance a besoin d’au moins un administrateur actif. Désignez d’abord un autre compte comme administrateur.',
+  'admin.conflict_error': 'Un droit ne peut pas être à la fois accordé et refusé.',
+  'admin.self_edit_warning':
+    'Vous modifiez votre propre compte. Le dernier administrateur actif ne peut pas être privé de ses droits.',
+  'admin.explicit_hint':
+    'Autorisations et refus explicites qui diffèrent des modèles de rôle.',
+  'permission.chat:use.label': 'Chat et vérification',
+  'permission.chat:use.description':
+    'Utiliser le chat et l’écran de vérification.',
+  'permission.claims:submit.label': 'Soumettre des affirmations',
+  'permission.claims:submit.description':
+    'Lancer une vérification depuis un texte, un fichier, une URL ou une image.',
+  'permission.claims:recheck.label': 'Revérifier des affirmations',
+  'permission.claims:recheck.description':
+    'Relancer une vérification et lancer les revérifications pilotées par les lacunes.',
+  'permission.search:use.label': 'Recherche',
+  'permission.search:use.description':
+    'Rechercher dans les documents approuvés, les passages et les vérifications antérieures.',
+  'permission.documents:submit.label': 'Soumettre des documents',
+  'permission.documents:submit.description':
+    'Déposer un document sous forme de fichier, d’URL ou de lot.',
+  'permission.documents:review.label': 'Examiner des documents',
+  'permission.documents:review.description':
+    'Approuver, rejeter, retirer et supprimer des soumissions ; lire le contenu des documents et la liste des lacunes.',
+  'permission.quality:read.label': 'Données qualité',
+  'permission.quality:read.description':
+    'Voir l’identité des soumissionnaires, les données de contexte brutes et les utilisateurs signalés ; supprimer des entrées d’archive.',
+  'permission.config:manage.label': 'Configuration',
+  'permission.config:manage.description':
+    'Gérer les fournisseurs, modèles, flux de données, budgets, la réindexation et les paramètres.',
+  'permission.methodology:manage.label': 'Méthodologie',
+  'permission.methodology:manage.description':
+    'Modifier les listes de contrôle, motifs, domaines, éditeurs, personas et langues prises en charge.',
+  'permission.users:manage.label': 'Gérer les utilisateurs',
+  'permission.users:manage.description':
+    'Créer des utilisateurs ; modifier rôles, autorisations et refus ; réinitialiser mots de passe et TOTP.',
+  'permission.federation:manage.label': 'Fédération',
+  'permission.federation:manage.description':
+    'Gérer les pairs, plafonds de confiance, adoption des approbations, synchronisation manuelle et vérification des clés.',
+  'permission.usage:read.label': 'Toute l’utilisation',
+  'permission.usage:read.description':
+    'Lire les résumés d’utilisation de tous les comptes et rôles.',
+  'permission.devices:manage.label': 'Tous les appareils et clés',
+  'permission.devices:manage.description':
+    'Voir et révoquer les jetons d’appareil et clés API des autres comptes.',
   'admin.from': 'Du',
   'admin.to': 'Au',
   'admin.refresh': 'Actualiser',
@@ -2562,6 +2740,68 @@ const es: Catalog = {
   'admin.max_batch_files': 'Archivos máx. por lote',
   'admin.user_created': 'Usuario creado.',
   'admin.user_saved': 'Usuario guardado.',
+  'admin.permissions': 'Permisos',
+  'admin.permissions_hint':
+    'Cada derecho se hereda de los roles, se permite explícitamente o se deniega. Denegar prevalece sobre cualquier rol; permitir sobrevive a un cambio de rol. El servidor recalcula el resultado en cada solicitud.',
+  'admin.permission_inherited': 'Heredado',
+  'admin.permission_allow': 'Permitir',
+  'admin.permission_deny': 'Denegar',
+  'admin.via_role': 'vía {role}',
+  'admin.totp_protected': 'Protegido por TOTP',
+  'admin.needs_totp': 'El derecho queda suspendido hasta que esta cuenta active TOTP.',
+  'admin.effective_permissions': 'Permisos efectivos',
+  'admin.effective_hint': 'Vista previa en directo. La cuenta guardada es la que vale.',
+  'admin.no_permissions': 'Ningún permiso efectivo.',
+  'admin.cannot_grant':
+    'No puedes conceder ni denegar un derecho que no tienes.',
+  'admin.not_manageable':
+    'Esta cuenta tiene derechos que tú no tienes. El formulario es de solo lectura porque no puedes cambiar una cuenta con más derechos que la tuya.',
+  'admin.last_admin_error':
+    'La instancia necesita al menos un administrador activo. Designa primero otra cuenta como administrador.',
+  'admin.conflict_error': 'Un derecho no puede concederse y denegarse a la vez.',
+  'admin.self_edit_warning':
+    'Estás editando tu propia cuenta. Al último administrador activo no se le pueden quitar los derechos.',
+  'admin.explicit_hint':
+    'Concesiones y denegaciones explícitas que difieren de las plantillas de rol.',
+  'permission.chat:use.label': 'Chat y comprobación',
+  'permission.chat:use.description':
+    'Usar el chat y la pantalla de comprobación.',
+  'permission.claims:submit.label': 'Enviar afirmaciones',
+  'permission.claims:submit.description':
+    'Iniciar una comprobación desde texto, archivo, URL o imagen.',
+  'permission.claims:recheck.label': 'Reverificar afirmaciones',
+  'permission.claims:recheck.description':
+    'Volver a ejecutar una comprobación e iniciar reverificaciones por lagunas.',
+  'permission.search:use.label': 'Investigación',
+  'permission.search:use.description':
+    'Buscar en documentos aprobados, pasajes y comprobaciones anteriores.',
+  'permission.documents:submit.label': 'Enviar documentos',
+  'permission.documents:submit.description':
+    'Subir un documento como archivo, URL o lote.',
+  'permission.documents:review.label': 'Revisar documentos',
+  'permission.documents:review.description':
+    'Aprobar, rechazar, retirar y eliminar envíos; leer el contenido de documentos y la lista de lagunas.',
+  'permission.quality:read.label': 'Datos de calidad',
+  'permission.quality:read.description':
+    'Ver identidades de remitentes, datos de contexto sin procesar y usuarios marcados; eliminar entradas del archivo.',
+  'permission.config:manage.label': 'Configuración',
+  'permission.config:manage.description':
+    'Gestionar proveedores, modelos, flujo de datos, presupuestos, reindexación y ajustes.',
+  'permission.methodology:manage.label': 'Metodología',
+  'permission.methodology:manage.description':
+    'Editar listas de verificación, patrones, dominios, editores, personas e idiomas admitidos.',
+  'permission.users:manage.label': 'Gestionar usuarios',
+  'permission.users:manage.description':
+    'Crear usuarios; editar roles, concesiones y denegaciones; restablecer contraseñas y TOTP.',
+  'permission.federation:manage.label': 'Federación',
+  'permission.federation:manage.description':
+    'Gestionar pares, límites de confianza, adopción de aprobaciones, sincronización manual y verificación de claves.',
+  'permission.usage:read.label': 'Todo el uso',
+  'permission.usage:read.description':
+    'Leer resúmenes de uso de todas las cuentas y roles.',
+  'permission.devices:manage.label': 'Todos los dispositivos y claves',
+  'permission.devices:manage.description':
+    'Ver y revocar tokens de dispositivo y claves API de otras cuentas.',
   'admin.from': 'Desde',
   'admin.to': 'Hasta',
   'admin.refresh': 'Actualizar',

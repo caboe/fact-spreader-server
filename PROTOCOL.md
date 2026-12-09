@@ -48,7 +48,7 @@ carries a subset of its owner's permissions and never more.
 | `quality:read` | QS, auditor | submitter identities, raw context data, delete archive entries, flagged users |
 | `config:manage` | operator | providers, models, data flow, budgets, re-index, settings |
 | `methodology:manage` | methodology | checklists, patterns, domains, publishers, personas, language support |
-| `users:manage` | operator (separate grant) | users, roles, grants, password resets, TOTP reset |
+| `users:manage` | operator (separate grant) | users, roles, grants, denials, permission catalog, password resets, TOTP reset |
 | `federation:manage` | operator | peer registry, trust cap, approval adoption, manual sync, key verification |
 | `usage:read` | operator | all usage summaries |
 | `devices:manage` | own devices; operator all | device tokens and API keys |
@@ -66,6 +66,28 @@ carries a subset of its owner's permissions and never more.
   to the permission: a bearer key cannot clear a factor or reset a credential. Both check
   that the target holds no permission the caller lacks.
 - Password login is local only; there is no SSO in v1.
+
+`GET /v1/permissions` (`users:manage`) returns the permission catalog the admin console
+edits from, in the order of the table above:
+
+```json
+{"data": [{"name": "chat:use", "roles": ["admin", "editor", "researcher", "user"], "totp_required": false}]}
+```
+
+`roles` names the templates that grant the permission, in the order `admin, editor,
+researcher, user`. `totp_required` is true for a permission the server withholds until the
+account has an active second factor. The console derives the role list, the tri-state
+editor and the effective preview from this response; no role template is duplicated in the
+client.
+
+An effective permission is recomputed on every request. A role template grants it, an
+explicit grant in `permissions` keeps it on after the role is removed, and an explicit
+entry in `denied_permissions` wins over both. A permission may not appear in both lists
+(`422 conflicting_permission`); a role plus a denial is allowed and is the way to remove
+one right from a template. A denial also applies to existing sessions, API keys and device
+tokens on their next request. A new grant widens a session at once, but never an API key or
+device token that did not already carry the permission: their stored subset is fixed at
+creation.
 
 ### 1.2 Public, authenticated and internal surfaces
 
@@ -86,6 +108,7 @@ carries a subset of its owner's permissions and never more.
 | Restart indexing | `POST /v1/documents/{id}/restart-index` | bearer/session | `documents:review` |
 | Editor lists | `GET /v1/editor/contradictions`, `GET /v1/editor/gaps` | bearer/session | `documents:review` (methodology also for contradictions) |
 | Usage | `/v1/usage…` | bearer/session | own / `usage:read` |
+| Permission catalog | `GET /v1/permissions` | bearer/session | `users:manage` |
 | Devices | `/v1/devices…` | session preferred, bearer allowed | own |
 | Federation export | `/v1/federation…` | Ed25519 request signature | peer with `serve` enabled (§17) |
 | Internal gateway | `/internal/llm/v1…` | internal key | service consumer |

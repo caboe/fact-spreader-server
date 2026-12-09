@@ -2729,3 +2729,39 @@ what the bug looked like).
 Escape and the close action, the check page action, and expiry on the next request; the full
 Playwright suite passes with the live tests skipped, `make web-check` and `make site-check`
 pass, and the overlay was checked in light, dark and 360 px captures.
+
+## D143 — The permission catalog comes from the server, and grants and denials are one state
+
+**What:** `GET /v1/permissions` (`users:manage`) returns the catalog in `PERMISSIONS` order
+with the role templates that grant each entry and a `totp_required` marker. The admin users
+page loads it once and derives the role checkboxes, the tri-state control (inherited,
+allow, deny) and the live effective preview from it. Saving sends the complete state: the
+role list, the explicit grants, the explicit denials and the non-empty limits. The API now
+refuses a permission that is both explicitly granted and denied (`422
+conflicting_permission`), and the `user_updated` audit detail records `denied_permissions`
+next to `roles` and `permissions`.
+
+**Why:** the console could only edit one role and had no way to add or remove a single
+right, so an operator had to call `PATCH /v1/users/{id}` by hand. It also collapsed a
+multi-role account to `roles[0]` on every save, which silently removed roles. Hardcoding
+the 13 permissions and four templates in TypeScript would have created a second source of
+truth that could disagree with the server. The three-state control makes role-granted
+rights visible instead of pretending every right is a checkbox. Recording denials closes
+the audit gap: before, the audit row showed a role and grant state that did not explain why
+the account had lost a right.
+
+**Alternatives rejected:** a two-list UI of granted and denied checkboxes (hides the
+inherited baseline and invites contradiction); deriving `totp_required` in the client from
+a hardcoded list (the same drift the catalog avoids); a `GET` per user for the catalog
+embedding it in `GET /v1/users` (mixes a list with metadata and keeps OpenAPI vague);
+accepting a contradictory grant and denial and letting the denial win silently (the server
+would store a state no UI can show or clear predictably).
+
+**Verified:** `backend/tests/integration/test_users.py` covers the catalog order and role
+templates, the `403` for a plain user, grant/deny round-trips including clearing, explicit
+grant plus denial for one permission (`422`), the escalation and target guards, the last-admin
+guard on a denial, the audit detail, and a denial reaching an open session on its next
+request. An unchanged denial for a right the manager does not hold does not block an
+unrelated limit edit, while removing or adding that denial does. The Playwright admin spec
+mocks the catalog and asserts the multi-role checkboxes, the initial tri-state values, the
+live summary and the exact `PATCH` body.

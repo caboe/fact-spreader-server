@@ -1,5 +1,30 @@
 # Changelog
 
+## [Unreleased]
+
+Per-user permission editing in the admin console. An operator with `users:manage` can add or
+remove a single right on an account without changing its role and without calling the API by
+hand. The permission catalog and the tri-state editor come from the server, and saving no
+longer collapses a multi-role account to one role. No schema change, no migration; the new
+endpoint is a minor release.
+
+### Added
+
+- `GET /v1/permissions` returns the 13 permissions in catalog order, with the role templates
+  that grant each one and whether it needs TOTP. It is guarded by `users:manage`.
+- The admin users page has one row per permission with Inherited / Allow / Deny, role badges,
+  a live effective-permissions preview, a TOTP hint and a compact `+n / −n` marker for
+  explicit grants and denials in the user table.
+- The API refuses a right that is both granted and denied with `422 conflicting_permission`,
+  and the `user_updated` audit detail records `denied_permissions`.
+
+### Fixed
+
+- Saving a user no longer rewrites a multi-role account to its first role. The editor shows
+  every role as a checkbox and sends the complete state.
+- A delegated manager sees rights they do not hold as disabled, and an account with more
+  rights than their own as read-only, instead of a generic error after saving.
+
 ## [0.6.1] - 2026-12-08
 
 Setup-flow fixes from the first run on a fresh instance. After two-factor setup, the

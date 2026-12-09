@@ -46,6 +46,7 @@ export default defineConfig({
           label: 'Operating Fact Spreader',
           items: [
             { label: 'Install on a Linux server', slug: 'operating/install-linux' },
+            { label: 'User permissions', slug: 'operating/users' },
             { label: 'Federation', slug: 'operating/federation' },
           ],
         },

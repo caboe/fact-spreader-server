@@ -1565,6 +1565,22 @@ class BatchRetryRequest(RequestModel):
     document_ids: list[str] = Field(default_factory=list)
 
 
+class PermissionInfo(ApiModel):
+    """One entry of the permission catalog (PROTOCOL §1.1).
+
+    ``roles`` names the templates that grant the permission; ``totp_required`` lets the
+    console warn before it grants a right that stays withheld until the account enrols.
+    """
+
+    name: str
+    roles: list[str] = Field(default_factory=list)
+    totp_required: bool = False
+
+
+class PermissionCatalog(ApiModel):
+    data: list[PermissionInfo] = Field(default_factory=list)
+
+
 class UserInfo(ApiModel):
     id: str
     email: str

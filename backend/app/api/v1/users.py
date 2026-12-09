@@ -1,4 +1,9 @@
-"""User administration: roles, explicit grants and per-user limits (PROTOCOL §2)."""
+"""User administration: roles, explicit grants and denials, catalog and per-user limits.
+
+The permissions themselves are computed per request in ``app.services.auth`` (PROTOCOL
+§1.1); this module only records the inputs and enforces the escalation, target and
+last-admin guards.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import (
+    PermissionCatalog,
+    PermissionInfo,
     UserCreateRequest,
     UserInfo,
     UserPasswordResetRequest,
@@ -21,10 +28,19 @@ from app.core.ids import new_id, utcnow
 from app.core.security import hash_password, validate_password
 from app.db.models import ApiKey, AuditLog, DeviceToken, SessionToken, User
 from app.db.session import get_session
-from app.services.auth import Principal, effective_permissions, require_permission
+from app.services.auth import (
+    TOTP_REQUIRED_PERMISSIONS,
+    Principal,
+    effective_permissions,
+    require_permission,
+)
 
 router = APIRouter(prefix="/v1", tags=["users"])
 UsersManage = Annotated[Principal, Depends(require_permission("users:manage"))]
+
+# The catalog order is the order the console shows; it is the order of ``PERMISSIONS``.
+# Roles are listed in template order, not alphabetically.
+ROLE_ORDER = ("admin", "editor", "researcher", "user")
 
 
 async def _session_users_manage(principal: UsersManage) -> Principal:
@@ -79,7 +95,18 @@ def _info(user: User) -> UserInfo:
     )
 
 
-def _validate_grants(principal: Principal, roles: list[str], permissions: list[str]) -> None:
+def _validate_grants(
+    principal: Principal,
+    roles: list[str],
+    permissions: list[str],
+    denied_permissions: list[str] | None = None,
+) -> None:
+    """Validate the requested role, grant and denial lists (PROTOCOL §1.1).
+
+    A manager can only hand out or take away rights they hold themselves. An explicit
+    grant and an explicit denial for the same permission are a contradiction and are
+    refused; a role plus a denial is the intended way to remove one right from a template.
+    """
     unknown_roles = sorted(set(roles) - set(ROLE_TEMPLATES))
     if unknown_roles:
         raise AppError(422, "unknown_role", f"Unknown roles: {', '.join(unknown_roles)}")
@@ -90,6 +117,21 @@ def _validate_grants(principal: Principal, roles: list[str], permissions: list[s
             "unknown_permission",
             f"Unknown permissions: {', '.join(unknown_permissions)}",
         )
+    denied = set(denied_permissions or [])
+    unknown_denied = sorted(denied - set(PERMISSIONS))
+    if unknown_denied:
+        raise AppError(
+            422,
+            "unknown_permission",
+            f"Unknown denied permissions: {', '.join(unknown_denied)}",
+        )
+    conflicting = sorted(set(permissions) & denied)
+    if conflicting:
+        raise AppError(
+            422,
+            "conflicting_permission",
+            f"A permission cannot be both granted and denied: {', '.join(conflicting)}",
+        )
     granted = set(permissions)
     for role in roles:
         granted.update(ROLE_TEMPLATES[role])
@@ -99,6 +141,26 @@ def _validate_grants(principal: Principal, roles: list[str], permissions: list[s
             "permission_denied",
             "A manager cannot grant a permission they do not hold.",
         )
+
+
+@router.get("/permissions", response_model=PermissionCatalog)
+async def list_permissions(principal: UsersManage) -> PermissionCatalog:
+    """The permission catalog the admin console builds its editor from (PROTOCOL §1.1).
+
+    Only the backend catalog is authoritative. The console derives the role list, the
+    tri-state controls and the effective preview from this response, so a new permission or
+    a changed template cannot drift into a second definition in TypeScript.
+    """
+    return PermissionCatalog(
+        data=[
+            PermissionInfo(
+                name=name,
+                roles=[role for role in ROLE_ORDER if name in ROLE_TEMPLATES[role]],
+                totp_required=name in TOTP_REQUIRED_PERMISSIONS,
+            )
+            for name in PERMISSIONS
+        ]
+    )
 
 
 @router.get("/users")
@@ -212,13 +274,24 @@ async def update_user(
     _assert_can_manage(principal, user)
     roles = list(user.roles or []) if body.roles is None else body.roles
     permissions = list(user.permissions or []) if body.permissions is None else body.permissions
-    _validate_grants(principal, roles, permissions)
-    next_active = user.is_active if body.is_active is None else body.is_active
+    previous_denied = set(user.denied_permissions or [])
     next_denied = (
         list(user.denied_permissions or [])
         if body.denied_permissions is None
         else body.denied_permissions
     )
+    _validate_grants(principal, roles, permissions, next_denied)
+    # An unchanged denial may name a right the manager does not hold: it was already in
+    # force before the manager was allowed to touch this account, and leaving it alone must
+    # not block an unrelated limit edit. Adding or removing one is a change to the account's
+    # effective rights, so it needs the same authority as a grant.
+    if not (set(next_denied) ^ previous_denied) <= set(principal.permissions):
+        raise AppError(
+            403,
+            "permission_denied",
+            "A manager cannot change a denial for a permission they do not hold.",
+        )
+    next_active = user.is_active if body.is_active is None else body.is_active
     await _guard_last_admin(
         session,
         user,
@@ -231,9 +304,6 @@ async def update_user(
     user.roles = roles
     user.permissions = permissions
     if body.denied_permissions is not None:
-        unknown = set(body.denied_permissions) - set(PERMISSIONS)
-        if unknown:
-            raise AppError(422, "unknown_permission", "Unknown denied permission.")
         user.denied_permissions = body.denied_permissions
     for field in ("requests_per_day", "text_chars", "max_file_bytes", "max_batch_files"):
         value = getattr(body, field)
@@ -271,7 +341,11 @@ async def update_user(
             action="user_updated",
             object_type="user",
             object_id=user.id,
-            detail={"roles": roles, "permissions": permissions},
+            detail={
+                "roles": roles,
+                "permissions": permissions,
+                "denied_permissions": next_denied,
+            },
             created_at=utcnow(),
         )
     )

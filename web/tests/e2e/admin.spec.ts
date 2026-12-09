@@ -1,21 +1,73 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { capture } from './helpers';
 
 // The admin UI is exercised with contract-shaped fixtures so the test needs no TOTP
 // credential and spends no model budget. The endpoints themselves have integration tests.
+const ROLE_TEMPLATES: Record<string, string[]> = {
+  admin: [
+    'chat:use',
+    'claims:submit',
+    'claims:recheck',
+    'search:use',
+    'documents:submit',
+    'documents:review',
+    'quality:read',
+    'config:manage',
+    'methodology:manage',
+    'users:manage',
+    'federation:manage',
+    'usage:read',
+    'devices:manage',
+  ],
+  editor: [
+    'chat:use',
+    'claims:submit',
+    'claims:recheck',
+    'search:use',
+    'documents:submit',
+    'documents:review',
+    'quality:read',
+  ],
+  researcher: ['chat:use', 'claims:submit', 'search:use'],
+  user: ['chat:use', 'claims:submit', 'search:use'],
+};
+
+const PERMISSION_NAMES = ROLE_TEMPLATES.admin ?? [];
+const TOTP_PERMISSIONS = new Set([
+  'config:manage',
+  'methodology:manage',
+  'users:manage',
+  'documents:review',
+  'quality:read',
+  'federation:manage',
+  'devices:manage',
+]);
+const PERMISSIONS = {
+  data: PERMISSION_NAMES.map((name) => ({
+    name,
+    roles: ['admin', 'editor', 'researcher', 'user'].filter((role) =>
+      (ROLE_TEMPLATES[role] ?? []).includes(name),
+    ),
+    totp_required: TOTP_PERMISSIONS.has(name),
+  })),
+};
+
 const SESSION = {
   user: {
     id: 'usr_test',
     email: 'operator@test.invalid',
     display_name: 'Operator',
-    permissions: ['config:manage', 'users:manage', 'usage:read'],
+    permissions: [...PERMISSION_NAMES],
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
 
   totp_enabled: false,
 };
+let sessionState = { ...SESSION, user: { ...SESSION.user } };
+let lastUserPatch: { id: string; body: Record<string, unknown> } | null = null;
+let userPatchError = '';
 
 const PROVIDERS = [
   {
@@ -120,6 +172,45 @@ const USERS = {
       is_active: true,
       totp_enabled: true,
     },
+    {
+      id: 'usr_editor',
+      email: 'editor@test.invalid',
+      display_name: 'Editor',
+      roles: ['editor', 'researcher'],
+      permissions: ['documents:submit'],
+      effective_permissions: [
+        'chat:use',
+        'claims:recheck',
+        'claims:submit',
+        'documents:review',
+        'documents:submit',
+        'quality:read',
+      ],
+      denied_permissions: ['search:use'],
+      requests_per_day: 250,
+      text_chars: 10000,
+      max_file_bytes: 10000000,
+      max_batch_files: 50,
+      llm_budget_usd: 5,
+      is_active: true,
+      totp_enabled: true,
+    },
+    {
+      id: 'usr_user',
+      email: 'reader@test.invalid',
+      display_name: 'Reader',
+      roles: ['user'],
+      permissions: [],
+      effective_permissions: ['chat:use', 'claims:submit', 'search:use'],
+      denied_permissions: [],
+      requests_per_day: 100,
+      text_chars: 5000,
+      max_file_bytes: 5000000,
+      max_batch_files: 10,
+      llm_budget_usd: 1,
+      is_active: true,
+      totp_enabled: false,
+    },
   ],
 };
 
@@ -194,8 +285,15 @@ const USAGE = {
 
 test.beforeEach(async ({ page }) => {
   fourEyesState = { ...FOUR_EYES };
+  sessionState = { ...SESSION, user: { ...SESSION.user } };
+  lastUserPatch = null;
+  userPatchError = '';
   await page.route('**/api/auth/session', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(sessionState),
+    }),
   );
   await page.route('**/v1/config/providers', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROVIDERS) }),
@@ -214,9 +312,60 @@ test.beforeEach(async ({ page }) => {
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROLES) });
   });
+  await page.route('**/v1/permissions', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(PERMISSIONS),
+    }),
+  );
   await page.route('**/v1/users', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(USERS) }),
   );
+  await page.route('**/v1/users/*', async (route) => {
+    if (route.request().method() !== 'PATCH') {
+      await route.fallback();
+      return;
+    }
+    const id = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    lastUserPatch = { id, body };
+    if (userPatchError) {
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ code: userPatchError, detail: 'Refused.' }),
+      });
+      return;
+    }
+    const existing = USERS.data.find((user) => user.id === id);
+    if (!existing) {
+      await route.fulfill({ status: 404, body: '{}' });
+      return;
+    }
+    const roles = (body.roles as string[] | undefined) ?? existing.roles;
+    const grants = (body.permissions as string[] | undefined) ?? existing.permissions;
+    const denied = (body.denied_permissions as string[] | undefined) ?? existing.denied_permissions;
+    const granted = new Set<string>();
+    for (const role of roles) for (const name of ROLE_TEMPLATES[role] ?? []) granted.add(name);
+    for (const name of grants) granted.add(name);
+    const effective = PERMISSION_NAMES.filter(
+      (name) => granted.has(name) && !denied.includes(name),
+    );
+    const updated = {
+      ...existing,
+      ...body,
+      roles,
+      permissions: grants,
+      denied_permissions: denied,
+      effective_permissions: effective,
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(updated),
+    });
+  });
   await page.route('**/v1/usage/summary?**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(USAGE) }),
   );
@@ -413,6 +562,109 @@ test('the audit log lists operator events and passes axe', async ({ page }) => {
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
+
+function editPanel(page: Page) {
+  return page
+    .locator('section.panel')
+    .filter({ has: page.getByRole('heading', { name: 'Edit user' }) });
+}
+
+function permissionRow(page: Page, name: string) {
+  return editPanel(page).locator('.permission-row').filter({ hasText: name });
+}
+
+test('the user editor keeps every role and edits one permission at a time', async ({ page }) => {
+  await page.goto('/admin/users');
+  await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible();
+  const edit = editPanel(page);
+  await edit.getByLabel('Email').selectOption('usr_editor');
+
+  // Regression: the old editor read roles[0] and collapsed a multi-role account on save.
+  await expect(edit.getByRole('checkbox', { name: 'editor' })).toBeChecked();
+  await expect(edit.getByRole('checkbox', { name: 'researcher' })).toBeChecked();
+  await expect(edit.getByRole('checkbox', { name: 'admin' })).not.toBeChecked();
+
+  await expect(
+    permissionRow(page, 'search:use').getByRole('radio', { name: 'Deny' }),
+  ).toBeChecked();
+  await expect(
+    permissionRow(page, 'documents:submit').getByRole('radio', { name: 'Allow' }),
+  ).toBeChecked();
+  await expect(
+    permissionRow(page, 'chat:use').getByRole('radio', { name: 'Inherited' }),
+  ).toBeChecked();
+
+  const summary = edit.locator('.effective');
+  await expect(summary.locator('.chip')).toHaveCount(6);
+  await expect(summary).not.toContainText('search:use');
+  await expect(summary).toContainText('quality:read');
+
+  await permissionRow(page, 'search:use').getByRole('radio', { name: 'Allow' }).check();
+  await permissionRow(page, 'quality:read').getByRole('radio', { name: 'Deny' }).check();
+  await expect(summary).toContainText('search:use');
+  await expect(summary).not.toContainText('quality:read');
+
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('User saved.')).toBeVisible();
+  expect(lastUserPatch).toEqual({
+    id: 'usr_editor',
+    body: {
+      roles: ['editor', 'researcher'],
+      permissions: ['search:use', 'documents:submit'],
+      denied_permissions: ['quality:read'],
+      requests_per_day: 250,
+      text_chars: 10000,
+      max_file_bytes: 10000000,
+      max_batch_files: 50,
+      llm_budget_usd: 5,
+    },
+  });
+  await expect(edit.getByRole('checkbox', { name: 'editor' })).toBeChecked();
+  await expect(edit.getByRole('checkbox', { name: 'researcher' })).toBeChecked();
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('a delegated manager sees locked rights and a stronger account is read-only', async ({
+  page,
+}) => {
+  sessionState = {
+    ...SESSION,
+    user: {
+      ...SESSION.user,
+      permissions: ['chat:use', 'claims:submit', 'search:use', 'users:manage'],
+    },
+  };
+  await page.goto('/admin/users');
+  const edit = editPanel(page);
+  await edit.getByLabel('Email').selectOption('usr_user');
+
+  await expect(page.getByText('You cannot grant or deny a right you do not hold.')).toBeVisible();
+  await expect(
+    permissionRow(page, 'config:manage').getByRole('radio', { name: 'Inherited' }),
+  ).toBeDisabled();
+  await expect(
+    permissionRow(page, 'chat:use').getByRole('radio', { name: 'Inherited' }),
+  ).toBeEnabled();
+  await expect(edit.getByRole('checkbox', { name: 'editor' })).toBeDisabled();
+
+  await edit.getByLabel('Email').selectOption('usr_test');
+  await expect(edit.getByText(/This account holds rights you do not/)).toBeVisible();
+  await expect(edit.getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
+test('a last-admin rejection is shown next to the save button', async ({ page }) => {
+  await page.goto('/admin/users');
+  const edit = editPanel(page);
+  userPatchError = 'last_admin';
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit.getByRole('alert')).toContainText('at least one active administrator');
+});
+
 
 test('the admin screens have wide, dark and narrow captures', async ({ page }) => {
   const screens: [string, string][] = [

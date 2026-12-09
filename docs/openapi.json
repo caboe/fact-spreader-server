@@ -4735,6 +4735,45 @@
         "title": "PeerSummary",
         "type": "object"
       },
+      "PermissionCatalog": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionInfo"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "title": "PermissionCatalog",
+        "type": "object"
+      },
+      "PermissionInfo": {
+        "description": "One entry of the permission catalog (PROTOCOL §1.1).\n\n``roles`` names the templates that grant the permission; ``totp_required`` lets the\nconsole warn before it grants a right that stays withheld until the account enrols.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "totp_required": {
+            "default": false,
+            "title": "Totp Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PermissionInfo",
+        "type": "object"
+      },
       "PersonaInfo": {
         "properties": {
           "address_mode": {
@@ -23661,6 +23700,128 @@
         "summary": "Openai Models",
         "tags": [
           "openai"
+        ]
+      }
+    },
+    "/v1/permissions": {
+      "get": {
+        "description": "The permission catalog the admin console builds its editor from (PROTOCOL §1.1).\n\nOnly the backend catalog is authoritative. The console derives the role list, the\ntri-state controls and the effective preview from this response, so a new permission or\na changed template cannot drift into a second definition in TypeScript.",
+        "operationId": "list_permissions_v1_permissions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem details"
+          }
+        },
+        "summary": "List Permissions",
+        "tags": [
+          "users"
         ]
       }
     },

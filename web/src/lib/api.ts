@@ -324,6 +324,7 @@ export type ProviderInfo = components['schemas']['ProviderInfo'];
 export type ModelInfo = components['schemas']['ModelInfo'];
 export type RoleInfo = components['schemas']['RoleInfo'];
 export type UserInfo = components['schemas']['UserInfo'];
+export type PermissionInfo = components['schemas']['PermissionInfo'];
 export type UsageSummary = components['schemas']['UsageSummary'];
 export type DataFlowPolicy = components['schemas']['DataFlowPolicy'];
 export type RoleBudgets = components['schemas']['RoleBudgets'];
@@ -363,6 +364,16 @@ export async function assignRole(alias: string, modelId: string): Promise<RoleIn
 
 export async function listUsers(): Promise<{ data: UserInfo[] }> {
   return request('/v1/users');
+}
+
+/**
+ * The permission catalog the user editor derives its role list and tri-state controls from.
+ *
+ * The server catalog is the only definition; the response also marks a right that stays
+ * withheld until the account enables TOTP (PROTOCOL §1.1).
+ */
+export async function listPermissions(): Promise<{ data: PermissionInfo[] }> {
+  return request('/v1/permissions');
 }
 
 export interface UserCreateInput {
