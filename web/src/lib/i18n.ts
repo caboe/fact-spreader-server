@@ -104,6 +104,7 @@ const en: Catalog = {
   'login.totp': 'TOTP code (if enabled)',
   'login.submit': 'Sign in',
   'login.failed': 'Sign-in failed.',
+  'login.invalid_credentials': 'Email, password or TOTP code is incorrect.',
   'login.required_title': 'Sign in to continue',
   'login.required_body': 'This page needs a signed-in session. Sign in to use it.',
   'login.expired_title': 'Your session has expired',
@@ -917,6 +918,7 @@ const de: Catalog = {
   'login.totp': 'TOTP-Code (falls aktiviert)',
   'login.submit': 'Anmelden',
   'login.failed': 'Anmeldung fehlgeschlagen.',
+  'login.invalid_credentials': 'E-Mail, Passwort oder TOTP-Code ist falsch.',
   'login.required_title': 'Anmeldung erforderlich',
   'login.required_body':
     'Diese Seite braucht eine angemeldete Sitzung. Melde dich an, um sie zu nutzen.',
@@ -1741,6 +1743,7 @@ const fr: Catalog = {
   'login.totp': 'Code TOTP (si activé)',
   'login.submit': 'Se connecter',
   'login.failed': 'Connexion échouée.',
+  'login.invalid_credentials': 'L’e-mail, le mot de passe ou le code TOTP est incorrect.',
   'login.required_title': 'Connexion requise',
   'login.required_body':
     'Cette page nécessite une session ouverte. Connectez-vous pour l’utiliser.',
@@ -2566,6 +2569,7 @@ const es: Catalog = {
   'login.totp': 'Código TOTP (si está activado)',
   'login.submit': 'Iniciar sesión',
   'login.failed': 'No se pudo iniciar sesión.',
+  'login.invalid_credentials': 'El correo electrónico, la contraseña o el código TOTP es incorrecto.',
   'login.required_title': 'Se requiere iniciar sesión',
   'login.required_body': 'Esta página necesita una sesión iniciada. Inicia sesión para usarla.',
   'login.expired_title': 'Tu sesión ha caducado',

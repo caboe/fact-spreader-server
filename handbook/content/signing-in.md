@@ -8,6 +8,10 @@ sign-up. Sign in with the email address and password that were set up for you. I
 account uses two-factor authentication, the form also asks for the six-digit code from your
 authenticator app; a recovery code works instead of the code.
 
+If signing in fails, the message names all three factors — email address, password and
+TOTP code — because the sign-in does not say which one was wrong. Check the code, and that
+it is the current one, as well as the email address and password.
+
 ## Sessions
 
 A session lasts twelve hours. Closing the tab does not end it, and leaving it open does not

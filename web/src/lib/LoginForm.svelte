@@ -20,7 +20,15 @@
     try {
       await onSuccess(await login(email, password, totp));
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('login.failed');
+      // The server deliberately answers wrong passwords and wrong TOTP codes with the
+      // same code (no password oracle); show the translated shared wording, which
+      // names all three factors, instead of the raw English backend detail.
+      error =
+        cause instanceof ApiError
+          ? cause.code === 'invalid_credentials'
+            ? tr('login.invalid_credentials')
+            : cause.message
+          : tr('login.failed');
     } finally {
       busy = false;
     }

@@ -56,6 +56,11 @@ async def test_totp_enrollment_then_login_requires_a_code_or_recovery_code(app: 
         )
         assert wrong.status_code == 401
         assert wrong.json()["code"] == "invalid_credentials"
+        # A missing and a wrong TOTP code share one detail that also names the TOTP
+        # factor, so a wrong code is not misreported as a password/email error and the
+        # response still cannot tell a correct password from a wrong one (M2 oracle).
+        assert missing.json()["detail"] == wrong.json()["detail"]
+        assert "TOTP" in wrong.json()["detail"]
         code = pyotp.TOTP(secret).now()
         valid = await fresh.post(
             "/api/auth/login",

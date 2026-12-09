@@ -138,14 +138,15 @@ async def login(
     user_for_audit = user
     if user is None:
         await _failed_attempt()
-        raise AppError(401, "invalid_credentials", "Email or password is incorrect.")
+        raise AppError(401, "invalid_credentials", "Email, password or TOTP code is incorrect.")
     effective = effective_permissions(user)
     setup_required = totp_required(effective) and not user.totp_enabled
     if user.totp_enabled:
         # The same 401 and detail are used for a wrong password, a missing code and a
         # wrong code. A distinct 403 "totp_required" told an attacker that the password
-        # was correct (retest M2 password oracle).
-        invalid = AppError(401, "invalid_credentials", "Email or password is incorrect.")
+        # was correct (retest M2 password oracle). The shared detail names every
+        # factor, so a wrong TOTP code is not misreported as a password/email error.
+        invalid = AppError(401, "invalid_credentials", "Email, password or TOTP code is incorrect.")
         if not body.totp_code:
             await _failed_attempt()
             raise invalid
