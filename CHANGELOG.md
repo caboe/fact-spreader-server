@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.8.0] - 2026-12-10
+
+The editorial queue can act on every document matching the current filter, not only the
+loaded page. The queue reports a filter-scoped total, and quality changes and soft deletes
+accept the queue filters as the selector, with a dry-run preview and a stale-count guard.
+No schema change and no migration; the API change is additive.
+
+### Added
+
+- `GET /v1/review/queue` returns `total` (the count matching the active filters), `returned`
+  and `has_more`; the free-form `summary` is gone. The list hints how many matching
+  documents are not loaded.
+- `POST /v1/documents/quality` accepts either explicit `document_ids` or the queue
+  `filters`, and the new `POST /v1/documents/delete` is the filtered and bulk form of the
+  single delete. Both accept `dry_run` and `expected_count`, return matched, eligible,
+  changed-or-deleted and skipped counts, and write per-document audit rows plus one
+  summary row for a filtered action. A filtered action is capped at 5000 eligible
+  documents.
+- The editorial queue offers an all-matching selection when more documents match than the
+  page holds. Quality and delete preview the exact eligible and skipped counts, ask for
+  confirmation and then apply to every eligible match. Approval deliberately stays
+  page-scoped because it needs one licence confirmation, redistribution choice, grade and
+  four-eyes check per document.
+- A handbook page for the editorial queue, PROTOCOL §8.6/§8.8 and decision D144 document
+  the two selection modes, the confirmation flow and the audit trail.
+
+### Changed
+
+- The page select-all checkbox is labelled "Select all on this page"; it still selects
+  only the loaded page. The all-matching banner appears only when a filter matches more
+  documents than the page shows.
+- A stale filtered selection is refused with `409 selection_changed` before anything is
+  written, so an action can only cover the counts the editor confirmed.
+
 ## [0.7.3] - 2026-12-10
 
 The editorial queue shows that its document list scrolls. No schema change, no migration and no API contract change.
