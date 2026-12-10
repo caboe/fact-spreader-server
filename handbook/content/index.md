@@ -8,6 +8,10 @@ corpus of editorially approved documents, audits what the claim leaves out, and 
 verdict with citations. It is built for the case where a statement is formally true but
 misleading.
 
+A report opens with the overall verdict and the explanation that decided it:
+
+![The top of a claim report: the verdict True, with the explanation that the approved corpus supports the claim as stated](assets/report-verdict.png)
+
 The service runs on your own instance. Every answer depends on the documents that instance
 has approved and indexed. Fact Spreader does not search the open web for evidence.
 

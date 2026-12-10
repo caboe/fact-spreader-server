@@ -12,3 +12,13 @@
   --sl-color-accent-high: #99f6e4;
   --sl-color-text-accent: #5eead4;
 }
+
+/* Handbook screenshots are captures of the app's white cards. A hairline and a soft
+   corner keep their edges visible against both page backgrounds without turning them into
+   a framed gallery. The images carry width and height from the build, so they already
+   scale with the text column. */
+.sl-markdown-content img {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
+  box-shadow: var(--sl-shadow-sm);
+}

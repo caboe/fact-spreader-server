@@ -15,6 +15,10 @@ and because that permission is privileged your account also needs an active seco
 and **Corpus gaps**. This page covers the queue; the other two tabs record findings about
 the corpus and are not part of the review workflow.
 
+The top of the queue shows the counts, the indexing progress and the filters:
+
+![The top of the editorial queue: the Queue, Contradictions and Corpus gaps tabs, the count cards, indexing progress at 100 percent and the filter row](../assets/editorial-overview.png)
+
 ## What the queue shows
 
 The count cards above the list show `Ready`, `Warnings`, `Duplicates`, `Approved` and

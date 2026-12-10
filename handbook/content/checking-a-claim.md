@@ -7,6 +7,11 @@ A check takes a claim or a passage, splits it into statements, and verifies each
 against the approved corpus. The result is a [report](../reading-a-report/) that shows what
 is true, what is missing and what cannot be settled.
 
+The check screen asks for the input type, the text and, optionally, a persona and a
+response language:
+
+![The check screen with the Text tab selected, a claim in the text area, the Analyst persona and the response language auto](assets/check-form.png)
+
 ## What you can submit
 
 | Input | How it is read |

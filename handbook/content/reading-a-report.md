@@ -13,6 +13,10 @@ in code from the individual statements, never written by a model. A misleading f
 drive the overall verdict even when every single sentence is true. The explanation below
 the label names the statements and patterns that decided it.
 
+The card at the top of the report carries the label and that explanation:
+
+![The overall verdict card at the top of a report: True, with the explanation that the approved corpus supports the claim as stated](assets/report-verdict.png)
+
 The seven possible values and the exact rules are on the [Verdicts](../verdicts/) page.
 
 ## Statements
@@ -24,6 +28,11 @@ verdict, the report lists:
 - **What is missing** — context the statement leaves out, such as a relevant comparison,
   a different time period or a confounder that changes the conclusion.
 - **What is unverifiable** — parts the approved corpus cannot settle, with the reason.
+
+The statement card shows the checked text, its verdict and the explanation. This example
+lists what the evidence supports:
+
+![A statement card: the claim text, the verdict True and a What is true list with three supported points](assets/report-statement.png)
 
 A statement can be `not_checkable` (for example an opinion or a normative claim) while an
 empirical premise inside it is checked separately. The report deliberately does not check
@@ -37,6 +46,11 @@ Every evidence item is a passage from an approved document, shown with:
 - the publisher and, where available, the publication date,
 - the publisher's quality grade,
 - the passage itself and a link to the source when one is stored.
+
+An evidence card in the same report shows the identifier, the publisher, the date and the
+grade above the passage. The passage stays in the language of the source:
+
+![The start of an evidence card: identifier E1, publisher dpa, publication date 2026-09-05, quality grade A and the first lines of the German source passage](assets/report-evidence.png)
 
 The grade describes the **publisher**, not whether the passage supports the statement.
 Independence is judged by origin, not by how many links point to it: two reports built on
@@ -75,6 +89,10 @@ same regardless of persona and response language. The **narrative** is the reada
 explanation. It is generated in full, checked against the substance, and only then shown.
 If it fails the check, it is withheld or replaced; the substance is never changed to fit
 the narrative.
+
+The narrative restates the substance in prose and cites the evidence identifiers:
+
+![The narrative section of a report, with the claim, the verdict and an explanation that cites evidence E1, E4 and E6](assets/report-narrative.png)
 
 ## Versions
 

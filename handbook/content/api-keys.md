@@ -20,6 +20,10 @@ Open your account menu and choose **API keys**, then **Create a key**:
 4. Copy the key when it appears. The full key is shown **once**; Fact Spreader stores only
    its prefix and a hash.
 
+The form offers only the permissions your own account holds:
+
+![The Create a key form with a name, permission checkboxes limited to the account's rights, an expiry choice and a collapsed Limits section](assets/api-key-create.png)
+
 Send it as a bearer token:
 
 ```http

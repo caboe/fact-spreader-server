@@ -8,6 +8,10 @@ sign-up. Sign in with the email address and password that were set up for you. I
 account uses two-factor authentication, the form also asks for the six-digit code from your
 authenticator app; a recovery code works instead of the code.
 
+The form asks for all three at once:
+
+![The sign-in form with email address, password and TOTP code fields and a Sign in button](assets/sign-in.png)
+
 If signing in fails, the message names all three factors — email address, password and
 TOTP code — because the sign-in does not say which one was wrong. Check the code, and that
 it is the current one, as well as the email address and password.
