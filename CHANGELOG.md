@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.3] - 2026-12-10
+
+The editorial queue shows that its document list scrolls. No schema change, no migration and no API contract change.
+
+### Fixed
+
+- The editorial document list scrolls inside its own container with no sign that more documents follow. A fade now marks each edge that still has content beyond it and disappears once that edge is reached, and the scrollbar has a visible thumb. The fades never block clicks on entries.
+
 ## [0.7.2] - 2026-12-09
 
 Same content as never-published 0.7.1: sign-in failures now name the TOTP code as a possible cause, and the editorial queue can delete a selection in one go. No schema change, no migration and no API contract change.
