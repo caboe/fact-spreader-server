@@ -1264,6 +1264,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Documents Bulk */
+        post: operations["delete_documents_bulk_v1_documents_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/quality": {
         parameters: {
             query?: never;
@@ -2176,10 +2193,87 @@ export interface components {
             /** Document Ids */
             document_ids?: string[];
         };
+        /** BulkDeleteItem */
+        BulkDeleteItem: {
+            /** Document Id */
+            document_id: string;
+            /** Error */
+            error?: string | null;
+            /** Previous State */
+            previous_state?: string | null;
+        };
+        /** BulkDeleteRequest */
+        BulkDeleteRequest: {
+            /** Document Ids */
+            document_ids?: string[] | null;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Expected Count */
+            expected_count?: number | null;
+            filters?: components["schemas"]["ReviewQueueFilters"] | null;
+        };
+        /** BulkDeleteResponse */
+        BulkDeleteResponse: {
+            /**
+             * Deleted
+             * @default 0
+             */
+            deleted: number;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Eligible
+             * @default 0
+             */
+            eligible: number;
+            /**
+             * Matched
+             * @default 0
+             */
+            matched: number;
+            /** Results */
+            results?: components["schemas"]["BulkDeleteItem"][];
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /** Skipped Reasons */
+            skipped_reasons?: {
+                [key: string]: number;
+            };
+        };
+        /** BulkQualityItem */
+        BulkQualityItem: {
+            /** Document Id */
+            document_id: string;
+            /** Error */
+            error?: string | null;
+            /** Previous Source Quality */
+            previous_source_quality?: string | null;
+            /** Source Quality */
+            source_quality?: string | null;
+            /** State */
+            state?: string | null;
+        };
         /** BulkQualityRequest */
         BulkQualityRequest: {
             /** Document Ids */
-            document_ids: string[];
+            document_ids?: string[] | null;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /** Expected Count */
+            expected_count?: number | null;
+            filters?: components["schemas"]["ReviewQueueFilters"] | null;
             /** Note */
             note?: string | null;
             /**
@@ -2187,6 +2281,40 @@ export interface components {
              * @enum {string}
              */
             source_quality: "A" | "B" | "C" | "D";
+        };
+        /** BulkQualityResponse */
+        BulkQualityResponse: {
+            /**
+             * Changed
+             * @default 0
+             */
+            changed: number;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Eligible
+             * @default 0
+             */
+            eligible: number;
+            /**
+             * Matched
+             * @default 0
+             */
+            matched: number;
+            /** Results */
+            results?: components["schemas"]["BulkQualityItem"][];
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /** Skipped Reasons */
+            skipped_reasons?: {
+                [key: string]: number;
+            };
         };
         /** CapabilityProbeReport */
         CapabilityProbeReport: {
@@ -4572,6 +4700,31 @@ export interface components {
             /** Usage Events Due */
             usage_events_due: number;
         };
+        /**
+         * ReviewQueueFilters
+         * @description The review-queue filters, shared by the queue and its bulk actions (PROTOCOL §8.6).
+         *
+         *     This model is both a query dependency and a request body, so it ignores unknown keys;
+         *     the GET endpoint has its own ``limit`` parameter outside the filter object.
+         */
+        ReviewQueueFilters: {
+            /** Language */
+            language?: string | null;
+            /** Origin */
+            origin?: ("local" | "imported") | null;
+            /** Published From */
+            published_from?: string | null;
+            /** Published To */
+            published_to?: string | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Q */
+            q?: string | null;
+            /** Source Quality */
+            source_quality?: string | null;
+            /** State */
+            state?: string | null;
+        };
         /** ReviewQueueResponse */
         ReviewQueueResponse: {
             /** Counts */
@@ -4580,10 +4733,21 @@ export interface components {
             };
             /** Data */
             data?: components["schemas"]["DocumentInfo"][];
-            /** Summary */
-            summary?: {
-                [key: string]: unknown;
-            };
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /**
+             * Returned
+             * @default 0
+             */
+            returned: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
         };
         /** RoleAssignment */
         RoleAssignment: {
@@ -14707,6 +14871,120 @@ export interface operations {
             };
         };
     };
+    delete_documents_bulk_v1_documents_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDeleteResponse"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     update_documents_quality_v1_documents_quality_post: {
         parameters: {
             query?: never;
@@ -14726,9 +15004,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BulkQualityResponse"];
                 };
             };
             /** @description Problem details */
@@ -17978,7 +18254,7 @@ export interface operations {
                 source_quality?: string | null;
                 publisher?: string | null;
                 language?: string | null;
-                origin?: string | null;
+                origin?: ("local" | "imported") | null;
                 published_from?: string | null;
                 published_to?: string | null;
                 limit?: number;

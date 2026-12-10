@@ -464,7 +464,7 @@ const en: Catalog = {
   'editorial.queue': 'Submitted documents',
   'editorial.detail': 'Document',
   'editorial.select': 'Select',
-  'editorial.select_all': 'Select all',
+  'editorial.select_all': 'Select all on this page',
   'editorial.approve_selected': 'Approve selected',
   'editorial.license_confirm': 'I confirm the licence permits this use.',
   'editorial.license_required': 'Confirm the licence first.',
@@ -534,6 +534,20 @@ const en: Catalog = {
   'editorial.deleted_count': '{count} documents deleted, {skipped} skipped.',
   'editorial.delete_selected_hint':
     'Only documents that have not entered the corpus can be deleted. Approved documents must be withdrawn instead.',
+  'editorial.showing_of_total': 'Showing {shown} of {total} matching documents.',
+  'editorial.all_page_selected': 'All {count} documents on this page are selected.',
+  'editorial.select_all_matching': 'Select all {count} matching documents.',
+  'editorial.all_matching_selected': 'All {count} matching documents are selected.',
+  'editorial.clear_selection': 'Clear selection',
+  'editorial.approve_page_only': 'Approval applies to the page selection only.',
+  'editorial.quality_all_confirm':
+    'Change the source quality of {eligible} of the {matched} matching documents to {quality}? {skipped} documents are not eligible and will be skipped.',
+  'editorial.quality_all_none':
+    'None of the {matched} matching documents can be changed. Source quality applies only to approved, indexing or indexed documents.',
+  'editorial.delete_all_confirm':
+    'Delete {eligible} of the {matched} matching documents? This cannot be undone. {skipped} documents have entered the corpus and are skipped.',
+  'editorial.delete_all_none':
+    'None of the {matched} matching documents can be deleted. {skipped} documents have entered the corpus.',
   'editorial.contradictions_hint': 'Contradictions between approved documents. Acknowledge records the finding; resolve closes it.',
   'editorial.contradictions_empty': 'No contradictions recorded.',
   'editorial.gaps_hint': 'Topics the corpus does not cover well, ordered by frequency.',
@@ -1290,7 +1304,7 @@ const de: Catalog = {
   'editorial.queue': 'Eingereichte Dokumente',
   'editorial.detail': 'Dokument',
   'editorial.select': 'Auswählen',
-  'editorial.select_all': 'Alle auswählen',
+  'editorial.select_all': 'Alle auf dieser Seite auswählen',
   'editorial.approve_selected': 'Ausgewählte freigeben',
   'editorial.license_confirm': 'Ich bestätige, dass die Lizenz diese Nutzung erlaubt.',
   'editorial.license_required': 'Bitte zuerst die Lizenz bestätigen.',
@@ -1361,6 +1375,20 @@ const de: Catalog = {
   'editorial.deleted_count': '{count} Dokumente gelöscht, {skipped} übersprungen.',
   'editorial.delete_selected_hint':
     'Nur Dokumente, die noch nicht in den Korpus aufgenommen wurden, können gelöscht werden. Freigegebene Dokumente müssen stattdessen zurückgezogen werden.',
+  'editorial.showing_of_total': '{shown} von {total} passenden Dokumenten werden angezeigt.',
+  'editorial.all_page_selected': 'Alle {count} Dokumente auf dieser Seite sind ausgewählt.',
+  'editorial.select_all_matching': 'Alle {count} passenden Dokumente auswählen.',
+  'editorial.all_matching_selected': 'Alle {count} passenden Dokumente sind ausgewählt.',
+  'editorial.clear_selection': 'Auswahl aufheben',
+  'editorial.approve_page_only': 'Die Freigabe gilt nur für die Auswahl auf dieser Seite.',
+  'editorial.quality_all_confirm':
+    'Quellenqualität von {eligible} der {matched} passenden Dokumente auf {quality} ändern? {skipped} Dokumente sind nicht geeignet und werden übersprungen.',
+  'editorial.quality_all_none':
+    'Keines der {matched} passenden Dokumente kann geändert werden. Die Quellenqualität gilt nur für freigegebene, indexierende oder indexierte Dokumente.',
+  'editorial.delete_all_confirm':
+    '{eligible} der {matched} passenden Dokumente löschen? Das kann nicht rückgängig gemacht werden. {skipped} Dokumente sind bereits im Korpus und werden übersprungen.',
+  'editorial.delete_all_none':
+    'Keines der {matched} passenden Dokumente kann gelöscht werden. {skipped} Dokumente sind bereits im Korpus.',
   'editorial.contradictions_hint': 'Widersprüche zwischen freigegebenen Dokumenten. Bestätigen hält den Befund fest, Lösen schließt ihn.',
   'editorial.contradictions_empty': 'Keine Widersprüche erfasst.',
   'editorial.gaps_hint': 'Themen ohne ausreichende Korpusabdeckung, nach Häufigkeit sortiert.',
@@ -2123,7 +2151,7 @@ const fr: Catalog = {
   'editorial.queue': 'Documents soumis',
   'editorial.detail': 'Document',
   'editorial.select': 'Sélectionner',
-  'editorial.select_all': 'Tout sélectionner',
+  'editorial.select_all': 'Tout sélectionner sur cette page',
   'editorial.approve_selected': 'Approuver la sélection',
   'editorial.license_confirm': 'Je confirme que la licence autorise cet usage.',
   'editorial.license_required': 'Confirmez d’abord la licence.',
@@ -2194,6 +2222,20 @@ const fr: Catalog = {
   'editorial.deleted_count': '{count} documents supprimés, {skipped} ignorés.',
   'editorial.delete_selected_hint':
     'Seuls les documents qui ne sont pas encore entrés dans le corpus peuvent être supprimés. Les documents approuvés doivent être retirés à la place.',
+  'editorial.showing_of_total': 'Affichage de {shown} sur {total} documents correspondants.',
+  'editorial.all_page_selected': 'Les {count} documents de cette page sont sélectionnés.',
+  'editorial.select_all_matching': 'Sélectionner les {count} documents correspondants.',
+  'editorial.all_matching_selected': 'Les {count} documents correspondants sont sélectionnés.',
+  'editorial.clear_selection': 'Effacer la sélection',
+  'editorial.approve_page_only': 'L’approbation ne concerne que la sélection de cette page.',
+  'editorial.quality_all_confirm':
+    'Changer la qualité de la source de {eligible} des {matched} documents correspondants en {quality} ? {skipped} documents ne sont pas éligibles et seront ignorés.',
+  'editorial.quality_all_none':
+    'Aucun des {matched} documents correspondants ne peut être modifié. La qualité de la source ne concerne que les documents approuvés, en indexation ou indexés.',
+  'editorial.delete_all_confirm':
+    'Supprimer {eligible} des {matched} documents correspondants ? Cette action est irréversible. {skipped} documents sont entrés dans le corpus et seront ignorés.',
+  'editorial.delete_all_none':
+    'Aucun des {matched} documents correspondants ne peut être supprimé. {skipped} documents sont entrés dans le corpus.',
   'editorial.contradictions_hint': 'Contradictions entre documents approuvés. Prendre acte les consigne, Résoudre les clôt.',
   'editorial.contradictions_empty': 'Aucune contradiction enregistrée.',
   'editorial.gaps_hint': 'Sujets insuffisamment couverts, classés par fréquence.',
@@ -2954,7 +2996,7 @@ const es: Catalog = {
   'editorial.queue': 'Documentos enviados',
   'editorial.detail': 'Documento',
   'editorial.select': 'Seleccionar',
-  'editorial.select_all': 'Seleccionar todo',
+  'editorial.select_all': 'Seleccionar todo en esta página',
   'editorial.approve_selected': 'Aprobar selección',
   'editorial.license_confirm': 'Confirmo que la licencia permite este uso.',
   'editorial.license_required': 'Confirma primero la licencia.',
@@ -3025,6 +3067,20 @@ const es: Catalog = {
   'editorial.deleted_count': '{count} documentos eliminados, {skipped} omitidos.',
   'editorial.delete_selected_hint':
     'Solo se pueden eliminar los documentos que aún no han entrado en el corpus. Los documentos aprobados deben retirarse en su lugar.',
+  'editorial.showing_of_total': 'Mostrando {shown} de {total} documentos coincidentes.',
+  'editorial.all_page_selected': 'Los {count} documentos de esta página están seleccionados.',
+  'editorial.select_all_matching': 'Seleccionar los {count} documentos coincidentes.',
+  'editorial.all_matching_selected': 'Los {count} documentos coincidentes están seleccionados.',
+  'editorial.clear_selection': 'Borrar selección',
+  'editorial.approve_page_only': 'La aprobación se aplica solo a la selección de esta página.',
+  'editorial.quality_all_confirm':
+    '¿Cambiar la calidad de la fuente de {eligible} de los {matched} documentos coincidentes a {quality}? {skipped} documentos no son elegibles y se omitirán.',
+  'editorial.quality_all_none':
+    'Ninguno de los {matched} documentos coincidentes se puede cambiar. La calidad de la fuente solo se aplica a documentos aprobados, indexando o indexados.',
+  'editorial.delete_all_confirm':
+    '¿Eliminar {eligible} de los {matched} documentos coincidentes? No se puede deshacer. {skipped} documentos han entrado en el corpus y se omitirán.',
+  'editorial.delete_all_none':
+    'Ninguno de los {matched} documentos coincidentes se puede eliminar. {skipped} documentos han entrado en el corpus.',
   'editorial.contradictions_hint': 'Contradicciones entre documentos aprobados. Reconocer las registra, Resolver las cierra.',
   'editorial.contradictions_empty': 'No hay contradicciones registradas.',
   'editorial.gaps_hint': 'Temas con cobertura insuficiente, ordenados por frecuencia.',

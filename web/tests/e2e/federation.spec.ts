@@ -228,7 +228,9 @@ async function mockEditorial(page: Page): Promise<void> {
       body: JSON.stringify({
         data: [IMPORTED_DOCUMENT],
         counts: { received: 1, ready: 0, warnings: 0, duplicates: 0, approved: 0, indexed: 0 },
-        summary: { total: 1, returned: 1 },
+        total: 1,
+        returned: 1,
+        has_more: false,
       }),
     }),
   );

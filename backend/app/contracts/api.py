@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from app.contracts.enums import (
     JobState,
@@ -1426,10 +1426,88 @@ class FigureUpdateRequest(RequestModel):
     description: str = Field(min_length=1, max_length=5000)
 
 
+class ReviewQueueFilters(ApiModel):
+    """The review-queue filters, shared by the queue and its bulk actions (PROTOCOL §8.6).
+
+    This model is both a query dependency and a request body, so it ignores unknown keys;
+    the GET endpoint has its own ``limit`` parameter outside the filter object.
+    """
+
+    state: str | None = None
+    q: str | None = None
+    source_quality: str | None = None
+    publisher: str | None = None
+    language: str | None = None
+    origin: Literal["local", "imported"] | None = None
+    published_from: date | None = None
+    published_to: date | None = None
+
+
 class ReviewQueueResponse(ApiModel):
     data: list[DocumentInfo] = Field(default_factory=list)
     counts: dict[str, int] = Field(default_factory=dict)
-    summary: dict[str, Any] = Field(default_factory=dict)
+    # Filter-scoped totals, so the SPA can show returned-of-total instead of guessing
+    # from the page size (PROTOCOL §8.6).
+    total: int = 0
+    returned: int = 0
+    has_more: bool = False
+
+
+class DocumentSelection(RequestModel):
+    """One selector: explicit document ids, or every document matching the queue filters.
+
+    A filtered selection is evaluated on the server, so it also covers documents the
+    editorial list never loaded. ``expected_count`` pins the eligible count the caller
+    previewed; a changed count is a ``409 selection_changed`` instead of acting on a set
+    nobody reviewed.
+    """
+
+    document_ids: list[str] | None = Field(default=None, max_length=200)
+    filters: ReviewQueueFilters | None = None
+    expected_count: int | None = Field(default=None, ge=0)
+    dry_run: bool = False
+
+    @model_validator(mode="after")
+    def _exactly_one_selector(self) -> DocumentSelection:
+        if (self.document_ids is None) == (self.filters is None):
+            raise ValueError("Provide exactly one of document_ids or filters.")
+        if self.document_ids is not None and not self.document_ids:
+            raise ValueError("document_ids must not be empty.")
+        return self
+
+
+class BulkQualityItem(ApiModel):
+    document_id: str
+    state: str | None = None
+    source_quality: str | None = None
+    previous_source_quality: str | None = None
+    error: str | None = None
+
+
+class BulkQualityResponse(ApiModel):
+    matched: int = 0
+    eligible: int = 0
+    changed: int = 0
+    skipped: int = 0
+    skipped_reasons: dict[str, int] = Field(default_factory=dict)
+    dry_run: bool = False
+    results: list[BulkQualityItem] = Field(default_factory=list)
+
+
+class BulkDeleteItem(ApiModel):
+    document_id: str
+    previous_state: str | None = None
+    error: str | None = None
+
+
+class BulkDeleteResponse(ApiModel):
+    matched: int = 0
+    eligible: int = 0
+    deleted: int = 0
+    skipped: int = 0
+    skipped_reasons: dict[str, int] = Field(default_factory=dict)
+    dry_run: bool = False
+    results: list[BulkDeleteItem] = Field(default_factory=list)
 
 
 class IndexingStatusItem(ApiModel):
@@ -1546,10 +1624,13 @@ class DocumentQualityRequest(RequestModel):
     note: str | None = None
 
 
-class BulkQualityRequest(RequestModel):
-    document_ids: list[str] = Field(min_length=1, max_length=200)
+class BulkQualityRequest(DocumentSelection):
     source_quality: SourceGrade
     note: str | None = None
+
+
+class BulkDeleteRequest(DocumentSelection):
+    pass
 
 
 class BatchRejectRequest(RequestModel):

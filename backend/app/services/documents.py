@@ -12,24 +12,35 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.contracts.api import (
+    BulkDeleteItem,
+    BulkDeleteRequest,
+    BulkDeleteResponse,
+    BulkQualityItem,
+    BulkQualityRequest,
+    BulkQualityResponse,
     DocumentApproval,
     DocumentEstimate,
     DocumentFigure,
     DocumentInfo,
     DocumentMetadata,
+    DocumentSelection,
     DocumentWarning,
     ExtractionInfo,
     IndexingStatusItem,
     IndexingStatusResponse,
     PeerSummary,
+    ReviewQueueFilters,
 )
 from app.contracts.enums import TurnType
 from app.core.config import Settings
@@ -725,21 +736,24 @@ def _index_job_abort_detail(
     return "The document changed after its index job was queued."
 
 
-async def cancel_queued_index_jobs(session: AsyncSession, document_id: str, *, reason: str) -> int:
-    """Cancel queued ``document_index`` jobs for one document and return the count.
+async def cancel_queued_index_jobs_for_documents(
+    session: AsyncSession, document_ids: list[str], *, reason: str
+) -> dict[str, int]:
+    """Cancel queued ``document_index`` jobs for many documents in one query.
 
-    A queued job was queued for the content the reviewer saw. Rejection, withdrawal,
-    deletion, a tombstone or a new version invalidates that approval, so the job must not
-    stay claimable while it waits behind interactive checks. Jobs already running
-    re-check their approval after the LightRAG wait; this only closes the queued window.
+    A bulk deletion must close the queued window for every document it removes. One
+    query over the job payload keeps a filtered selection bounded to a single round trip
+    instead of one job query per document.
     """
+    if not document_ids:
+        return {}
     jobs = (
         (
             await session.execute(
                 select(JobRow).where(
                     JobRow.kind == "document_index",
                     JobRow.state == "queued",
-                    JobRow.payload["document_id"].astext == document_id,
+                    JobRow.payload["document_id"].astext.in_(document_ids),
                 )
             )
         )
@@ -747,7 +761,11 @@ async def cancel_queued_index_jobs(session: AsyncSession, document_id: str, *, r
         .all()
     )
     now = utcnow()
+    counts: dict[str, int] = {}
     for job in jobs:
+        document_id = str((job.payload or {}).get("document_id") or "")
+        if not document_id:
+            continue
         job.state = "cancelled"
         job.error = {
             "code": "index_job_cancelled",
@@ -757,7 +775,20 @@ async def cancel_queued_index_jobs(session: AsyncSession, document_id: str, *, r
         job.finished_at = now
         job.locked_by = None
         job.locked_at = None
-    return len(jobs)
+        counts[document_id] = counts.get(document_id, 0) + 1
+    return counts
+
+
+async def cancel_queued_index_jobs(session: AsyncSession, document_id: str, *, reason: str) -> int:
+    """Cancel queued ``document_index`` jobs for one document and return the count.
+
+    A queued job was queued for the content the reviewer saw. Rejection, withdrawal,
+    deletion, a tombstone or a new version invalidates that approval, so the job must not
+    stay claimable while it waits behind interactive checks. Jobs already running
+    re-check their approval after the LightRAG wait; this only closes the queued window.
+    """
+    counts = await cancel_queued_index_jobs_for_documents(session, [document_id], reason=reason)
+    return counts.get(document_id, 0)
 
 
 async def run_document_index_job(
@@ -941,6 +972,419 @@ async def queue_review_counts(session: AsyncSession) -> dict[str, int]:
         "rejected": counts.get("rejected", 0),
         "withdrawn": counts.get("withdrawn", 0),
     }
+
+
+# A filtered editorial action runs synchronously in one transaction. The cap bounds the
+# request, the audit batch and the response; a larger set must be narrowed by filters
+# (PROTOCOL §8.8).
+BULK_SELECTION_MAX = 5000
+
+_QUALITY_DOCUMENT_STATES = frozenset({"approved", "indexing", "indexed"})
+
+
+@dataclass(slots=True)
+class BulkSelection:
+    """The documents a bulk editorial action may touch, plus why the rest were skipped."""
+
+    matched: int
+    documents: list[Document]
+    ineligible: list[Document]
+    missing_ids: list[str]
+    skipped_reasons: dict[str, int]
+
+    @property
+    def eligible(self) -> int:
+        return len(self.documents)
+
+    @property
+    def skipped(self) -> int:
+        return sum(self.skipped_reasons.values())
+
+
+def review_queue_statement(filters: ReviewQueueFilters) -> Select[Document]:
+    """The one filter builder behind the queue and every filtered bulk action.
+
+    Both surfaces must select the same set; a second copy of these predicates would drift
+    and a filtered action would silently touch a different selection than the list the
+    editor saw (PROTOCOL §8.6).
+    """
+    statement = select(Document).where(Document.deleted.is_(False))
+    state = filters.state
+    if state == "all":
+        pass
+    elif state == "ready":
+        # The Ready count also includes parsed documents, so the count card and the
+        # filter describe the same set.
+        statement = statement.where(Document.state.in_(["ready", "parsed"]))
+    elif state:
+        statement = statement.where(Document.state == state)
+    else:
+        statement = statement.where(
+            Document.state.in_(["received", "ready", "warning", "parsed", "duplicate"])
+        )
+    if filters.q:
+        needle = f"%{filters.q.strip()}%"
+        statement = statement.where(
+            or_(
+                Document.title.ilike(needle),
+                Document.publisher.ilike(needle),
+                Document.url.ilike(needle),
+            )
+        )
+    if filters.origin == "imported":
+        statement = statement.where(Document.via_instance_id.is_not(None))
+    elif filters.origin == "local":
+        statement = statement.where(Document.via_instance_id.is_(None))
+    if filters.source_quality:
+        grade = filters.source_quality.upper()
+        if grade not in {"A", "B", "C", "D"}:
+            raise AppError(
+                422, "invalid_source_quality", "The source quality must be A, B, C or D."
+            )
+        statement = statement.where(Document.source_quality == grade)
+    if filters.publisher:
+        statement = statement.where(Document.publisher.ilike(f"%{filters.publisher.strip()}%"))
+    if filters.language:
+        statement = statement.where(Document.language == filters.language)
+    if filters.published_from:
+        statement = statement.where(Document.publication_date >= filters.published_from)
+    if filters.published_to:
+        statement = statement.where(Document.publication_date <= filters.published_to)
+    return statement
+
+
+async def review_queue_total(session: AsyncSession, filters: ReviewQueueFilters) -> int:
+    """How many documents match the filters, independent of the page limit."""
+    statement = review_queue_statement(filters)
+    count_statement = select(func.count()).select_from(statement.subquery())
+    return int((await session.execute(count_statement)).scalar_one())
+
+
+async def select_bulk_documents(
+    session: AsyncSession,
+    selector: DocumentSelection,
+    *,
+    eligible_condition: ColumnElement[bool],
+    eligible_predicate: Callable[[str], bool],
+) -> BulkSelection:
+    """Resolve explicit ids or the queue filter into the set a bulk action may touch."""
+    if selector.filters is not None:
+        statement = review_queue_statement(selector.filters)
+        count_statement = select(func.count()).select_from(statement.subquery())
+        matched = int((await session.execute(count_statement)).scalar_one())
+        eligible_statement = statement.where(eligible_condition)
+        documents = list(
+            (await session.execute(eligible_statement.order_by(Document.created_at, Document.id)))
+            .scalars()
+            .all()
+        )
+        if len(documents) > BULK_SELECTION_MAX:
+            raise AppError(
+                413,
+                "selection_too_large",
+                f"The selection matches {len(documents)} eligible documents; at most "
+                f"{BULK_SELECTION_MAX} can be changed at once. Narrow the filters.",
+            )
+        skipped = matched - len(documents)
+        reasons = {"invalid_state": skipped} if skipped else {}
+        return BulkSelection(
+            matched=matched,
+            documents=documents,
+            ineligible=[],
+            missing_ids=[],
+            skipped_reasons=reasons,
+        )
+    unique_ids = list(dict.fromkeys(selector.document_ids or []))
+    rows = list(
+        (
+            await session.execute(
+                select(Document).where(Document.id.in_(unique_ids), Document.deleted.is_(False))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    by_id = {document.id: document for document in rows}
+    missing_ids = [document_id for document_id in unique_ids if document_id not in by_id]
+    ineligible = [
+        by_id[document_id]
+        for document_id in unique_ids
+        if document_id in by_id and not eligible_predicate(by_id[document_id].state)
+    ]
+    documents = [
+        by_id[document_id]
+        for document_id in unique_ids
+        if document_id in by_id and eligible_predicate(by_id[document_id].state)
+    ]
+    id_reasons: dict[str, int] = {}
+    if missing_ids:
+        id_reasons["not_found"] = len(missing_ids)
+    if ineligible:
+        id_reasons["invalid_state"] = len(ineligible)
+    return BulkSelection(
+        matched=len(unique_ids),
+        documents=documents,
+        ineligible=ineligible,
+        missing_ids=missing_ids,
+        skipped_reasons=id_reasons,
+    )
+
+
+def _check_expected_selection(selector: DocumentSelection, selection: BulkSelection) -> None:
+    """Refuse to act when the eligible count changed after the caller previewed it."""
+    if selector.dry_run or selector.expected_count is None:
+        return
+    if selector.expected_count == selection.eligible:
+        return
+    raise AppError(
+        409,
+        "selection_changed",
+        f"The selection changed: {selection.eligible} documents are eligible now, "
+        f"{selector.expected_count} were previewed.",
+        extra={"matched": selection.matched, "eligible": selection.eligible},
+    )
+
+
+def _bulk_quality_results(
+    selector: DocumentSelection,
+    selection: BulkSelection,
+    updated: dict[str, BulkQualityItem] | None,
+) -> list[BulkQualityItem]:
+    """Per-id outcomes for an explicit-id request; filtered requests stay aggregate-only."""
+    if selector.document_ids is None:
+        return []
+    documents_by_id = {document.id: document for document in selection.documents}
+    ineligible_by_id = {document.id: document for document in selection.ineligible}
+    missing_ids = set(selection.missing_ids)
+    results: list[BulkQualityItem] = []
+    for document_id in dict.fromkeys(selector.document_ids):
+        if updated is not None and document_id in updated:
+            results.append(updated[document_id])
+            continue
+        if document_id in documents_by_id:
+            document = documents_by_id[document_id]
+            results.append(
+                BulkQualityItem(
+                    document_id=document_id,
+                    state=document.state,
+                    source_quality=document.source_quality,
+                )
+            )
+            continue
+        if document_id in ineligible_by_id:
+            document = ineligible_by_id[document_id]
+            results.append(
+                BulkQualityItem(
+                    document_id=document_id,
+                    state=document.state,
+                    source_quality=document.source_quality,
+                    error="invalid_state",
+                )
+            )
+            continue
+        if document_id in missing_ids:
+            results.append(BulkQualityItem(document_id=document_id, error="not_found"))
+    return results
+
+
+async def apply_bulk_quality(
+    session: AsyncSession,
+    *,
+    selector: BulkQualityRequest,
+    actor_id: str,
+    list_version: str,
+) -> BulkQualityResponse:
+    """Set one source grade on every eligible document in the selection (PROTOCOL §8.8)."""
+    selection = await select_bulk_documents(
+        session,
+        selector,
+        eligible_condition=Document.state.in_(sorted(_QUALITY_DOCUMENT_STATES)),
+        eligible_predicate=lambda state: state in _QUALITY_DOCUMENT_STATES,
+    )
+    _check_expected_selection(selector, selection)
+    updated: dict[str, BulkQualityItem] = {}
+    if not selector.dry_run:
+        now = utcnow()
+        for document in selection.documents:
+            previous = apply_source_quality(
+                document,
+                selector.source_quality,
+                actor_id=actor_id,
+                list_version=list_version,
+            )
+            detail: dict[str, Any] = {
+                "source_quality": selector.source_quality,
+                "previous_source_quality": previous,
+                "note": selector.note,
+                "batch": True,
+            }
+            if selector.filters is not None:
+                detail["selection"] = "filter"
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=actor_id,
+                    actor_type="user",
+                    action="document_quality_changed",
+                    object_type="document",
+                    object_id=document.id,
+                    detail=detail,
+                    created_at=now,
+                )
+            )
+            updated[document.id] = BulkQualityItem(
+                document_id=document.id,
+                state=document.state,
+                source_quality=document.source_quality,
+                previous_source_quality=previous,
+            )
+        if selection.documents:
+            instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
+            if instance is not None:
+                await update_corpus_version(session, instance)
+        if selector.filters is not None:
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=actor_id,
+                    actor_type="user",
+                    action="document_quality_bulk_changed",
+                    object_type="document_selection",
+                    object_id=None,
+                    detail={
+                        "source_quality": selector.source_quality,
+                        "note": selector.note,
+                        "matched": selection.matched,
+                        "eligible": selection.eligible,
+                        "changed": len(updated),
+                        "skipped": selection.skipped,
+                        "filters": selector.filters.model_dump(mode="json", exclude_none=True),
+                    },
+                    created_at=now,
+                )
+            )
+        await session.commit()
+    return BulkQualityResponse(
+        matched=selection.matched,
+        eligible=selection.eligible,
+        changed=len(updated),
+        skipped=selection.skipped,
+        skipped_reasons=selection.skipped_reasons,
+        dry_run=selector.dry_run,
+        results=_bulk_quality_results(selector, selection, None if selector.dry_run else updated),
+    )
+
+
+def _bulk_delete_results(
+    selector: DocumentSelection, selection: BulkSelection
+) -> list[BulkDeleteItem]:
+    """Per-id outcomes for an explicit-id delete; filtered requests stay aggregate-only."""
+    if selector.document_ids is None:
+        return []
+    documents_by_id = {document.id: document for document in selection.documents}
+    ineligible_by_id = {document.id: document for document in selection.ineligible}
+    missing_ids = set(selection.missing_ids)
+    results: list[BulkDeleteItem] = []
+    for document_id in dict.fromkeys(selector.document_ids):
+        if document_id in documents_by_id:
+            document = documents_by_id[document_id]
+            results.append(BulkDeleteItem(document_id=document_id, previous_state=document.state))
+            continue
+        if document_id in ineligible_by_id:
+            document = ineligible_by_id[document_id]
+            results.append(
+                BulkDeleteItem(
+                    document_id=document_id,
+                    previous_state=document.state,
+                    error="invalid_state",
+                )
+            )
+            continue
+        if document_id in missing_ids:
+            results.append(BulkDeleteItem(document_id=document_id, error="not_found"))
+    return results
+
+
+async def apply_bulk_delete(
+    session: AsyncSession, *, selector: BulkDeleteRequest, actor_id: str
+) -> BulkDeleteResponse:
+    """Soft-delete every eligible document in the selection (PROTOCOL §8.8).
+
+    Eligibility is the same rule as the single delete: a document that never entered the
+    corpus. Corpus documents stay and are reported as skipped.
+    """
+    selection = await select_bulk_documents(
+        session,
+        selector,
+        eligible_condition=Document.state.not_in(sorted(_CORPUS_DOCUMENT_STATES)),
+        eligible_predicate=lambda state: state not in _CORPUS_DOCUMENT_STATES,
+    )
+    _check_expected_selection(selector, selection)
+    deleted = 0
+    if not selector.dry_run:
+        now = utcnow()
+        cancelled = await cancel_queued_index_jobs_for_documents(
+            session,
+            [document.id for document in selection.documents],
+            reason="document_deleted",
+        )
+        for document in selection.documents:
+            previous_state = document.state
+            document.deleted = True
+            document.updated_at = now
+            if document.approved_at is not None:
+                await record_document_change(session, document=document, deleted=True)
+            detail: dict[str, Any] = {
+                "state": previous_state,
+                "duplicate_of": document.duplicate_of,
+                "batch_id": document.batch_id,
+                "cancelled_index_jobs": cancelled.get(document.id, 0),
+                "batch": True,
+            }
+            if selector.filters is not None:
+                detail["selection"] = "filter"
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=actor_id,
+                    actor_type="user",
+                    action="document_deleted",
+                    object_type="document",
+                    object_id=document.id,
+                    detail=detail,
+                    created_at=now,
+                )
+            )
+            deleted += 1
+        if selector.filters is not None:
+            session.add(
+                AuditLog(
+                    id=new_id("aud"),
+                    actor_id=actor_id,
+                    actor_type="user",
+                    action="document_bulk_deleted",
+                    object_type="document_selection",
+                    object_id=None,
+                    detail={
+                        "matched": selection.matched,
+                        "eligible": selection.eligible,
+                        "deleted": deleted,
+                        "skipped": selection.skipped,
+                        "filters": selector.filters.model_dump(mode="json", exclude_none=True),
+                    },
+                    created_at=now,
+                )
+            )
+        await session.commit()
+    return BulkDeleteResponse(
+        matched=selection.matched,
+        eligible=selection.eligible,
+        deleted=deleted,
+        skipped=selection.skipped,
+        skipped_reasons=selection.skipped_reasons,
+        dry_run=selector.dry_run,
+        results=_bulk_delete_results(selector, selection),
+    )
 
 
 def index_job_anchor(job: JobRow) -> datetime:

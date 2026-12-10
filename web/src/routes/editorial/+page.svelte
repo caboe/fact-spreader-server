@@ -7,6 +7,7 @@
     type FederationPeerInfo,
     type EditorGap,
     approveDocument,
+    bulkDeleteDocuments,
     bulkUpdateDocumentQuality,
     deleteDocument,
     getDocument,
@@ -27,6 +28,7 @@
     withdrawDocument,
     type IndexingStatusItem,
     type IndexingStatusResponse,
+    type ReviewQueueFiltersPayload,
     type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
@@ -38,6 +40,10 @@
 
   let tab = $state<Tab>('queue');
   let queue = $state<DocumentInfo[]>([]);
+  /** Filter-scoped match count from the queue response, independent of the page limit. */
+  let queueTotal = $state(0);
+  /** True when the selection covers every document matching the filters, not just this page. */
+  let allMatching = $state(false);
   let queueScrollEl: HTMLDivElement | null = $state(null);
   /* Scroll affordance: the list scrolls inside its own box, so a fade at the
    * edge the user has not reached yet signals that more documents follow. */
@@ -103,6 +109,12 @@
   const allVisibleSelected = $derived(
     queue.length > 0 && queue.every((document) => selectedIds.includes(document.id)),
   );
+  /** More documents match the filters than this page returned. */
+  const hasMore = $derived(queueTotal > queue.length);
+  /** The badge counts the whole matched set in all-matching mode and the page rows otherwise. */
+  const selectionCount = $derived(allMatching ? queueTotal : selectedIds.length);
+  /** The page is fully selected and other matching documents are not loaded. */
+  const pageSelectionBanner = $derived(allVisibleSelected && hasMore && !allMatching);
   const selectedDocuments = $derived(queue.filter((document) => selectedIds.includes(document.id)));
   const qualityEligible = $derived(
     selectedDocuments.length > 0 &&
@@ -111,7 +123,9 @@
       ),
   );
   const canApplyQuality = $derived(
-    qualityEligible && ['A', 'B', 'C', 'D'].includes(headerQuality),
+    allMatching
+      ? queueTotal > 0 && ['A', 'B', 'C', 'D'].includes(headerQuality)
+      : qualityEligible && ['A', 'B', 'C', 'D'].includes(headerQuality),
   );
   const approvableSelected = $derived(
     selectedDocuments.length > 0 &&
@@ -125,7 +139,9 @@
   const deletableSelected = $derived(
     selectedDocuments.filter((document) => DELETABLE_STATES.includes(document.state)),
   );
-  const canDeleteSelected = $derived(deletableSelected.length > 0 && busy !== 'delete-bulk');
+  const canDeleteSelected = $derived(
+    busy !== 'delete-bulk' && (allMatching ? queueTotal > 0 : deletableSelected.length > 0),
+  );
   const activeIndexing = $derived(indexingStatus.active ?? []);
   const abortedIndexing = $derived(indexingStatus.aborted ?? []);
   const approvedCohort = $derived(
@@ -251,6 +267,9 @@
       const result = await listReviewQueue({ ...filters, limit: 200 });
       queue = result.data;
       counts = result.counts;
+      queueTotal = result.total;
+      // Any reload, including one triggered by a filter, leaves the all-matching mode.
+      allMatching = false;
       selectedIds = [];
       syncHeaderQuality();
       await tick();
@@ -373,6 +392,9 @@
   }
 
   function syncHeaderQuality(): void {
+    // Entering all-matching mode resets the selector explicitly; calls made while the
+    // mode is active (for example a row-level quality change) leave the choice alone.
+    if (allMatching) return;
     const values = new Set(selectedDocuments.map((document) => document.source_quality));
     headerQuality =
       selectedDocuments.length === 0
@@ -382,7 +404,23 @@
           : 'mixed';
   }
 
+  /** Select every document matching the current filters on the server. */
+  function selectAllMatching(): void {
+    if (queueTotal === 0) return;
+    allMatching = true;
+    selectedIds = [];
+    headerQuality = '';
+  }
+
+  function clearSelection(): void {
+    allMatching = false;
+    selectedIds = [];
+    syncHeaderQuality();
+  }
+
   function toggle(document: DocumentInfo): void {
+    // Individual rows are checked and disabled in all-matching mode.
+    if (allMatching) return;
     selectedIds = selectedIds.includes(document.id)
       ? selectedIds.filter((id) => id !== document.id)
       : [...selectedIds, document.id];
@@ -391,6 +429,10 @@
 
   function toggleAll(event: Event): void {
     const checked = (event.currentTarget as HTMLInputElement).checked;
+    if (allMatching) {
+      if (!checked) clearSelection();
+      return;
+    }
     selectedIds = checked ? queue.map((document) => document.id) : [];
     syncHeaderQuality();
   }
@@ -468,6 +510,10 @@
 
   async function deleteSelected(): Promise<void> {
     if (!canDeleteSelected) return;
+    if (allMatching) {
+      await deleteAllMatching();
+      return;
+    }
     if (
       !window.confirm(
         tr('editorial.delete_selected_confirm', { count: deletableSelected.length }),
@@ -514,6 +560,10 @@
   async function applyHeaderQuality(): Promise<void> {
     if (!canApplyQuality || headerQuality === '' || headerQuality === 'mixed') return;
     const quality = headerQuality;
+    if (allMatching) {
+      await applyQualityToMatching(quality);
+      return;
+    }
     busy = 'quality-bulk';
     error = '';
     notice = '';
@@ -528,6 +578,117 @@
       notice = tr('editorial.quality_updated', { count: updated, skipped });
       selectedIds = [];
       syncHeaderQuality();
+      await loadQueue();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      busy = '';
+    }
+  }
+
+  /** The active filters as a bulk-action body; the server treats a missing state as pending. */
+  function matchingFilters(): ReviewQueueFiltersPayload {
+    const payload: ReviewQueueFiltersPayload = {};
+    if (filters.state) payload.state = filters.state;
+    if (filters.q) payload.q = filters.q;
+    if (filters.source_quality) payload.source_quality = filters.source_quality;
+    if (filters.publisher) payload.publisher = filters.publisher;
+    if (filters.language) payload.language = filters.language;
+    if (filters.origin) payload.origin = filters.origin;
+    return payload;
+  }
+
+  /**
+   * Preview the filtered selection first, then apply the grade only to the count the
+   * editor confirmed; a changed count comes back as a 409 selection_changed.
+   */
+  async function applyQualityToMatching(quality: SourceGrade): Promise<void> {
+    const selection = matchingFilters();
+    busy = 'quality-bulk';
+    error = '';
+    notice = '';
+    try {
+      const preview = await bulkUpdateDocumentQuality({
+        filters: selection,
+        source_quality: quality,
+        note: 'Editorial quality change',
+        dry_run: true,
+      });
+      if (preview.eligible === 0) {
+        notice = tr('editorial.quality_all_none', { matched: preview.matched });
+        return;
+      }
+      if (
+        !window.confirm(
+          tr('editorial.quality_all_confirm', {
+            quality,
+            eligible: preview.eligible,
+            matched: preview.matched,
+            skipped: preview.skipped,
+          }),
+        )
+      ) {
+        return;
+      }
+      const result = await bulkUpdateDocumentQuality({
+        filters: selection,
+        source_quality: quality,
+        note: 'Editorial quality change',
+        expected_count: preview.eligible,
+      });
+      notice = tr('editorial.quality_updated', {
+        count: result.changed,
+        skipped: result.skipped,
+      });
+      allMatching = false;
+      selectedIds = [];
+      await loadQueue();
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function deleteAllMatching(): Promise<void> {
+    const selection = matchingFilters();
+    busy = 'delete-bulk';
+    error = '';
+    notice = '';
+    try {
+      const preview = await bulkDeleteDocuments({ filters: selection, dry_run: true });
+      if (preview.eligible === 0) {
+        notice = tr('editorial.delete_all_none', {
+          matched: preview.matched,
+          skipped: preview.skipped,
+        });
+        return;
+      }
+      if (
+        !window.confirm(
+          tr('editorial.delete_all_confirm', {
+            eligible: preview.eligible,
+            matched: preview.matched,
+            skipped: preview.skipped,
+          }),
+        )
+      ) {
+        return;
+      }
+      const result = await bulkDeleteDocuments({
+        filters: selection,
+        expected_count: preview.eligible,
+      });
+      notice = tr('editorial.deleted_count', {
+        count: result.deleted,
+        skipped: result.skipped,
+      });
+      allMatching = false;
+      selectedIds = [];
+      detail = null;
+      content = '';
+      duplicateTarget = null;
+      duplicateTargetMissing = false;
       await loadQueue();
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -898,27 +1059,36 @@
           <button
             type="button"
             onclick={approveSelected}
-            disabled={!approvableSelected || !batchQuality || busy === 'batch'}
+            disabled={allMatching || !approvableSelected || !batchQuality || busy === 'batch'}
             >{tr('editorial.approve_selected')} <span class="badge">{selectedIds.length}</span></button
           >
         </div>
+        {#if allMatching}
+          <p class="muted small">{tr('editorial.approve_page_only')}</p>
+        {/if}
         <div class="list-head">
           <label class="select-all">
-            <input type="checkbox" checked={allVisibleSelected} onchange={toggleAll} />
+            <input
+              type="checkbox"
+              checked={allMatching || allVisibleSelected}
+              onchange={toggleAll}
+            />
             <span>{tr('editorial.select_all')}</span>
           </label>
-          <span class="selected-count badge">{selectedIds.length} {tr('editorial.selected')}</span>
+          <span class="selected-count badge">{selectionCount} {tr('editorial.selected')}</span>
           <button
             type="button"
             class="danger"
             onclick={deleteSelected}
             disabled={!canDeleteSelected}
-            >{tr('editorial.delete_selected')} <span class="badge">{deletableSelected.length}</span></button
+            >{tr('editorial.delete_selected')}
+            <span class="badge">{allMatching ? selectionCount : deletableSelected.length}</span
+            ></button
           >
           <div class="bulk-quality">
             <label>
               <span>{tr('editorial.source_quality')}</span>
-              <select bind:value={headerQuality} disabled={selectedIds.length === 0}>
+              <select bind:value={headerQuality} disabled={selectionCount === 0}>
                 <option value="">—</option>
                 {#if headerQuality === 'mixed'}
                   <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
@@ -935,6 +1105,26 @@
             >
           </div>
         </div>
+        {#if hasMore}
+          <p class="muted small queue-total">
+            {tr('editorial.showing_of_total', { shown: queue.length, total: queueTotal })}
+          </p>
+        {/if}
+        {#if allMatching}
+          <div class="selection-banner" role="status">
+            <span>{tr('editorial.all_matching_selected', { count: queueTotal })}</span>
+            <button type="button" class="ghost restart-button" onclick={clearSelection}
+              >{tr('editorial.clear_selection')}</button
+            >
+          </div>
+        {:else if pageSelectionBanner}
+          <div class="selection-banner" role="status">
+            <span>{tr('editorial.all_page_selected', { count: queue.length })}</span>
+            <button type="button" class="ghost restart-button" onclick={selectAllMatching}
+              >{tr('editorial.select_all_matching', { count: queueTotal })}</button
+            >
+          </div>
+        {/if}
         {#if selectedIds.length > 0 && !qualityEligible}
           <p class="muted small">{tr('editorial.quality_only_approved')}</p>
         {/if}
@@ -955,7 +1145,8 @@
             <li class:active={detail?.id === document.id}>
               <input
                 type="checkbox"
-                checked={selectedIds.includes(document.id)}
+                checked={allMatching || selectedIds.includes(document.id)}
+                disabled={allMatching}
                 aria-label={`${tr('editorial.select')} ${document.title}`}
                 onchange={() => toggle(document)}
               />
@@ -1594,6 +1785,21 @@
     font-size: 0.83rem;
     font-weight: 600;
     cursor: pointer;
+  }
+  .queue-total {
+    margin: 0 0 0.4rem;
+  }
+  .selection-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.7rem;
+    margin-bottom: 0.55rem;
+    border-radius: 0.6rem;
+    background: var(--fs-accent-soft);
+    font-size: 0.83rem;
   }
   .selected-count {
     color: var(--fs-muted);

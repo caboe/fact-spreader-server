@@ -27,7 +27,9 @@ const UNAUTHORIZED = {
 const EMPTY_QUEUE = {
   data: [],
   counts: { ready: 0, warnings: 0, duplicates: 0, approved: 0, indexing: 0, indexed: 0 },
-  summary: { total: 0, returned: 0 },
+  total: 0,
+  returned: 0,
+  has_more: false,
 };
 
 /**

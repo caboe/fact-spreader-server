@@ -47,6 +47,7 @@ export default defineConfig({
           items: [
             { label: 'Install on a Linux server', slug: 'operating/install-linux' },
             { label: 'User permissions', slug: 'operating/users' },
+            { label: 'The editorial queue', slug: 'operating/editorial' },
             { label: 'Federation', slug: 'operating/federation' },
           ],
         },

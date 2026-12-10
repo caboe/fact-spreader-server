@@ -48,6 +48,8 @@ has approved and indexed. Fact Spreader does not search the open web for evidenc
 
 - [Install on a Linux server](./operating/install-linux/) covers a production deployment
   with Docker Compose, a public hostname, HTTPS and the first-run setup wizard.
+- [The editorial queue](./operating/editorial/) covers reviewing submitted documents,
+  approving them for the corpus, and changing quality or deleting documents in bulk.
 
 The remaining operator topics, such as providers and models, budgets, retention and
 backup, are documented in the repository under `docs/` until their handbook pages are

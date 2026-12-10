@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
@@ -20,7 +19,10 @@ from app.contracts.api import (
     BatchResponse,
     BatchRetryRequest,
     BatchSubmitRequest,
+    BulkDeleteRequest,
+    BulkDeleteResponse,
     BulkQualityRequest,
+    BulkQualityResponse,
     DocumentInfo,
     DocumentMetadata,
     DocumentQualityRequest,
@@ -31,6 +33,7 @@ from app.contracts.api import (
     IndexingStatusResponse,
     Job,
     RejectRequest,
+    ReviewQueueFilters,
     ReviewQueueResponse,
     WithdrawRequest,
 )
@@ -52,6 +55,8 @@ from app.services.batches import (
     sanitise_zip,
 )
 from app.services.documents import (
+    apply_bulk_delete,
+    apply_bulk_quality,
     apply_source_quality,
     cancel_queued_index_jobs,
     create_document,
@@ -65,6 +70,8 @@ from app.services.documents import (
     queue_review_counts,
     reparse_document,
     retry_failed_document,
+    review_queue_statement,
+    review_queue_total,
     update_corpus_version,
     url_document_content_with_meta,
     withdraw_document_record,
@@ -383,58 +390,28 @@ async def update_document_quality(
     return await _api(session, document, principal)
 
 
-@router.post("/documents/quality")
+@router.post("/documents/quality", response_model=BulkQualityResponse)
 async def update_documents_quality(
     body: BulkQualityRequest,
     request: Request,
     principal: Review,
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> dict[str, Any]:
-    results: list[dict[str, Any]] = []
-    for document_id in dict.fromkeys(body.document_ids):
-        document = await session.get(Document, document_id)
-        if document is None or document.deleted:
-            results.append({"document_id": document_id, "error": "not_found"})
-            continue
-        if document.state not in {"approved", "indexing", "indexed"}:
-            results.append({"document_id": document_id, "error": "invalid_state"})
-            continue
-        previous = apply_source_quality(
-            document,
-            body.source_quality,
-            actor_id=principal.user_id,
-            list_version=request.app.state.publishers.version,
-        )
-        session.add(
-            AuditLog(
-                id=new_id("aud"),
-                actor_id=principal.user_id,
-                actor_type="user",
-                action="document_quality_changed",
-                object_type="document",
-                object_id=document.id,
-                detail={
-                    "source_quality": body.source_quality,
-                    "previous_source_quality": previous,
-                    "note": body.note,
-                    "batch": True,
-                },
-                created_at=utcnow(),
-            )
-        )
-        results.append(
-            {
-                "document_id": document.id,
-                "state": document.state,
-                "source_quality": body.source_quality,
-                "previous_source_quality": previous,
-            }
-        )
-    instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
-    if instance is not None:
-        await update_corpus_version(session, instance)
-    await session.commit()
-    return {"results": results}
+) -> BulkQualityResponse:
+    return await apply_bulk_quality(
+        session,
+        selector=body,
+        actor_id=principal.user_id,
+        list_version=request.app.state.publishers.version,
+    )
+
+
+@router.post("/documents/delete", response_model=BulkDeleteResponse)
+async def delete_documents_bulk(
+    body: BulkDeleteRequest,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkDeleteResponse:
+    return await apply_bulk_delete(session, selector=body, actor_id=principal.user_id)
 
 
 @router.get(
@@ -821,59 +798,13 @@ async def restart_document_index(
 async def review_queue(
     principal: Review,
     session: Annotated[AsyncSession, Depends(get_session)],
-    state: str | None = None,
-    q: str | None = None,
-    source_quality: str | None = None,
-    publisher: str | None = None,
-    language: str | None = None,
-    origin: str | None = None,
-    published_from: date | None = None,
-    published_to: date | None = None,
+    filters: Annotated[ReviewQueueFilters, Query()],
     limit: int = Query(default=100, ge=1, le=200),
 ) -> ReviewQueueResponse:
-    statement = select(Document).where(Document.deleted.is_(False))
-    if state == "all":
-        pass
-    elif state == "ready":
-        # The Ready count also includes parsed documents, so the count card and the
-        # filter describe the same set.
-        statement = statement.where(Document.state.in_(["ready", "parsed"]))
-    elif state:
-        statement = statement.where(Document.state == state)
-    else:
-        statement = statement.where(
-            Document.state.in_(["received", "ready", "warning", "parsed", "duplicate"])
-        )
-    if q:
-        needle = f"%{q.strip()}%"
-        statement = statement.where(
-            or_(
-                Document.title.ilike(needle),
-                Document.publisher.ilike(needle),
-                Document.url.ilike(needle),
-            )
-        )
-    if origin == "imported":
-        statement = statement.where(Document.via_instance_id.is_not(None))
-    elif origin == "local":
-        statement = statement.where(Document.via_instance_id.is_(None))
-    if source_quality:
-        grade = source_quality.upper()
-        if grade not in {"A", "B", "C", "D"}:
-            raise AppError(
-                422, "invalid_source_quality", "The source quality must be A, B, C or D."
-            )
-        statement = statement.where(Document.source_quality == grade)
-    if publisher:
-        statement = statement.where(Document.publisher.ilike(f"%{publisher.strip()}%"))
-    if language:
-        statement = statement.where(Document.language == language)
-    if published_from:
-        statement = statement.where(Document.publication_date >= published_from)
-    if published_to:
-        statement = statement.where(Document.publication_date <= published_to)
+    statement = review_queue_statement(filters)
+    total = await review_queue_total(session, filters)
     rows = (
-        (await session.execute(statement.order_by(Document.created_at).limit(limit)))
+        (await session.execute(statement.order_by(Document.created_at, Document.id).limit(limit)))
         .scalars()
         .all()
     )
@@ -882,7 +813,9 @@ async def review_queue(
     return ReviewQueueResponse(
         data=data,
         counts=counts,
-        summary={"total": sum(counts.values()), "returned": len(data)},
+        total=total,
+        returned=len(data),
+        has_more=len(data) < total,
     )
 
 

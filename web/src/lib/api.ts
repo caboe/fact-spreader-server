@@ -534,7 +534,10 @@ export type ApiKeyCreate = components['schemas']['ApiKeyCreate'];
 export interface ReviewQueue {
   data: DocumentInfo[];
   counts: Record<string, number>;
-  summary: Record<string, number>;
+  /** Documents matching the filters across all pages (PROTOCOL §8.6). */
+  total: number;
+  returned: number;
+  has_more: boolean;
 }
 
 export interface ReviewQueueFilters {
@@ -547,6 +550,67 @@ export interface ReviewQueueFilters {
   published_from?: string;
   published_to?: string;
   limit?: number;
+}
+
+/** The filter body of a filtered bulk action; empty values must be omitted. */
+export type ReviewQueueFiltersPayload = {
+  state?: string;
+  q?: string;
+  source_quality?: string;
+  publisher?: string;
+  language?: string;
+  origin?: 'local' | 'imported';
+  published_from?: string;
+  published_to?: string;
+};
+
+/** Page mode names explicit ids; filtered mode re-evaluates the queue filter server-side. */
+export type BulkQualityRequest =
+  | { document_ids: string[]; source_quality: SourceGrade; note?: string }
+  | {
+      filters: ReviewQueueFiltersPayload;
+      source_quality: SourceGrade;
+      note?: string;
+      dry_run?: boolean;
+      expected_count?: number;
+    };
+
+export type BulkDeleteRequest =
+  | { document_ids: string[] }
+  | { filters: ReviewQueueFiltersPayload; dry_run?: boolean; expected_count?: number };
+
+export interface BulkQualityItem {
+  document_id: string;
+  state?: string;
+  source_quality?: string;
+  previous_source_quality?: string;
+  error?: string;
+}
+
+export interface BulkQualityResponse {
+  matched: number;
+  eligible: number;
+  changed: number;
+  skipped: number;
+  skipped_reasons: Record<string, number>;
+  dry_run: boolean;
+  results: BulkQualityItem[];
+}
+
+export interface BulkDeleteItem {
+  document_id: string;
+  previous_state?: string;
+  error?: string;
+}
+
+export interface BulkDeleteResponse {
+  matched: number;
+  eligible: number;
+  deleted: number;
+  skipped: number;
+  skipped_reasons: Record<string, number>;
+  dry_run: boolean;
+  results: BulkDeleteItem[];
 }
 
 export type FederationPeerInfo = components['schemas']['FederationPeerInfo'];
@@ -671,20 +735,20 @@ export async function updateDocumentQuality(
   });
 }
 
-export async function bulkUpdateDocumentQuality(body: {
-  document_ids: string[];
-  source_quality: SourceGrade;
-  note?: string;
-}): Promise<{
-  results: {
-    document_id: string;
-    state?: string;
-    source_quality?: string;
-    previous_source_quality?: string;
-    error?: string;
-  }[];
-}> {
-  return request('/v1/documents/quality', {
+export async function bulkUpdateDocumentQuality(
+  body: BulkQualityRequest,
+): Promise<BulkQualityResponse> {
+  return request<BulkQualityResponse>('/v1/documents/quality', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Soft-delete every eligible document of a selection (PROTOCOL §8.8). */
+export async function bulkDeleteDocuments(
+  body: BulkDeleteRequest,
+): Promise<BulkDeleteResponse> {
+  return request<BulkDeleteResponse>('/v1/documents/delete', {
     method: 'POST',
     body: JSON.stringify(body),
   });

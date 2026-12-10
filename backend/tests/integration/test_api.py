@@ -76,6 +76,57 @@ async def _seed_approved_document(
     return document_id
 
 
+async def _seed_review_document(
+    app: Any,
+    *,
+    state: str = "ready",
+    title: str = "Review fixture",
+    publisher: str = "Test Publisher",
+    source_quality: str = "D",
+) -> str:
+    """A review-queue document in a chosen lifecycle state, outside the corpus rules."""
+    async with app.state.db.session_factory() as session:
+        document_id = new_id("doc")
+        now = utcnow()
+        document = Document(
+            id=document_id,
+            title=title,
+            publisher=publisher,
+            authors=[],
+            publication_date=None,
+            url=None,
+            doi=None,
+            dataset_id=None,
+            source_quality=source_quality,
+            source_quality_basis={"source": "shipped_list", "entry": "test"},
+            domain_tags=[],
+            language="en",
+            license="CC0-1.0",
+            redistribution="full_text",
+            origin_instance_id="inst_test",
+            origin_document_id=document_id,
+            content_hash=f"sha256:{document_id}",
+            state=state,
+            version=1,
+            approved_at=now,
+            deleted=False,
+            created_at=now,
+            updated_at=now,
+        )
+        version = DocumentVersion(
+            id=new_id("ver"),
+            document_id=document_id,
+            version=1,
+            content_hash=document.content_hash,
+            content_md="Review fixture content.",
+            size_bytes=23,
+            created_at=now,
+        )
+        session.add_all([document, version])
+        await session.commit()
+    return document_id
+
+
 async def _seed_result(
     app: Any,
     *,
@@ -1540,6 +1591,237 @@ async def test_review_queue_ready_filter_includes_parsed_documents(
     assert response.status_code == 200, response.text
     returned = {item["id"] for item in response.json()["data"]}
     assert {ready_id, parsed_id} <= returned
+
+
+@pytest.mark.asyncio
+async def test_the_review_queue_reports_the_filtered_total_and_whether_more_pages_exist(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """The hint above the list needs a total for the active filter, not the page size."""
+    for index in range(3):
+        await _seed_review_document(app, state="ready", title=f"Queue page fixture {index}")
+    response = await client.get("/v1/review/queue", params={"q": "Queue page fixture", "limit": 2})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "summary" not in body
+    assert body["total"] == 3
+    assert body["returned"] == 2
+    assert body["has_more"] is True
+    complete = await client.get("/v1/review/queue", params={"q": "Queue page fixture", "limit": 3})
+    complete_body = complete.json()
+    assert complete_body["total"] == 3
+    assert complete_body["returned"] == 3
+    assert complete_body["has_more"] is False
+    filtered = await client.get(
+        "/v1/review/queue", params={"q": "Queue page fixture", "state": "approved"}
+    )
+    assert filtered.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_filtered_quality_change_covers_matches_beyond_the_loaded_page(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """The list page must not bound an editorial decision: the filter does."""
+    from app.db.models import AuditLog
+
+    approved = [
+        await _seed_review_document(
+            app, state="approved", title=f"Quality filter fixture {i}", publisher="Quality Press"
+        )
+        for i in range(3)
+    ]
+    ready = await _seed_review_document(
+        app, state="ready", title="Quality filter fixture pending", publisher="Quality Press"
+    )
+    filters = {"state": "all", "q": "Quality filter fixture"}
+    preview = await client.post(
+        "/v1/documents/quality",
+        json={
+            "filters": filters,
+            "source_quality": "B",
+            "dry_run": True,
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    preview_body = preview.json()
+    assert preview_body["matched"] == 4
+    assert preview_body["eligible"] == 3
+    assert preview_body["changed"] == 0
+    assert preview_body["skipped"] == 1
+    assert preview_body["skipped_reasons"] == {"invalid_state": 1}
+    assert preview_body["results"] == []
+    stale = await client.post(
+        "/v1/documents/quality",
+        json={"filters": filters, "source_quality": "B", "expected_count": 2},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "selection_changed"
+    changed = await client.post(
+        "/v1/documents/quality",
+        json={
+            "filters": filters,
+            "source_quality": "B",
+            "expected_count": 3,
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    body = changed.json()
+    assert body["changed"] == 3
+    assert body["skipped"] == 1
+    async with app.state.db.session_factory() as session:
+        rows = (
+            (await session.execute(select(Document).where(Document.id.in_([*approved, ready]))))
+            .scalars()
+            .all()
+        )
+        by_id = {row.id: row for row in rows}
+    assert all(by_id[document_id].source_quality == "B" for document_id in approved)
+    assert by_id[ready].source_quality == "D"
+    async with app.state.db.session_factory() as session:
+        per_document = (
+            await session.execute(
+                select(func.count(AuditLog.id)).where(
+                    AuditLog.action == "document_quality_changed",
+                    AuditLog.object_id.in_([*approved, ready]),
+                )
+            )
+        ).scalar_one()
+        summary = (
+            await session.execute(
+                select(func.count(AuditLog.id)).where(
+                    AuditLog.action == "document_quality_bulk_changed"
+                )
+            )
+        ).scalar_one()
+    assert per_document == 3
+    assert summary == 1
+    matching = await client.get(
+        "/v1/review/queue",
+        params={"q": "Quality filter fixture", "state": "all", "source_quality": "B"},
+    )
+    assert matching.json()["total"] == 3
+
+
+@pytest.mark.asyncio
+async def test_a_filtered_delete_removes_only_submissions_outside_the_corpus(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A filtered delete must never remove corpus documents, only report them as skipped."""
+    from app.db.models import AuditLog
+
+    deletable = [
+        await _seed_review_document(app, state="ready", title=f"Delete filter fixture {i}")
+        for i in range(2)
+    ]
+    corpus = await _seed_review_document(
+        app, state="indexed", title="Delete filter fixture indexed"
+    )
+    filters = {"state": "all", "q": "Delete filter fixture"}
+    preview = await client.post(
+        "/v1/documents/delete",
+        json={"filters": filters, "dry_run": True},
+    )
+    assert preview.status_code == 200, preview.text
+    preview_body = preview.json()
+    assert preview_body["matched"] == 3
+    assert preview_body["eligible"] == 2
+    assert preview_body["deleted"] == 0
+    assert preview_body["skipped"] == 1
+    assert preview_body["skipped_reasons"] == {"invalid_state": 1}
+    deleted = await client.post(
+        "/v1/documents/delete",
+        json={"filters": filters, "expected_count": 2},
+    )
+    assert deleted.status_code == 200, deleted.text
+    body = deleted.json()
+    assert body["deleted"] == 2
+    assert body["skipped"] == 1
+    for document_id in deletable:
+        assert (await client.get(f"/v1/documents/{document_id}")).status_code == 404
+    assert (await client.get(f"/v1/documents/{corpus}")).status_code == 200
+    async with app.state.db.session_factory() as session:
+        audit_rows = (
+            await session.execute(
+                select(func.count(AuditLog.id)).where(
+                    AuditLog.action == "document_deleted",
+                    AuditLog.object_id.in_([*deletable, corpus]),
+                )
+            )
+        ).scalar_one()
+        summary = (
+            await session.execute(
+                select(func.count(AuditLog.id)).where(AuditLog.action == "document_bulk_deleted")
+            )
+        ).scalar_one()
+    assert audit_rows == 2
+    assert summary == 1
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_id_delete_reports_each_document(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """The id selector keeps the per-document outcomes the old delete loop had."""
+    ready = await _seed_review_document(app, state="ready", title="Id delete fixture")
+    indexed = await _seed_review_document(app, state="indexed", title="Id delete fixture indexed")
+    preview = await client.post(
+        "/v1/documents/delete",
+        json={"document_ids": [ready, indexed, "doc_missing"], "dry_run": True},
+    )
+    assert preview.status_code == 200, preview.text
+    preview_body = preview.json()
+    assert preview_body["deleted"] == 0
+    assert preview_body["eligible"] == 1
+    assert preview_body["skipped"] == 2
+    assert preview_body["skipped_reasons"] == {"not_found": 1, "invalid_state": 1}
+    assert preview_body["results"][0]["previous_state"] == "ready"
+    assert preview_body["results"][1]["error"] == "invalid_state"
+    assert preview_body["results"][2]["error"] == "not_found"
+    deleted = await client.post(
+        "/v1/documents/delete",
+        json={"document_ids": [ready, indexed], "expected_count": 1},
+    )
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["deleted"] == 1
+    assert (await client.get(f"/v1/documents/{ready}")).status_code == 404
+    assert (await client.get(f"/v1/documents/{indexed}")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_a_filtered_bulk_action_is_capped(
+    app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A synchronous filtered action must not be able to lock the database for minutes."""
+    import app.services.documents as documents_service
+
+    monkeypatch.setattr(documents_service, "BULK_SELECTION_MAX", 1)
+    for index in range(2):
+        await _seed_review_document(app, state="ready", title=f"Cap fixture {index}")
+    response = await client.post(
+        "/v1/documents/delete",
+        json={"filters": {"q": "Cap fixture"}, "dry_run": True},
+    )
+    assert response.status_code == 413
+    assert response.json()["code"] == "selection_too_large"
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_selection_needs_exactly_one_selector(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """Both selectors at once would make the target set ambiguous."""
+    neither = await client.post("/v1/documents/quality", json={"source_quality": "B"})
+    assert neither.status_code == 422
+    both = await client.post(
+        "/v1/documents/quality",
+        json={
+            "document_ids": ["doc_one"],
+            "filters": {"q": "anything"},
+            "source_quality": "B",
+        },
+    )
+    assert both.status_code == 422
 
 
 @pytest.mark.asyncio

@@ -2765,3 +2765,54 @@ request. An unchanged denial for a right the manager does not hold does not bloc
 unrelated limit edit, while removing or adding that denial does. The Playwright admin spec
 mocks the catalog and asserts the multi-role checkboxes, the initial tri-state values, the
 live summary and the exact `PATCH` body.
+
+## D144 — The queue reports a filtered total, and one selector drives the bulk editorial actions
+
+**What:** `GET /v1/review/queue` returns `total`, `returned` and `has_more` instead of a
+free-form `summary`; `total` is the count matching the active filters, independent of
+`limit`. The queue still has no `offset` or cursor. Instead,
+`POST /v1/documents/quality` and the new `POST /v1/documents/delete` take exactly one
+selector — `document_ids` (at most 200, the loaded page) or `filters` (the §8.6 queue
+filters) —
+plus optional `dry_run` and `expected_count`, and evaluate a filtered selection on the
+server with the same filter builder as the queue. Responses report `matched`,
+`eligible`, `changed`/`deleted`, `skipped`, `skipped_reasons` and `results`;
+filtered runs return aggregate counts only and add one summary audit row
+(`document_quality_bulk_changed` / `document_bulk_deleted`,
+`object_type = document_selection`) on top of the per-document rows. A filtered action is
+capped at 5000 eligible documents (`413 selection_too_large`), runs synchronously in one
+transaction, and refuses a stale `expected_count` with `409 selection_changed`. The
+editorial page shows "Showing X of Y matching documents", its page checkbox selects the
+loaded page only, and a banner's all-matching mode confirms quality and delete with the
+dry run's exact counts. Approval stays page-scoped.
+
+**Why:** a page holds at most 200 documents and the queue has no cursor, so before this an
+editor could not act on the rest of a filtered set at all; the missing bulk action was the
+only reason to page through it. The old `summary` counted the whole queue, so the header
+could not say how many documents the current filter matched, and a page select-all read as
+"all documents". Evaluating the filter on the server is what makes the action cover rows
+the page never loaded, and `expected_count` is the guard for an action the reviewer does
+not see row by row: a document entering or leaving the filter between preview and
+confirmation would otherwise change unseen. The 5000 cap bounds one synchronous request,
+its audit batch and its response; a background job would add a state the editor has to
+poll.
+
+**Alternatives rejected:** adding `offset`/cursor pagination and keeping bulk actions
+page-scoped (the editor still clicks through pages and nothing pins the selection across
+them); one `POST /v1/documents/bulk` with an action field (two audit vocabularies and two
+eligibility rules behind one opaque body, and the OpenAPI shape would be looser); a
+background job for filtered actions (new job state and a UI that polls for a result);
+applying a filtered quality change to the loaded ids only (silently partial); sending
+per-document `results` for filtered mode (the confirmation is the aggregate, and the SPA
+does not render thousands of rows); letting `approve selected` follow the all-matching
+mode (approval needs one explicit licence confirmation, redistribution choice and source
+grade plus the four-eyes check per document, so it stays an explicit page action).
+
+**Verified:** `make site-check` type-checks the site, builds the handbook and resolves its
+links. The contract is covered by `backend/tests/integration/test_api.py`
+(`test_the_review_queue_reports_the_filtered_total_and_whether_more_pages_exist`,
+`test_a_filtered_quality_change_covers_matches_beyond_the_loaded_page`,
+`test_a_filtered_delete_removes_only_submissions_outside_the_corpus`,
+`test_a_filtered_bulk_action_is_capped`,
+`test_a_bulk_selection_needs_exactly_one_selector`); the all-matching preview and
+confirmation are covered by `web/tests/e2e/editorial.spec.ts`.

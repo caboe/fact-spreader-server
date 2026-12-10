@@ -180,17 +180,30 @@ const INDEXING_STATUS = {
 async function mockApi(
   page: Page,
   queueDocs: Record<string, unknown>[] = [WARNING_DOC, PRESELECTED_DOC],
-  options: { indexingStatus?: unknown; counts?: Record<string, number> } = {},
+  options: {
+    indexingStatus?: unknown;
+    counts?: Record<string, number>;
+    /** Filter-scoped total; defaults to the returned page length (no has_more). */
+    total?: number;
+    /** Aggregate outcome of a filtered quality request, shared by dry run and execute. */
+    filteredQuality?: { matched: number; eligible: number; changed?: number; skipped?: number };
+    /** Aggregate outcome of a filtered delete request. */
+    filteredDelete?: { matched: number; eligible: number; deleted?: number; skipped?: number };
+  } = {},
 ): Promise<{
   approvals: string[];
   patched: string[];
   qualities: string[];
+  qualityCalls: Record<string, unknown>[];
+  deleteCalls: Record<string, unknown>[];
   queueStates: string[];
   restarts: string[];
 }> {
   const approvals: string[] = [];
   const patched: string[] = [];
   const qualities: string[] = [];
+  const qualityCalls: Record<string, unknown>[] = [];
+  const deleteCalls: Record<string, unknown>[] = [];
   const queueStates: string[] = [];
   const restarts: string[] = [];
   await page.route('**/api/auth/session', (route) =>
@@ -215,6 +228,7 @@ async function mockApi(
     const state = new URL(route.request().url()).searchParams.get('state') ?? '';
     queueStates.push(state);
     const data = state === 'indexing' ? [INDEXING_DOC] : queueDocs;
+    const total = options.total ?? data.length;
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -229,7 +243,9 @@ async function mockApi(
           indexed: 2,
           failed: 1,
         },
-        summary: { total: 2, returned: data.length },
+        total,
+        returned: data.length,
+        has_more: total > data.length,
       }),
     });
   });
@@ -319,20 +335,77 @@ async function mockApi(
     });
   });
   await page.route(/\/v1\/documents\/quality$/, async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}') as {
+    const requestBody = route.request().postData() ?? '{}';
+    const body = JSON.parse(requestBody) as {
       document_ids?: string[];
+      filters?: Record<string, unknown>;
       source_quality?: string;
+      dry_run?: boolean;
+      expected_count?: number;
     };
-    qualities.push(route.request().postData() ?? '');
+    qualities.push(requestBody);
+    qualityCalls.push(body);
+    if (body.filters) {
+      const matched = options.filteredQuality?.matched ?? options.total ?? queueDocs.length;
+      const eligible = options.filteredQuality?.eligible ?? matched;
+      const skipped = options.filteredQuality?.skipped ?? matched - eligible;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          matched,
+          eligible,
+          changed: body.dry_run ? 0 : (options.filteredQuality?.changed ?? eligible),
+          skipped,
+          skipped_reasons: skipped > 0 ? { invalid_state: skipped } : {},
+          dry_run: Boolean(body.dry_run),
+          results: [],
+        }),
+      });
+      return;
+    }
+    const ids = body.document_ids ?? [];
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        results: (body.document_ids ?? []).map((document_id) => ({
+        matched: ids.length,
+        eligible: ids.length,
+        changed: ids.length,
+        skipped: 0,
+        skipped_reasons: {},
+        dry_run: false,
+        results: ids.map((document_id) => ({
           document_id,
           state: 'approved',
           source_quality: body.source_quality,
         })),
+      }),
+    });
+  });
+  await page.route(/\/v1\/documents\/delete$/, async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as {
+      document_ids?: string[];
+      filters?: Record<string, unknown>;
+      dry_run?: boolean;
+      expected_count?: number;
+    };
+    deleteCalls.push(body);
+    const matched = options.filteredDelete?.matched ?? options.total ?? queueDocs.length;
+    const eligible =
+      options.filteredDelete?.eligible ?? body.document_ids?.length ?? matched;
+    const skipped = options.filteredDelete?.skipped ?? matched - eligible;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        matched,
+        eligible,
+        deleted: body.dry_run ? 0 : (options.filteredDelete?.deleted ?? eligible),
+        skipped,
+        skipped_reasons: skipped > 0 ? { invalid_state: skipped } : {},
+        dry_run: Boolean(body.dry_run),
+        results: [],
       }),
     });
   });
@@ -360,7 +433,7 @@ async function mockApi(
       }),
     }),
   );
-  return { approvals, patched, qualities, queueStates, restarts };
+  return { approvals, patched, qualities, qualityCalls, deleteCalls, queueStates, restarts };
 }
 
 test('an editor reviews, corrects and approves documents', async ({ page }) => {
@@ -412,7 +485,7 @@ test('an editor selects all documents and applies a mixed source quality', async
   await page.goto('/editorial');
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
 
-  await page.getByLabel('Select all').check();
+  await page.getByLabel('Select all on this page').check();
   await expect(page.locator('.list-head select')).toHaveValue('mixed');
   await expect(page.locator('.list-head select')).toContainText('Mixed');
 
@@ -427,6 +500,127 @@ test('an editor selects all documents and applies a mixed source quality', async
   await page.locator('.list li select').first().selectOption('A');
   await expect(page.getByText('Source quality updated.', { exact: true })).toBeVisible();
   expect(calls.qualities.at(-1)).toContain('"source_quality":"A"');
+});
+
+test('an editor selects every matching document and changes the quality by filter', async ({ page }) => {
+  const calls = await mockApi(
+    page,
+    [
+      { ...WARNING_DOC, state: 'approved' },
+      { ...PRESELECTED_DOC, state: 'approved' },
+    ],
+    {
+      total: 5,
+      filteredQuality: { matched: 5, eligible: 3, skipped: 2 },
+    },
+  );
+  await page.goto('/editorial');
+  await expect(page.getByText('Showing 2 of 5 matching documents.')).toBeVisible();
+
+  // Apply one filter so the filtered request must carry it and omit the empty fields.
+  await page.getByLabel('Show').selectOption('all');
+  await expect(page.getByText('Showing 2 of 5 matching documents.')).toBeVisible();
+
+  await page.getByLabel('Select all on this page').check();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'All 2 documents on this page are selected.' }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Select all 5 matching documents.' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'All 5 matching documents are selected.' }),
+  ).toBeVisible();
+  // Approving the whole matched set is not offered; approval stays page-scoped.
+  await expect(page.getByRole('button', { name: /Approve selected/ })).toBeDisabled();
+  await expect(page.getByText('Approval applies to the page selection only.')).toBeVisible();
+  const rowCheckboxes = page.locator('.list li input[type="checkbox"]');
+  await expect(rowCheckboxes.first()).toBeChecked();
+  await expect(rowCheckboxes.first()).toBeDisabled();
+  await expect(page.locator('.list-head input[type="checkbox"]')).toBeChecked();
+  await expect(page.locator('.selected-count')).toHaveText('5 selected');
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+
+  const dialogs: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.locator('.list-head select').selectOption('B');
+  await page.getByRole('button', { name: 'Apply quality' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Source quality updated: 3 changed, 2 skipped.' }),
+  ).toBeVisible();
+  expect(dialogs[0]).toContain('3');
+  expect(dialogs[0]).toContain('5');
+  expect(dialogs[0]).toContain('2');
+
+  expect(calls.qualityCalls).toHaveLength(2);
+  const dryRun = calls.qualityCalls[0] as Record<string, unknown>;
+  expect(dryRun.dry_run).toBe(true);
+  expect(dryRun.source_quality).toBe('B');
+  expect(dryRun.filters).toEqual({ state: 'all' });
+  const execute = calls.qualityCalls[1] as Record<string, unknown>;
+  expect(execute.dry_run).toBeFalsy();
+  expect(execute.expected_count).toBe(3);
+  expect(execute.source_quality).toBe('B');
+  expect(execute.filters).toEqual({ state: 'all' });
+  // The mode, the banner and the page selection end with the reload.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'All 5 matching documents are selected.' }),
+  ).toHaveCount(0);
+  await expect(page.locator('.list-head input[type="checkbox"]')).not.toBeChecked();
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+});
+
+test('an editor deletes all matching documents after a dry run', async ({ page }) => {
+  const calls = await mockApi(page, [WARNING_DOC, PRESELECTED_DOC], {
+    total: 4,
+    filteredDelete: { matched: 4, eligible: 1, skipped: 3 },
+  });
+  await page.goto('/editorial');
+  await expect(page.getByText('Showing 2 of 4 matching documents.')).toBeVisible();
+
+  await page.getByLabel('Select all on this page').check();
+  await page.getByRole('button', { name: 'Select all 4 matching documents.' }).click();
+  await expect(page.locator('.selected-count')).toHaveText('4 selected');
+
+  const dialogs: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: /Delete selected/ }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 documents deleted, 3 skipped.' }),
+  ).toBeVisible();
+  expect(dialogs[0]).toContain('This cannot be undone');
+  expect(dialogs[0]).toContain('3 documents have entered the corpus');
+
+  expect(calls.deleteCalls).toHaveLength(2);
+  const dryRun = calls.deleteCalls[0] as Record<string, unknown>;
+  expect(dryRun.dry_run).toBe(true);
+  expect(dryRun.filters).toEqual({});
+  expect(dryRun.expected_count).toBeUndefined();
+  const execute = calls.deleteCalls[1] as Record<string, unknown>;
+  expect(execute.dry_run).toBeFalsy();
+  expect(execute.expected_count).toBe(1);
+  expect(execute.filters).toEqual({});
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+});
+
+test('the queue shows no all-matching controls when every match is loaded', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/editorial');
+  await expect(page.getByText(/Showing \d+ of/)).toHaveCount(0);
+  await page.getByLabel('Select all on this page').check();
+  await expect(page.getByText(/on this page are selected/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /matching documents/ })).toHaveCount(0);
+  await expect(page.locator('.list-head input[type="checkbox"]')).toBeChecked();
 });
 
 test('the count cards filter the queue and the indexing progress is visible', async ({ page }) => {
@@ -516,7 +710,7 @@ test('an editor approves all selected documents with one source quality', async 
   const calls = await mockApi(page);
   await page.goto('/editorial');
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
-  await page.getByLabel('Select all').check();
+  await page.getByLabel('Select all on this page').check();
   await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
   const batchQuality = page.locator('.approve-controls').getByLabel('Source quality');
   await batchQuality.selectOption('B');

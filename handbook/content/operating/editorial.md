@@ -1,0 +1,164 @@
+---
+title: The editorial queue
+description: Review submitted documents, approve them for the corpus, and change quality or delete documents in bulk.
+---
+
+The editorial queue holds every submitted document until an editor decides what happens to
+it. A document becomes citable only after you approve it and the indexer has processed it;
+until then it cannot appear in a report. Documents arrive from **Submit documents** as a
+single file, a URL or a batch upload; imported documents from a federation peer also wait
+here.
+
+Open **Editorial** in the main navigation. You need the `documents:review` permission,
+and because that permission is privileged your account also needs an active second factor
+(see [User permissions](../users/)). The page has three tabs: **Queue**, **Contradictions**
+and **Corpus gaps**. This page covers the queue; the other two tabs record findings about
+the corpus and are not part of the review workflow.
+
+## What the queue shows
+
+The count cards above the list show `Ready`, `Warnings`, `Duplicates`, `Approved` and
+`Indexed` for the instance. **Indexing progress** shows how much of the approved cohort
+the indexer has finished. Documents that are indexing now and documents whose indexing was
+aborted are listed below the progress bar; an aborted job can be restarted from there.
+
+The filters narrow the list:
+
+| Filter | Values |
+| --- | --- |
+| **Show** | `Pending` (the default: received, ready, with warnings, parsed and duplicate), `All states`, or one state |
+| **Search** | title, publisher or URL |
+| **Source quality** | A, B, C or D |
+| **Publisher** | free text |
+| **Language** | en, de, fr or es |
+| **Origin** | `Local and imported`, `Local only` or `Imported only` |
+
+When more documents match the filters than the page shows, the header says **Showing X of
+Y matching documents**. A page holds at most 200 documents and there is no next-page
+control, so a set larger than that is handled with the all-matching selection below or by
+narrowing the filters.
+
+## Review one document
+
+Select a document to open its details: metadata, warnings, figures and the document text.
+**Warnings** never block a decision, but read them first. A document without warnings is
+marked **Preselected**: that means it is a candidate for approval, not that it has been
+approved.
+
+To approve a submission, tick **I confirm the licence permits this use.**, choose the
+**Redistribution** setting and a required **Source quality**, then **Approve**. Approval
+enqueues indexing; the document becomes citable when its state reaches `indexed`.
+**Approve selected** applies the same licence confirmation, redistribution setting and
+grade to the documents selected on the page; it stays disabled until a grade is chosen.
+If four-eyes review is enabled, you cannot approve a document you submitted yourself;
+another editor has to review it.
+
+**Reject** a submission that should not enter the corpus; the reason is recorded.
+**Withdraw** a document that is already approved, indexing or indexed: it is removed from
+search and new citations stop, while past reports keep their evidence and provenance.
+**Reparse original** re-reads the stored file when extraction went wrong; the new version
+starts unapproved. If indexing failed, **Restart indexing** queues the document again.
+
+## Page selection and all-matching selection
+
+The checkbox above the list is **Select all on this page**. It selects only the documents
+loaded on the current page, never the rest of the filtered set.
+
+When the whole page is selected and more documents match the filters, a banner appears:
+**All N documents on this page are selected.** It offers **Select all N matching
+documents.**, which switches the selection to every document matching the current filters,
+including documents the page never loaded. The banner then reads **All N matching
+documents are selected.** and offers **Clear selection**. If every match fits on the page,
+the page selection already covers the filtered set and no banner appears.
+
+The two modes act on different sets:
+
+| Mode | What is selected | Quality and delete act on | Approve selected acts on |
+| --- | --- | --- | --- |
+| Page selection | the documents loaded on the page | the selected documents | the selected documents |
+| All matching | every document matching the filters | every eligible matching document, after a dry-run confirmation | nothing: approval stays page-scoped |
+
+Approval deliberately stays page-scoped, because it needs one licence confirmation, one
+redistribution choice and one source grade per document. In all-matching mode the page
+says **Approval applies to the page selection only.** and the approve controls are
+disabled; clear the selection and select the page rows to approve them.
+
+Changing a filter, reloading the list or choosing **Clear selection** clears the selection.
+A selection is never carried across pages or filter changes.
+
+## Changing source quality
+
+You can change the source grade of a document that is `approved`, `indexing` or
+`indexed`. Use the grade dropdown on a row, the grade control above the list for a page
+selection, or the same control in all-matching mode.
+
+- **Page selection:** the quality control is available when every selected document is
+  approved, indexing or indexed. A mixed selection that contains a document in another
+  state disables it and the page explains why.
+- **All matching:** choosing a grade and applying it first previews the selection. If none
+  of the matching documents can be changed, the page says so and nothing happens.
+  Otherwise a confirmation names the exact numbers: how many of the matching documents are
+  eligible, how many will be skipped because they cannot take a grade, and the target
+  grade. Only after you confirm does the change run.
+
+A quality change is editorial metadata: it does not re-index the document and does not
+enqueue re-checks. Every changed document is audited with its previous grade; an
+all-matching change also records one summary entry with the filters and the counts.
+
+## Deleting submissions
+
+Only a document that has never entered the corpus can be deleted, most often a detected
+duplicate. `approved`, `indexing`, `indexed` and `withdrawn` documents cannot be
+deleted, because they are or were citable; withdraw them instead. The page describes this
+limit next to the delete controls.
+
+- **One document:** **Delete document** in the detail pane of an eligible submission.
+- **Page selection:** **Delete selected** deletes the selected documents that may be
+  deleted and leaves the corpus documents in the selection alone. The confirmation counts
+  only the deletable documents.
+- **All matching:** **Delete selected** first previews the selection. It names how many of
+  the matching documents can be deleted, how many are skipped because they have entered
+  the corpus, and then asks you to confirm the deletion. If none can be deleted, the page
+  says so and nothing happens.
+
+Deletion is soft and cannot be undone from the page: the row disappears from the queue and
+the batch, its content hash stops matching new submissions, and the stored original and
+its versions stay for the audit trail. Every deleted document is audited; an all-matching
+delete also records one summary entry with the filters and the counts. To take a citable
+document out of the corpus, use **Withdraw**, not delete.
+
+## Mixed selections, the 5000 cap and confirmation
+
+A selection can contain documents in different states, so each bulk action changes only
+the documents it may change and reports the rest as skipped:
+
+| Action | Eligible documents | Skipped |
+| --- | --- | --- |
+| Quality | `approved`, `indexing`, `indexed` | every other state |
+| Delete | any state except `approved`, `indexing`, `indexed`, `withdrawn` | corpus and withdrawn documents |
+| Approve selected | `ready`, `warning`, `parsed` (the whole page selection must qualify) | everything else: the button stays disabled |
+
+The confirmation for an all-matching action always shows the exact numbers first: matched
+documents, eligible documents and skipped documents. The action then covers every eligible
+match, not only the loaded page.
+
+An all-matching action is limited to 5000 eligible documents. If a filter matches more
+than that, the server refuses the action with a selection-too-large message and changes
+nothing; narrow the filters and run it again. The limit applies to the eligible documents,
+not to all matches, and explicit page selections are limited to 200 documents instead.
+
+The preview and the action are two separate requests. If the eligible set changes in
+between, for example because another editor approved a document that was in the filter,
+the server refuses the action with a selection-changed message and applies nothing.
+Reload the list and review the new counts before you confirm again.
+
+Bulk actions run synchronously: the page waits for the result and then reloads the queue.
+A filtered action over many documents can take a moment, and a cancel in the browser does
+not stop a request the server has already accepted. Approve, quality and delete changes
+are always audited with the acting editor.
+
+## Related pages
+
+- [User permissions](../users/) explains the roles and the `documents:review` permission.
+- [Federation](../federation/) explains documents imported from another instance, including
+  peers whose approval policy adopts documents without a queue decision.

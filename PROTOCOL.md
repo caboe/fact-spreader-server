@@ -103,6 +103,7 @@ creation.
 | Archive re-check/delete | `POST /v1/claims/{id}/recheck`, `DELETE /v1/claims/{id}` | bearer/session | `claims:recheck` / `quality:read` |
 | Documents | `/v1/documents…`, `/v1/documents/batches…` | bearer/session | `documents:submit` / `documents:review` by action |
 | Review queue | `GET /v1/review/queue` | bearer/session | `documents:review` |
+| Bulk document actions | `POST /v1/documents/quality`, `POST /v1/documents/delete` | bearer/session | `documents:review` |
 | Delete document | `DELETE /v1/documents/{id}` | bearer/session | `documents:review` |
 | Indexing status | `GET /v1/review/indexing` | bearer/session | `documents:review` |
 | Restart indexing | `POST /v1/documents/{id}/restart-index` | bearer/session | `documents:review` |
@@ -1505,6 +1506,7 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 | `POST /v1/documents/{id}/withdraw` | `documents:review` | `{"reason": "…"}` | removes from LightRAG, marks withdrawn, triggers re-checks for affected claims |
 | `POST /v1/documents/{id}/reparse` | `documents:review` | – | reparses the stored original into a new version; state returns to `ready`/`warning`; approval is cleared |
 | `DELETE /v1/documents/{id}` | `documents:review` | – | soft-deletes a submission that has not entered the corpus (`received` … `ready`, `duplicate`, `failed`, `rejected`); `204` |
+| `POST /v1/documents/delete` | `documents:review` | selector, optional `dry_run` / `expected_count` (§8.8) | soft-deletes every eligible submission in the selection; same eligibility rule as the single delete |
 | `PUT /v1/documents/{id}/figures/{figure_id}` | `documents:review` | `{"description": "…"}` | editor correction; `editor_checked = true` |
 
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
@@ -1535,17 +1537,39 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
   the review queue and the batch, its content hash stops matching new submissions, and an
   audit row `document_deleted` records the previous state and `duplicate_of`. The stored
   original bytes and the version history remain for the audit trail.
+- `POST /v1/documents/delete` is the bulk form of this delete. It takes either explicit
+  `document_ids` or the review-queue `filters`, so a filtered action also covers
+  submissions the queue page did not load; §8.8 defines the selector, the dry run, the
+  count check and the cap. A filtered delete writes one summary audit row on top of the
+  per-document `document_deleted` rows and never touches a corpus document.
 
 ### 8.6 Review queue
 
-`GET /v1/review/queue` (`documents:review`) returns `data: [Document]`, `counts` and a
-summary. Filters: `state` (default: pending, which includes `ready`, `warning`, `parsed`
+`GET /v1/review/queue` (`documents:review`) returns `data: [Document]`, `counts`, `total`,
+`returned` and `has_more`:
+
+```json
+{
+  "data": [{"…": "Document"}],
+  "counts": {"ready": 12, "indexing": 1, "failed": 0},
+  "total": 143,
+  "returned": 100,
+  "has_more": true
+}
+```
+
+`total` counts every document matching the active filters, independent of `limit`.
+`returned` is the length of `data`, and `has_more` is `returned < total`. The queue has no
+`offset` or cursor: `limit` (default 100, max 200) is the only page control, so an editor
+acts on the rest of a filtered set through a filtered bulk action (§8.8), not by paging.
+
+Filters: `state` (default: pending, which includes `received`, `ready`, `warning`, `parsed`
 and `duplicate`; `all` for every state), `q` (title, publisher or URL), `source_quality`
-(`A`–`D`), `publisher`, `language`, `published_from`, `published_to`, `limit` (max 200).
-`state=ready` returns both `ready` and `parsed`, matching the Ready counter. `counts`
-includes `indexing` and `failed`; indexing progress is `indexed / (approved + indexing +
-indexed)`. Documents without warnings are flagged `approval_preselected = true`; documents
-with warnings are not.
+(`A`–`D`), `publisher`, `language`, `origin` (`local` or `imported`), `published_from`,
+`published_to`. `state=ready` returns both `ready` and `parsed`, matching the Ready counter.
+`counts` includes `indexing` and `failed`; indexing progress is `indexed / (approved +
+indexing + indexed)`. Documents without warnings are flagged `approval_preselected = true`;
+documents with warnings are not.
 
 #### Indexing status and restart
 
@@ -1624,18 +1648,122 @@ Response `202`:
 - Batch processing continues in the worker when the browser closes. A batch is a bracket
   around independent documents, never one document.
 
-### 8.8 Bulk source quality
+### 8.8 Bulk editorial actions
 
-`POST /v1/documents/quality` (`documents:review`):
+Two endpoints apply one editorial decision to a selection of documents:
+`POST /v1/documents/quality` changes the source grade, `POST /v1/documents/delete`
+soft-deletes submissions. Both require `documents:review` and share one selector, exactly
+one of:
+
+- `document_ids`: at most 200 explicit ids, the documents a page selection holds.
+  Duplicate ids are collapsed before counting.
+- `filters`: the review-queue filters from §8.6 (`state`, `q`, `source_quality`,
+  `publisher`, `language`, `origin`, `published_from`, `published_to`). The server
+  evaluates them with the same filter builder as the queue, so the action covers every
+  matching document, not only the page the editorial list loaded. `limit` is not a
+  selector field: the action always evaluates every match.
+
+A body with both selectors, neither, or an empty `document_ids` is `422 validation_error`.
+Both bodies also accept `dry_run` (default `false`) and `expected_count`:
+
+- `dry_run` resolves the selection and returns the counts without changing or auditing
+  anything.
+- `expected_count` is the `eligible` count the caller saw in a dry run. If the eligible
+  count differs on the real action, the request is `409 selection_changed` and changes
+  nothing; the problem body repeats the current `matched` and `eligible`. It is not
+  compared on a dry run.
+
+Both responses share `matched`, `eligible`, `skipped`, `skipped_reasons` and `dry_run`:
+
+- `matched` is the size of the selection: the filter match count in filtered mode, or the
+  number of distinct requested ids in id mode.
+- `eligible` is the number of documents the action may change.
+- `skipped` is `matched - eligible`; `skipped_reasons` counts those documents by code,
+  such as `invalid_state` and, in id mode, `not_found`.
+- `results` is empty in filtered mode and holds one entry per requested id in id mode.
+
+#### `POST /v1/documents/quality`
+
+The body adds a required `source_quality` (`A`–`D`) and an optional `note`:
 
 ```json
 {"document_ids": ["doc_…", "doc_…"], "source_quality": "B", "note": "same publisher assessment"}
 ```
 
-Up to 200 documents. Only `approved`, `indexing` and `indexed` documents are changed;
-invalid ids or states appear as per-document `error` entries and do not roll back the
-others. Every change is audited separately and no re-checks are enqueued. The endpoint is
-intended for the editorial list's select-all/quality header.
+Only `approved`, `indexing` and `indexed` documents are changed; every other state is
+skipped as `invalid_state`. A filtered response is aggregate-only:
+
+```json
+{
+  "matched": 143,
+  "eligible": 138,
+  "changed": 138,
+  "skipped": 5,
+  "skipped_reasons": {"invalid_state": 5},
+  "dry_run": false,
+  "results": []
+}
+```
+
+In `document_ids` mode `results` holds one `BulkQualityItem` per requested id:
+`{"document_id", "state", "source_quality", "previous_source_quality", "error"}`. After a
+real action the entry describes the applied grade and its predecessor; a dry run leaves the
+current grade in `source_quality`. An unknown id carries `error = "not_found"`, a
+document in another state `error = "invalid_state"`, and an error for one id does not roll
+back the others.
+
+Every changed document gets its own `document_quality_changed` audit row with the previous
+grade. A filtered action adds one summary row `document_quality_bulk_changed` with
+`object_type = "document_selection"`, the filters and the `matched`, `eligible`,
+`changed` and `skipped` counts. No re-index and no re-checks are enqueued: the grade is
+editorial metadata for later retrieval and reports, not new corpus content.
+
+#### `POST /v1/documents/delete`
+
+The body is the shared selector alone:
+
+```json
+{"filters": {"state": "all", "q": "duplicate"}, "expected_count": 12}
+```
+
+Deletion keeps the eligibility rule of `DELETE /v1/documents/{id}` (§8.5): only a document
+that never entered the corpus can be deleted. `approved`, `indexing`, `indexed` and
+`withdrawn` documents are skipped as `invalid_state`; a corpus document must be withdrawn
+instead. The delete is soft: the row disappears from the queue and the batch, its content
+hash stops matching new submissions, and the stored original and version history remain
+for the audit trail. A filtered response is aggregate-only:
+
+```json
+{
+  "matched": 143,
+  "eligible": 12,
+  "deleted": 12,
+  "skipped": 131,
+  "skipped_reasons": {"invalid_state": 131},
+  "dry_run": false,
+  "results": []
+}
+```
+
+In `document_ids` mode `results` holds one `BulkDeleteItem` per requested id:
+`{"document_id", "previous_state", "error"}`. Every deleted document gets a
+`document_deleted` audit row; a filtered action adds one summary row
+`document_bulk_deleted` with `object_type = "document_selection"`, the filters and the
+`matched`, `eligible`, `deleted` and `skipped` counts.
+
+#### The filtered-action cap
+
+A filtered action may change at most 5000 eligible documents. A larger eligible set
+returns `413 selection_too_large` and changes nothing; the cap applies to `eligible`,
+not to `matched`, so a filter may match more documents while only the eligible subset has
+to stay within the cap. Narrow the filters and run a new dry run. Explicit-id mode is
+bounded by the 200-id selector instead.
+
+A filtered action runs synchronously in one transaction and commits once. A large
+selection can take a moment; the response describes the committed outcome. Run it with
+`dry_run` first, confirm the exact `matched`, `eligible` and `skipped` numbers, and
+send the dry run's `eligible` as `expected_count` so a selection that changed in between
+is refused instead of applied unreviewed.
 
 ### 8.9 Duplicates and versions
 
