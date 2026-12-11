@@ -154,6 +154,17 @@ worker also parses documents). The fixtures and measured trade-offs are in
 environment and every change is audited. An instance that never saved the setting keeps
 following the environment.
 
+The gate minimum is also an instance value, not an environment variable: the minimum source
+grade a passage needs to count toward the gate (`A`–`D`, default `B`) is stored in the
+database and set in the setup wizard's organisation step or later under
+**Admin → Settings → Evidence gate**. Every change is audited as
+`gate_min_quality_changed` with the previous value and an optional note, and the API and the
+worker read the stored value without a restart. On the automation path, `make bootstrap`
+passes an optional `BOOTSTRAP_GATE_MIN_QUALITY` to `app.cli bootstrap --gate-min-quality`;
+without it the instance keeps `B`. A change re-gates nothing by itself: stored results keep
+the `gate.min_quality` they were computed with until they are re-checked, and the semantic
+cache is scoped by the value.
+
 ## Operations overview
 
 The admin overview shows the number of documents currently indexing, the number whose
@@ -165,7 +176,8 @@ larger. These are read-only signals; there is no webhook or email channel.
 ## Audit log
 
 The admin **Audit log** page lists who changed what and when: approvals, rejections,
-re-indexes, retention runs, four-eyes and budget changes, API-key events and setup. Filter
+re-indexes, retention runs, four-eyes, gate-minimum (`gate_min_quality_changed`) and budget
+changes, API-key events and setup. Filter
 by action, actor or object type; the table pages through the newest entries first. Detail
 keys that look like secrets (`password`, `secret`, `token`, `hash`, bare `key`) are removed
 before the response; document content is never part of an audit row. Rows follow the audit

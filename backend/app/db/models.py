@@ -45,6 +45,13 @@ class Instance(Base):
     # None keeps the deployment's FOUR_EYES_ENABLED default; an explicit value is an
     # instance policy set through the admin API and is audited.
     four_eyes_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # The minimum source grade a passage needs to count toward the gate. NULL means the
+    # instance never saved the setting and resolves to DEFAULT_GATE_MIN_QUALITY (D145).
+    gate_min_quality: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    gate_min_quality_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    gate_min_quality_updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     corpus_version: Mapped[str] = mapped_column(String(80), default="sha256:empty")
     monthly_budget_usd: Mapped[Decimal] = mapped_column(
         Numeric(12, 6), default=Decimal("15.000000")
@@ -370,6 +377,9 @@ class ClaimCache(Base):
     result_id: Mapped[str] = mapped_column(ForeignKey("results.id", ondelete="CASCADE"), index=True)
     corpus_version: Mapped[str] = mapped_column(String(80))
     language: Mapped[str] = mapped_column(String(16))
+    # The gate minimum the cached result was computed with; a lookup only reuses entries
+    # written under the current value (D145).
+    gate_min_quality: Mapped[str] = mapped_column(String(1), nullable=False, server_default="B")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

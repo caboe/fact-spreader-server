@@ -15,6 +15,7 @@
     setupStatus,
     type SetupAdminCreated,
     type SetupStatus,
+    type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
@@ -65,6 +66,8 @@
   let contact = $state('');
   let overviewPublic = $state(false);
   let budget = $state<number | undefined>(undefined);
+  // The wizard offers B (the default) and D; A and C are chosen in the console only.
+  let gateMinQuality = $state<SourceGrade>('B');
   let providerName = $state('deepseek');
   let baseUrl = $state('https://api.deepseek.com/v1');
   let apiKey = $state('');
@@ -108,6 +111,7 @@
       contact = loaded.organization_setup.contact ?? '';
       overviewPublic = loaded.organization_setup.overview_public;
       budget = loaded.organization_setup.monthly_budget_usd ?? undefined;
+      gateMinQuality = loaded.organization_setup.gate_min_quality ?? 'B';
     }
     // Both uses must answer before the step closes. After the chat endpoint has passed,
     // point the form at the embedding use so the next test is the one that is missing;
@@ -215,6 +219,7 @@
         contact: contact || undefined,
         overview_public: overviewPublic,
         monthly_budget_usd: budget,
+        gate_min_quality: gateMinQuality,
       });
       notice = tr('setup.organization_saved');
       viewStep = null;
@@ -411,6 +416,20 @@
         <label class="field"><span>{tr('setup.contact')}</span><input type="text" bind:value={contact} /></label>
         <label class="check"><input type="checkbox" bind:checked={overviewPublic} /><span>{tr('setup.overview_public')}</span></label>
         <label class="field"><span>{tr('setup.monthly_budget')}</span><input type="number" min="1" step="0.01" bind:value={budget} /></label>
+        <fieldset class="gate-choice">
+          <legend>{tr('setup.gate_title')}</legend>
+          <label class="radio">
+            <input type="radio" name="gate-min-quality" value="B" bind:group={gateMinQuality} />
+            <span>{tr('setup.gate_b')}</span>
+          </label>
+          <p class="meta gate-hint">{tr('setup.gate_b_hint')}</p>
+          <label class="radio">
+            <input type="radio" name="gate-min-quality" value="D" bind:group={gateMinQuality} />
+            <span>{tr('setup.gate_d')}</span>
+          </label>
+          <p class="meta gate-hint">{tr('setup.gate_d_hint')}</p>
+          <p class="meta">{tr('setup.gate_common')}</p>
+        </fieldset>
         <button type="submit" disabled={busy === 'organization'}>{tr('common.save')}</button>
       </form>
     </section>
@@ -606,6 +625,27 @@
     gap: 0.4rem;
     align-items: center;
     font-size: 0.88rem;
+  }
+  .gate-choice {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0.75rem 0.9rem 0.65rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.5rem;
+  }
+  .gate-choice legend {
+    font-weight: 600;
+    padding: 0 0.3rem;
+  }
+  .radio {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+    font-size: 0.9rem;
+  }
+  .gate-hint {
+    margin: 0 0 0.35rem 1.6rem;
   }
   button {
     justify-self: start;

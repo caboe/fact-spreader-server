@@ -237,7 +237,7 @@ const en: Catalog = {
   'admin.budget_spent': 'Spent this month: {spent} USD · remaining {remaining} USD.',
   'admin.role_budgets': 'Role ceilings (USD)',
   'admin.save_scope':
-    'Saves the data-flow policy, four-eyes approval, instance budget and role ceilings.',
+    'Saves the evidence gate, data-flow policy, four-eyes approval, instance budget and role ceilings.',
   'admin.save_policies': 'Save policies and budgets',
   'admin.saving': 'Saving…',
   'admin.retention': 'Data retention',
@@ -395,6 +395,20 @@ const en: Catalog = {
   'admin.four_eyes_source_instance': 'Currently set on this instance.',
   'admin.four_eyes_source_environment':
     'Currently inherited from FOUR_EYES_ENABLED; saving writes an instance value.',
+  'admin.gate': 'Evidence gate',
+  'admin.gate_min_quality': 'Minimum source grade for a verdict',
+  'admin.gate_hint':
+    'Only approved documents graded at or above the minimum can settle a verdict or create a contradiction. Lowering it lets lower-graded approved documents do so; the stored grades do not change, existing results keep their verdict until re-checked, and federation adoption still requires at least B.',
+  'admin.gate_warning':
+    'Lowering the minimum lets lower-graded approved documents settle a verdict and create contradictions. The stored grades do not change, existing results keep their verdict until re-checked, and federation adoption still requires at least B.',
+  'admin.gate_note': 'Note (optional)',
+  'admin.gate_note_hint': 'Recorded in the audit log with the change.',
+  'admin.gate_source': 'Set by {user} on {date}.',
+  'admin.gate_default': 'Default (B, never changed).',
+  'admin.gate_grade_a': 'A',
+  'admin.gate_grade_b': 'B (default)',
+  'admin.gate_grade_c': 'C',
+  'admin.gate_grade_d': 'D',
   'admin.backups': 'Backups',
   'admin.backup_last': 'Last backup {date}.',
   'admin.backup_counts': '{documents} documents · {versions} stored originals · {bytes} bytes.',
@@ -824,6 +838,15 @@ const en: Catalog = {
   'setup.contact': 'Contact',
   'setup.overview_public': 'Publish the instance overview',
   'setup.monthly_budget': 'Monthly budget (USD)',
+  'setup.gate_title': 'Which documents may settle a verdict?',
+  'setup.gate_b': 'Only well-graded sources (B)',
+  'setup.gate_b_hint':
+    'Recommended for shared and public instances. A document counts toward a verdict if its publisher is graded B or better. Lower-graded documents still appear as context.',
+  'setup.gate_d': 'Every document I approve (D)',
+  'setup.gate_d_hint':
+    'For an instance only you use. Every document you approve can settle a verdict and create a contradiction on its own, whatever its publisher grade. Grades stay visible on the evidence.',
+  'setup.gate_common':
+    'Approved documents always count as true. You can change this, and choose A or C, under Admin → Settings.',
   'setup.organization_saved': 'Organization saved.',
   'setup.provider_name': 'Provider name',
   'setup.base_url': 'Base URL',
@@ -1126,7 +1149,7 @@ const de: Catalog = {
   'admin.budget_spent': 'Diesen Monat verbraucht: {spent} USD · verbleibend {remaining} USD.',
   'admin.role_budgets': 'Rollengrenzen (USD)',
   'admin.save_scope':
-    'Speichert Datenfluss-Richtlinie, Vier-Augen-Freigabe, Instanzbudget und Rollengrenzen.',
+    'Speichert Evidenz-Schwelle, Datenfluss-Richtlinie, Vier-Augen-Freigabe, Instanzbudget und Rollengrenzen.',
   'admin.save_policies': 'Richtlinien und Budgets speichern',
   'admin.saving': 'Wird gespeichert…',
   'admin.retention': 'Datenaufbewahrung',
@@ -1290,6 +1313,20 @@ const de: Catalog = {
   'admin.four_eyes_source_instance': 'Derzeit auf dieser Instanz gesetzt.',
   'admin.four_eyes_source_environment':
     'Derzeit aus FOUR_EYES_ENABLED geerbt; Speichern setzt einen Instanzwert.',
+  'admin.gate': 'Evidenz-Schwelle',
+  'admin.gate_min_quality': 'Mindestquellengrad für ein Urteil',
+  'admin.gate_hint':
+    'Nur freigegebene Dokumente mit mindestens diesem Grad können ein Urteil tragen oder einen Widerspruch erzeugen. Wird der Grad gesenkt, können das auch schwächer bewertete freigegebene Dokumente; die gespeicherten Grade ändern sich nicht, bestehende Ergebnisse behalten ihr Urteil bis zu einer erneuten Prüfung, und die Föderationsübernahme verlangt weiterhin mindestens B.',
+  'admin.gate_warning':
+    'Eine Absenkung des Mindestgrades lässt schwächer bewertete freigegebene Dokumente ein Urteil tragen und Widersprüche erzeugen. Die gespeicherten Grade ändern sich nicht, bestehende Ergebnisse behalten ihr Urteil bis zu einer erneuten Prüfung, und die Föderationsübernahme verlangt weiterhin mindestens B.',
+  'admin.gate_note': 'Notiz (optional)',
+  'admin.gate_note_hint': 'Wird mit der Änderung im Audit-Log gespeichert.',
+  'admin.gate_source': 'Gesetzt von {user} am {date}.',
+  'admin.gate_default': 'Standard (B, nie geändert).',
+  'admin.gate_grade_a': 'A',
+  'admin.gate_grade_b': 'B (Standard)',
+  'admin.gate_grade_c': 'C',
+  'admin.gate_grade_d': 'D',
   'admin.backups': 'Sicherungen',
   'admin.backup_last': 'Letzte Sicherung {date}.',
   'admin.backup_counts': '{documents} Dokumente · {versions} gespeicherte Originale · {bytes} Bytes.',
@@ -1721,6 +1758,15 @@ const de: Catalog = {
   'setup.contact': 'Kontakt',
   'setup.overview_public': 'Instanz-Übersicht veröffentlichen',
   'setup.monthly_budget': 'Monatsbudget (USD)',
+  'setup.gate_title': 'Welche Dokumente dürfen ein Urteil tragen?',
+  'setup.gate_b': 'Nur gut bewertete Quellen (B)',
+  'setup.gate_b_hint':
+    'Empfohlen für geteilte und öffentliche Instanzen. Ein Dokument zählt für ein Urteil, wenn sein Herausgeber mit B oder besser bewertet ist. Schwächer bewertete Dokumente erscheinen weiterhin als Kontext.',
+  'setup.gate_d': 'Jedes Dokument, das ich freigebe (D)',
+  'setup.gate_d_hint':
+    'Für eine Instanz, die nur du nutzt. Jedes von dir freigegebene Dokument kann allein ein Urteil tragen und einen Widerspruch erzeugen, unabhängig vom Herausgebergrad. Die Grade bleiben auf den Belegen sichtbar.',
+  'setup.gate_common':
+    'Freigegebene Dokumente gelten immer als wahr. Das lässt sich ändern – A oder C wählst du unter Admin → Einstellungen.',
   'setup.organization_saved': 'Organisation gespeichert.',
   'setup.provider_name': 'Anbietername',
   'setup.base_url': 'Basis-URL',
@@ -2026,7 +2072,7 @@ const fr: Catalog = {
   'admin.budget_spent': 'Dépensé ce mois : {spent} USD · restant {remaining} USD.',
   'admin.role_budgets': 'Plafonds par rôle (USD)',
   'admin.save_scope':
-    'Enregistre la politique de flux, la validation à quatre yeux, le budget de l’instance et les plafonds par rôle.',
+    'Enregistre le seuil de preuve, la politique de flux, la validation à quatre yeux, le budget de l’instance et les plafonds par rôle.',
   'admin.save_policies': 'Enregistrer les politiques et budgets',
   'admin.saving': 'Enregistrement…',
   'admin.retention': 'Conservation des données',
@@ -2191,6 +2237,20 @@ const fr: Catalog = {
   'admin.four_eyes_source_instance': 'Défini actuellement sur cette instance.',
   'admin.four_eyes_source_environment':
     'Hérité actuellement de FOUR_EYES_ENABLED ; enregistrer crée une valeur d’instance.',
+  'admin.gate': 'Seuil de preuve',
+  'admin.gate_min_quality': 'Niveau minimal des sources pour un verdict',
+  'admin.gate_hint':
+    'Seuls les documents approuvés dont la note atteint au moins ce niveau peuvent fonder un verdict ou créer une contradiction. L’abaisser permet à des documents approuvés moins bien notés de le faire ; les notes enregistrées ne changent pas, les résultats existants conservent leur verdict jusqu’à une nouvelle vérification, et l’adoption par fédération exige toujours au moins B.',
+  'admin.gate_warning':
+    'Abaisser le minimum permet à des documents approuvés moins bien notés de fonder un verdict et de créer des contradictions. Les notes enregistrées ne changent pas, les résultats existants conservent leur verdict jusqu’à une nouvelle vérification, et l’adoption par fédération exige toujours au moins B.',
+  'admin.gate_note': 'Note (facultative)',
+  'admin.gate_note_hint': 'Consignée dans le journal d’audit avec la modification.',
+  'admin.gate_source': 'Défini par {user} le {date}.',
+  'admin.gate_default': 'Par défaut (B, jamais modifié).',
+  'admin.gate_grade_a': 'A',
+  'admin.gate_grade_b': 'B (par défaut)',
+  'admin.gate_grade_c': 'C',
+  'admin.gate_grade_d': 'D',
   'admin.backups': 'Sauvegardes',
   'admin.backup_last': 'Dernière sauvegarde {date}.',
   'admin.backup_counts':
@@ -2622,6 +2682,15 @@ const fr: Catalog = {
   'setup.contact': 'Contact',
   'setup.overview_public': 'Publier la présentation de l’instance',
   'setup.monthly_budget': 'Budget mensuel (USD)',
+  'setup.gate_title': 'Quels documents peuvent fonder un verdict ?',
+  'setup.gate_b': 'Seulement des sources bien notées (B)',
+  'setup.gate_b_hint':
+    'Recommandé pour les instances partagées et publiques. Un document compte pour un verdict si son éditeur est noté B ou mieux. Les documents moins bien notés restent visibles comme contexte.',
+  'setup.gate_d': 'Chaque document que j’approuve (D)',
+  'setup.gate_d_hint':
+    'Pour une instance que vous seul utilisez. Chaque document que vous approuvez peut fonder un verdict et créer une contradiction à lui seul, quel que soit le niveau de son éditeur. Les notes restent visibles sur les preuves.',
+  'setup.gate_common':
+    'Les documents approuvés comptent toujours comme vrais. Vous pouvez modifier ce choix et opter pour A ou C sous Admin → Paramètres.',
   'setup.organization_saved': 'Organisation enregistrée.',
   'setup.provider_name': 'Nom du fournisseur',
   'setup.base_url': 'URL de base',
@@ -2926,7 +2995,7 @@ const es: Catalog = {
   'admin.budget_spent': 'Gastado este mes: {spent} USD · restante {remaining} USD.',
   'admin.role_budgets': 'Límites por rol (USD)',
   'admin.save_scope':
-    'Guarda la política de flujo, la aprobación de cuatro ojos, el presupuesto de la instancia y los límites por rol.',
+    'Guarda el umbral de evidencia, la política de flujo, la aprobación de cuatro ojos, el presupuesto de la instancia y los límites por rol.',
   'admin.save_policies': 'Guardar políticas y presupuestos',
   'admin.saving': 'Guardando…',
   'admin.retention': 'Conservación de datos',
@@ -3091,6 +3160,20 @@ const es: Catalog = {
   'admin.four_eyes_source_instance': 'Actualmente definido en esta instancia.',
   'admin.four_eyes_source_environment':
     'Actualmente heredado de FOUR_EYES_ENABLED; guardar crea un valor de instancia.',
+  'admin.gate': 'Umbral de evidencia',
+  'admin.gate_min_quality': 'Nivel mínimo de las fuentes para un veredicto',
+  'admin.gate_hint':
+    'Solo los documentos aprobados con al menos este nivel pueden sostener un veredicto o crear una contradicción. Bajarlo permite que lo hagan documentos aprobados con notas inferiores; las notas guardadas no cambian, los resultados existentes conservan su veredicto hasta una nueva verificación y la adopción por federación sigue exigiendo al menos B.',
+  'admin.gate_warning':
+    'Bajar el mínimo permite que documentos aprobados con notas inferiores sostengan un veredicto y creen contradicciones. Las notas guardadas no cambian, los resultados existentes conservan su veredicto hasta una nueva verificación y la adopción por federación sigue exigiendo al menos B.',
+  'admin.gate_note': 'Nota (opcional)',
+  'admin.gate_note_hint': 'Se guarda en el registro de auditoría junto con el cambio.',
+  'admin.gate_source': 'Definido por {user} el {date}.',
+  'admin.gate_default': 'Predeterminado (B, nunca modificado).',
+  'admin.gate_grade_a': 'A',
+  'admin.gate_grade_b': 'B (predeterminado)',
+  'admin.gate_grade_c': 'C',
+  'admin.gate_grade_d': 'D',
   'admin.backups': 'Copias de seguridad',
   'admin.backup_last': 'Última copia {date}.',
   'admin.backup_counts':
@@ -3522,6 +3605,15 @@ const es: Catalog = {
   'setup.contact': 'Contacto',
   'setup.overview_public': 'Publicar la presentación de la instancia',
   'setup.monthly_budget': 'Presupuesto mensual (USD)',
+  'setup.gate_title': '¿Qué documentos pueden sostener un veredicto?',
+  'setup.gate_b': 'Solo fuentes bien valoradas (B)',
+  'setup.gate_b_hint':
+    'Recomendado para instancias compartidas y públicas. Un documento cuenta para un veredicto si su editor tiene una nota B o mejor. Los documentos con notas inferiores siguen apareciendo como contexto.',
+  'setup.gate_d': 'Todos los documentos que apruebo (D)',
+  'setup.gate_d_hint':
+    'Para una instancia que solo usas tú. Cada documento que apruebes puede sostener un veredicto y crear una contradicción por sí solo, sea cual sea la nota de su editor. Las notas siguen visibles en la evidencia.',
+  'setup.gate_common':
+    'Los documentos aprobados siempre cuentan como verdaderos. Puedes cambiar esto y elegir A o C en Admin → Ajustes.',
   'setup.organization_saved': 'Organización guardada.',
   'setup.provider_name': 'Nombre del proveedor',
   'setup.base_url': 'URL base',

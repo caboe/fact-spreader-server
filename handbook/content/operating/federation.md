@@ -60,9 +60,9 @@ that peer may contribute. The effective grade is the worse of the two: a peer th
 an A-grade document while your cap is B arrives as B.
 
 The queue shows both grades and the stored basis (`peer_declared`, the declared grade, the
-cap and the peer). A new peer starts at B, the gate minimum, so it cannot contribute
-A-grade evidence until an editor raises the cap deliberately. Raising the cap later does
-not change documents you have already approved.
+cap and the peer). A new peer starts at B, so it cannot contribute A-grade evidence until
+an editor raises the cap deliberately. The cap is independent of the gate minimum. Raising
+the cap later does not change documents you have already approved.
 
 ## Approval mode
 
@@ -81,7 +81,9 @@ the change is audited. It does not apply when:
 - four-eyes approval is on for the instance;
 - the bundle is metadata only and has no text;
 - the document duplicates one you already hold;
-- the effective grade is below the gate minimum (B by default).
+- the effective grade is below the adoption floor: grade `B`, or the gate minimum if that
+  is stricter. Adoption keeps its own floor, so lowering the gate minimum below `B` does
+  not auto-admit peer documents.
 
 If you turn four-eyes on later, adoption is suspended with a warning on the peer card;
 nothing is approved retroactively. It resumes when four-eyes is turned off.

@@ -29,6 +29,7 @@ type OrganizationSetup = {
   contact: string | null;
   overview_public: boolean;
   monthly_budget_usd: number | null;
+  gate_min_quality: string | null;
 };
 
 type EmbeddingTest = {
@@ -135,6 +136,7 @@ async function mockSetup(
       contact?: string;
       overview_public?: boolean;
       monthly_budget_usd?: number;
+      gate_min_quality?: string;
     };
     state.status.organization_setup = {
       name: body.name,
@@ -142,6 +144,7 @@ async function mockSetup(
       contact: body.contact ?? null,
       overview_public: body.overview_public ?? false,
       monthly_budget_usd: body.monthly_budget_usd ?? null,
+      gate_min_quality: body.gate_min_quality ?? null,
     };
     state.status.steps.organization = true;
     state.status.next_step = 'provider';
@@ -333,6 +336,35 @@ test('the remaining wizard steps run to completion', async ({ page }) => {
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('the organization step offers B by default and sends the chosen gate minimum', async ({
+  page,
+}) => {
+  const state = await mockSetup(page, true);
+  state.status.started = true;
+  state.status.steps.admin = true;
+  state.status.steps.totp = true;
+  state.status.next_step = 'organization';
+  await page.goto('/setup');
+
+  const wellGraded = page.getByRole('radio', { name: 'Only well-graded sources (B)' });
+  const everyDocument = page.getByRole('radio', { name: 'Every document I approve (D)' });
+  await expect(page.getByText('Which documents may settle a verdict?')).toBeVisible();
+  await expect(wellGraded).toBeChecked();
+  await expect(everyDocument).not.toBeChecked();
+
+  // Choosing D sends the value with the rest of the organization step.
+  await page.getByLabel('Instance name').fill('Fact Spreader Test');
+  await everyDocument.check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByLabel('Provider name')).toBeVisible();
+  expect(state.status.organization_setup?.gate_min_quality).toBe('D');
+
+  // Going back to the finished step shows the saved choice again.
+  await page.getByRole('button', { name: /^Organization/ }).click();
+  await expect(everyDocument).toBeChecked();
+  await expect(wellGraded).not.toBeChecked();
 });
 
 test('a signed-in user without config:manage sees no setup content', async ({ page }) => {

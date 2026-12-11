@@ -33,6 +33,8 @@ async def _seed_approved_document(
     app: Any,
     settings: Any,
     content: str = "Immigrants commit more crimes, according to the fixture.",
+    *,
+    source_quality: str = "A",
 ) -> str:
     async with app.state.db.session_factory() as session:
         document_id = new_id("doc")
@@ -46,7 +48,7 @@ async def _seed_approved_document(
             url=None,
             doi=None,
             dataset_id=None,
-            source_quality="A",
+            source_quality=source_quality,
             source_quality_basis={"source": "shipped_list", "entry": "bka"},
             domain_tags=["racism"],
             language="en",
@@ -3238,3 +3240,164 @@ async def test_the_review_queue_shows_the_submitted_url_and_drops_a_legacy_bad_u
     assert legacy_entries, queue.text
     assert legacy_entries[0]["url"] is None
     assert "javascript:" not in queue.text
+
+
+@pytest.mark.asyncio
+async def test_the_gate_minimum_re_gates_a_check_without_rewriting_the_stored_grade(
+    app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    document_id = await _seed_approved_document(app, settings, source_quality="D")
+    async with app.state.db.session_factory() as session:
+        # An unknown publisher resolves to D, matching a document approved at grade D.
+        document = await session.get(Document, document_id)
+        assert document is not None
+        document.publisher = "Anonymous blog"
+        await session.commit()
+    fake_llm = FakeLLM(verdict="true", audit_sequence=[True])
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
+    claim = "Immigrants commit more crimes."
+
+    first = await client.post("/v1/factcheck", json={"input": {"type": "text", "text": claim}})
+    assert first.status_code == 202, first.text
+    first_job = first.json()["job"]["id"]
+    async with app.state.db.session_factory() as session:
+        job = await session.get(JobRow, first_job)
+        assert job is not None
+        await checks_service.run_check_job(
+            session,
+            settings=settings,
+            publishers=app.state.publishers,
+            methodology=app.state.methodology,
+            language=app.state.language,
+            lightrag=FakeLightRAG(  # type: ignore[arg-type]
+                document_id=document_id,
+                passage="Immigrants commit more crimes, according to the fixture.",
+            ),
+            personas=app.state.personas,
+            job=job,
+        )
+        await session.commit()
+    first_result = (await client.get(f"/v1/factcheck/{first_job}")).json()["result"]["result"]
+    assert first_result["overall_verdict"] == "insufficient_evidence"
+    first_statement = first_result["statements"][0]
+    assert first_statement["gate"]["reason"] == "source_below_min_quality"
+    assert first_statement["gate"]["min_quality"] == "B"
+    assert first_result["evidence"][0]["provenance"]["source_quality"] == "D"
+
+    saved = await client.put("/v1/config/gate", json={"min_quality": "D"})
+    assert saved.status_code == 200, saved.text
+
+    second = await client.post("/v1/factcheck", json={"input": {"type": "text", "text": claim}})
+    assert second.status_code == 202, second.text
+    second_job = second.json()["job"]["id"]
+    async with app.state.db.session_factory() as session:
+        job = await session.get(JobRow, second_job)
+        assert job is not None
+        await checks_service.run_check_job(
+            session,
+            settings=settings,
+            publishers=app.state.publishers,
+            methodology=app.state.methodology,
+            language=app.state.language,
+            lightrag=FakeLightRAG(  # type: ignore[arg-type]
+                document_id=document_id,
+                passage="Immigrants commit more crimes, according to the fixture.",
+            ),
+            personas=app.state.personas,
+            job=job,
+        )
+        await session.commit()
+    second_result = (await client.get(f"/v1/factcheck/{second_job}")).json()["result"]["result"]
+    assert second_result["overall_verdict"] == "true"
+    assert second_result["statements"][0]["verdict"] == "true"
+    assert second_result["statements"][0]["gate"]["min_quality"] == "D"
+    assert second_result["pipeline"]["config_hash"] != first_result["pipeline"]["config_hash"]
+
+    # The value is a query-time gate: the document keeps the grade an editor gave it.
+    async with app.state.db.session_factory() as session:
+        document = await session.get(Document, document_id)
+        assert document is not None
+        assert document.source_quality == "D"
+
+    # Stored results are never re-evaluated: the first result still carries B and its verdict.
+    unchanged = (await client.get(f"/v1/factcheck/{first_job}")).json()["result"]["result"]
+    assert unchanged == first_result
+
+
+@pytest.mark.asyncio
+async def test_the_semantic_cache_is_scoped_by_the_gate_minimum(
+    app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.services.fast as fast_service
+    from app.db.models import ClaimCache
+
+    document_id = await _seed_approved_document(app, settings)
+    fake_llm = FakeLLM()
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
+    monkeypatch.setattr(
+        fast_service,
+        "LLMClient",
+        lambda settings, consumer="fast", request_id=None, **kwargs: fake_llm,
+    )
+    claim = "Immigrants commit more crimes."
+
+    # A full check under the default B writes the cache entry with its gate value.
+    response = await client.post("/v1/factcheck", json={"input": {"type": "text", "text": claim}})
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job"]["id"]
+    async with app.state.db.session_factory() as session:
+        job = await session.get(JobRow, job_id)
+        assert job is not None
+        await checks_service.run_check_job(
+            session,
+            settings=settings,
+            publishers=app.state.publishers,
+            methodology=app.state.methodology,
+            language=app.state.language,
+            lightrag=FakeLightRAG(  # type: ignore[arg-type]
+                document_id=document_id,
+                passage="Immigrants commit more crimes, according to the fixture.",
+            ),
+            personas=app.state.personas,
+            job=job,
+        )
+        await session.commit()
+    async with app.state.db.session_factory() as session:
+        cached = list((await session.execute(select(ClaimCache))).scalars())
+    assert [row.gate_min_quality for row in cached] == ["B"]
+
+    under_b = await client.post(
+        "/v1/factcheck",
+        json={"input": {"type": "text", "text": claim}, "fast": True},
+    )
+    assert under_b.status_code == 200, under_b.text
+    assert under_b.json()["result"]["overall_verdict"] == "true_but_misleading"
+
+    # Switching to D must not serve the entry that was gated under B.
+    assert (await client.put("/v1/config/gate", json={"min_quality": "D"})).status_code == 200
+    under_d = await client.post(
+        "/v1/factcheck",
+        json={"input": {"type": "text", "text": claim}, "fast": True},
+    )
+    assert under_d.status_code == 200, under_d.text
+    assert under_d.json()["result"]["preliminary"] is True
+    assert under_d.json()["result"]["overall_verdict"] is None
+    assert "preliminary_result" in [
+        warning["code"] for warning in under_d.json()["result"]["warnings"]
+    ]
+    async with app.state.db.session_factory() as session:
+        still_one = list((await session.execute(select(ClaimCache))).scalars())
+    assert [row.gate_min_quality for row in still_one] == ["B"]
+
+    # Switching back to B finds the old entry again.
+    assert (await client.put("/v1/config/gate", json={"min_quality": "B"})).status_code == 200
+    back_to_b = await client.post(
+        "/v1/factcheck",
+        json={"input": {"type": "text", "text": claim}, "fast": True},
+    )
+    assert back_to_b.status_code == 200, back_to_b.text
+    assert back_to_b.json()["result"]["overall_verdict"] == "true_but_misleading"

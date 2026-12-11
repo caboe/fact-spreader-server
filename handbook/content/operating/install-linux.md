@@ -349,7 +349,8 @@ walks through:
 
 1. the admin account,
 2. TOTP enrolment,
-3. organization name, contact and instance budget,
+3. organization name, contact, instance budget and the **minimum source grade** for a
+   verdict (`B` by default; see [Verdicts](../../verdicts/#the-gate)),
 4. the provider test, once with use `chat` and once with use `embedding`; the step stays
    open until both have answered, and one provider may be tested once per use,
 5. model assignments: the embedding model must pass the embedding test first, which sends two

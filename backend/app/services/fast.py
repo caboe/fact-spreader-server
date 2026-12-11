@@ -38,6 +38,7 @@ from app.services.checks import (
     row_to_result,
 )
 from app.services.claim_cache import lookup as cache_lookup
+from app.services.gate_policy import effective_gate_min_quality
 from app.services.language import LanguageService
 from app.services.methodology import Methodology
 from app.services.publishers import PublisherRegistry
@@ -66,6 +67,7 @@ async def run_fast(
     payload = job.payload or {}
     decision = language.resolve(text, response_language)
     instance = await get_instance(session)
+    gate_min_quality = effective_gate_min_quality(instance)
     pipeline = pipeline_info(settings, publishers, methodology, instance)
     llm = LLMClient(
         settings,
@@ -81,6 +83,7 @@ async def run_fast(
             claim=normalize_text(text),
             language=decision.response,
             corpus_version=instance.corpus_version,
+            gate_min_quality=gate_min_quality,
             threshold=settings.cache_similarity_threshold,
             user_id=job.user_id,
         )

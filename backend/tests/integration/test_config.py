@@ -447,3 +447,206 @@ async def test_ops_status_reports_indexing_and_low_budget(
     low = await client.get("/v1/config/ops")
     assert low.status_code == 200
     assert low.json()["budget_low"] is True
+
+
+async def _key_holder(app: Any, permissions: list[str]) -> tuple[str, str]:
+    """A new user holding exactly ``permissions`` and an API key for that user."""
+    from app.core.ids import new_id, utcnow
+    from app.core.security import hash_password
+    from app.db.models import User
+    from app.services.auth import create_api_key
+
+    async with app.state.db.session_factory() as session:
+        user = User(
+            id=new_id("usr"),
+            email=f"gate-{new_id('x')}@test.invalid",
+            display_name="Gate tester",
+            password_hash=hash_password("correct-horse-battery-9"),
+            roles=[],
+            permissions=permissions,
+            denied_permissions=[],
+            is_active=True,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(user)
+        await session.flush()
+        _row, token = await create_api_key(
+            session, user=user, name="gate-policy", permissions=permissions
+        )
+        await session.commit()
+    return user.id, token
+
+
+@pytest.mark.asyncio
+async def test_the_gate_minimum_defaults_to_b_before_anyone_saves_it(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/v1/config/gate")
+    assert response.status_code == 200
+    assert response.json() == {
+        "min_quality": "B",
+        "default_min_quality": "B",
+        "updated_at": None,
+        "updated_by": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_saving_the_gate_minimum_stores_it_and_audits_the_previous_value(
+    app: Any, client: httpx.AsyncClient, settings: Any
+) -> None:
+    from app.db.models import AuditLog, Instance, User
+
+    async with app.state.db.session_factory() as session:
+        admin_id = str(
+            (
+                await session.execute(
+                    select(User.id).where(User.email == settings.bootstrap_admin_email)
+                )
+            ).scalar_one()
+        )
+    saved = await client.put(
+        "/v1/config/gate", json={"min_quality": "D", "note": "operator lowered it"}
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["min_quality"] == "D"
+    assert body["default_min_quality"] == "B"
+    assert body["updated_by"] == admin_id
+    assert body["updated_at"] is not None
+
+    async with app.state.db.session_factory() as session:
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                )
+            ).scalars()
+        )
+    assert instance.gate_min_quality == "D"
+    assert len(audits) == 1
+    assert audits[0].detail == {
+        "min_quality": "D",
+        "previous_min_quality": "B",
+        "note": "operator lowered it",
+    }
+    assert audits[0].actor_id == admin_id
+    assert audits[0].actor_type == "user"
+
+    fetched = await client.get("/v1/config/gate")
+    assert fetched.json()["min_quality"] == "D"
+    assert fetched.json()["updated_at"] == body["updated_at"]
+
+
+@pytest.mark.asyncio
+async def test_saving_the_same_gate_minimum_writes_no_second_audit_row(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.db.models import AuditLog
+
+    first = await client.put("/v1/config/gate", json={"min_quality": "D", "note": "first"})
+    assert first.status_code == 200, first.text
+    second = await client.put("/v1/config/gate", json={"min_quality": "D", "note": "second"})
+    assert second.status_code == 200, second.text
+    assert second.json()["min_quality"] == "D"
+    assert second.json()["updated_at"] == first.json()["updated_at"]
+    async with app.state.db.session_factory() as session:
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                )
+            ).scalars()
+        )
+    assert len(audits) == 1
+    assert audits[0].detail["note"] == "first"
+
+
+@pytest.mark.parametrize("grade", ["E", "b"])
+@pytest.mark.asyncio
+async def test_the_gate_minimum_accepts_only_an_uppercase_source_grade(
+    app: Any, client: httpx.AsyncClient, grade: str
+) -> None:
+    from app.db.models import AuditLog, Instance
+
+    response = await client.put("/v1/config/gate", json={"min_quality": grade})
+    assert response.status_code == 422
+    async with app.state.db.session_factory() as session:
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                )
+            ).scalars()
+        )
+    assert instance.gate_min_quality is None
+    assert audits == []
+
+
+@pytest.mark.asyncio
+async def test_the_gate_minimum_requires_config_manage_and_accepts_an_owners_api_key(
+    app: Any,
+) -> None:
+    _denied_owner, denied_key = await _key_holder(app, [])
+    allowed_owner, allowed_key = await _key_holder(app, ["config:manage"])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as bare:
+        denied = await bare.get(
+            "/v1/config/gate", headers={"Authorization": f"Bearer {denied_key}"}
+        )
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "permission_denied"
+
+        allowed = await bare.get(
+            "/v1/config/gate", headers={"Authorization": f"Bearer {allowed_key}"}
+        )
+        assert allowed.status_code == 200, allowed.text
+        saved = await bare.put(
+            "/v1/config/gate",
+            json={"min_quality": "C", "note": "through the owner's key"},
+            headers={"Authorization": f"Bearer {allowed_key}"},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["min_quality"] == "C"
+        assert saved.json()["updated_by"] == allowed_owner
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_sets_the_gate_minimum_only_when_the_flag_is_given(
+    app: Any, client: httpx.AsyncClient, settings: Any
+) -> None:
+    from app.cli import bootstrap
+    from app.db.models import AuditLog, Instance
+
+    # The fixture bootstrap ran without the flag: the default B applies and nothing is stored.
+    before = await client.get("/v1/config/gate")
+    assert before.json()["min_quality"] == "B"
+    assert before.json()["updated_at"] is None
+
+    assert await bootstrap(settings, print_api_key=False, gate_min_quality="D") == 0
+
+    after = await client.get("/v1/config/gate")
+    assert after.json()["min_quality"] == "D"
+    assert after.json()["updated_at"] is not None
+    assert after.json()["updated_by"] is None
+    async with app.state.db.session_factory() as session:
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                )
+            ).scalars()
+        )
+    assert instance.gate_min_quality == "D"
+    assert len(audits) == 1
+    assert audits[0].detail == {
+        "min_quality": "D",
+        "previous_min_quality": "B",
+        "note": "bootstrap",
+    }
+    assert audits[0].actor_id is None
+    assert audits[0].actor_type == "system"

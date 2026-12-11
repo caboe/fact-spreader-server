@@ -128,6 +128,24 @@ def _f1(precision: float, recall: float) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
+def observed_gate_min_qualities(predictions: dict[str, dict[str, Any]]) -> list[str]:
+    """The distinct ``gate.min_quality`` values the predictions were produced under.
+
+    A prediction without the field is the committed 25-case baseline, recorded before the
+    field existed: it was produced under the default ``B``.
+    """
+    observed: set[str] = set()
+    for prediction in predictions.values():
+        recorded = prediction.get("gate_min_quality")
+        if recorded is None:
+            observed.add("B")
+        elif isinstance(recorded, str):
+            observed.add(recorded)
+        else:
+            observed.update(str(value) for value in recorded if value)
+    return sorted(observed)
+
+
 def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str, Any]:
     missing = [case.id for case in cases if case.id not in predictions]
     if missing:
@@ -198,6 +216,7 @@ def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str
 
     macro_f1 = statistics.fmean(float(per_class[verdict]["f1"]) for verdict in VERDICTS)
     cost = sum(float(prediction.get("cost_usd") or 0.0) for prediction in predictions.values())
+    gate_min_qualities = observed_gate_min_qualities(predictions)
     return {
         "cases": len(cases),
         "no_verdict": len(no_verdict),
@@ -206,6 +225,7 @@ def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str
         "misleadingness_recall": per_class["true_but_misleading"]["recall"],
         "per_class": per_class,
         "gate_downgrade_rate": round(downgraded / len(predictions), 4),
+        "gate_min_qualities": gate_min_qualities,
         "consistency_fallback_rate": (
             round(fallbacks / len(with_rendering), 4) if with_rendering else None
         ),
@@ -291,6 +311,13 @@ async def _one_case(
         rendering = check.get("rendering") or {}
         consistency = rendering.get("consistency") or {}
         statements = result.get("statements") or []
+        gate_min_qualities = sorted(
+            {
+                str(quality)
+                for statement in statements
+                if (quality := (statement.get("gate") or {}).get("min_quality"))
+            }
+        )
         label = result.get("overall_verdict") if error is None else "failed"
         print(f"  {case.id}: {label} in {latency_ms} ms")
         return {
@@ -305,6 +332,7 @@ async def _one_case(
             "gate_downgraded": any(
                 bool((statement.get("gate") or {}).get("downgraded")) for statement in statements
             ),
+            "gate_min_quality": gate_min_qualities,
             "has_rendering": bool(rendering),
             "consistency_fallback": bool(consistency.get("fallback")),
             "recorded_at": datetime.now(UTC).isoformat(),
@@ -452,6 +480,12 @@ def _print_report(metrics: dict[str, Any], coverage: dict[str, Any]) -> None:
             f"{row['recall']:>6.3f} {row['f1']:>5.3f}"
         )
     print(f"  gate downgrade rate: {metrics['gate_downgrade_rate']:.3f}")
+    print(f"  gate min quality: {', '.join(metrics['gate_min_qualities']) or 'none recorded'}")
+    if any(value != "B" for value in metrics["gate_min_qualities"]):
+        print(
+            "  WARNING: the run used a gate minimum other than the baseline's B; it is "
+            "not comparable with the baseline"
+        )
     fallback = metrics["consistency_fallback_rate"]
     print(
         f"  consistency fallback rate: {fallback if fallback is not None else 'n/a (no rendering)'}"

@@ -331,6 +331,7 @@ export type RoleBudgets = components['schemas']['RoleBudgets'];
 export type RetentionStatus = components['schemas']['RetentionStatus'];
 export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
+export type GatePolicy = components['schemas']['GatePolicy'];
 export type BackupStatus = components['schemas']['BackupStatus'];
 export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
 export type InstanceBudgetStatus = components['schemas']['InstanceBudgetStatus'];
@@ -467,6 +468,22 @@ export async function setFourEyes(enabled: boolean): Promise<FourEyesStatus> {
   return request('/v1/config/four-eyes', {
     method: 'PUT',
     body: JSON.stringify({ enabled }),
+  });
+}
+
+/** The instance's minimum source grade for a verdict, and who last set it. */
+export async function getGatePolicy(): Promise<GatePolicy> {
+  return request('/v1/config/gate');
+}
+
+/** Setting the current value again is a no-op on the server and writes no audit row. */
+export async function setGatePolicy(
+  minQuality: SourceGrade,
+  note?: string,
+): Promise<GatePolicy> {
+  return request('/v1/config/gate', {
+    method: 'PUT',
+    body: JSON.stringify({ min_quality: minQuality, note: note || null }),
   });
 }
 
@@ -1144,6 +1161,8 @@ export async function setupOrganization(body: {
   contact?: string;
   overview_public: boolean;
   monthly_budget_usd?: number;
+  /** Wizard choice: B (the default) or D; A and C are chosen in the console. */
+  gate_min_quality?: SourceGrade;
 }): Promise<SetupStatus> {
   return request('/api/setup/organization', { method: 'POST', body: JSON.stringify(body) });
 }

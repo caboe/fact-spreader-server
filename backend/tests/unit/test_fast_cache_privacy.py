@@ -163,6 +163,7 @@ async def test_a_legacy_injection_flagged_cache_entry_is_not_served() -> None:
         claim="A similar claim.",
         language="en",
         corpus_version="sha256:preview",
+        gate_min_quality="B",
         threshold=0.5,
         user_id=None,
     )
@@ -181,6 +182,7 @@ async def test_an_allow_cached_result_is_still_served() -> None:
         claim="A similar claim.",
         language="en",
         corpus_version="sha256:preview",
+        gate_min_quality="B",
         threshold=0.5,
         user_id=None,
     )

@@ -141,6 +141,7 @@ async def organization(
         contact=body.contact,
         overview_public=body.overview_public,
         monthly_budget_usd=body.monthly_budget_usd,
+        gate_min_quality=body.gate_min_quality,
     )
     return SetupStatus.model_validate(await wizard.setup_state(session, request.app.state.settings))
 

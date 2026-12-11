@@ -6,6 +6,7 @@
     getBudgets,
     getDataFlow,
     getFourEyes,
+    getGatePolicy,
     getInstanceBudget,
     getRetention,
     listRoles,
@@ -13,12 +14,15 @@
     setBudgets,
     setDataFlow,
     setFourEyes,
+    setGatePolicy,
     setInstanceBudget,
     type BackupStatus,
     type DataFlowPolicy,
     type FourEyesStatus,
+    type GatePolicy,
     type InstanceBudgetStatus,
     type RetentionStatus,
+    type SourceGrade,
   } from '$lib/api';
   import { t } from '$lib/i18n';
 
@@ -32,6 +36,14 @@
   let notice = $state('');
   let busy = $state(false);
   let fourEyes = $state<FourEyesStatus>({ enabled: false, source: 'environment' });
+  let gate = $state<GatePolicy | null>(null);
+  let gateMinQuality = $state<SourceGrade>('B');
+  let gateNote = $state('');
+  // The note is never returned by GET, so the baseline after a load is always empty.
+  let gateBaseline = $state<{ min_quality: SourceGrade; note: string }>({
+    min_quality: 'B',
+    note: '',
+  });
   let backup = $state<BackupStatus | null>(null);
   let retention = $state<RetentionStatus | null>(null);
   let retentionBusy = $state(false);
@@ -50,6 +62,7 @@
         fourEyesStatus,
         backupStatus,
         instanceBudgetStatus,
+        gatePolicy,
       ] = await Promise.all([
         getDataFlow(),
         listRoles(),
@@ -58,6 +71,7 @@
         getFourEyes(),
         getBackupStatus(),
         getInstanceBudget(),
+        getGatePolicy(),
       ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
@@ -68,6 +82,10 @@
       instanceBudgetValue = instanceBudgetStatus.monthly_budget_usd.toString();
       retention = retentionStatus;
       fourEyes = fourEyesStatus;
+      gate = gatePolicy;
+      gateMinQuality = gatePolicy.min_quality;
+      gateNote = '';
+      gateBaseline = { min_quality: gatePolicy.min_quality, note: '' };
       backup = backupStatus;
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -97,11 +115,19 @@
 
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    // A save that leaves the gate alone writes no audit row, so a budget edit stays a
+    // budget edit. Saving C or D weakens every verdict on the instance, so it is
+    // confirmed with the same warning the panel shows.
+    const gateChanged =
+      gateMinQuality !== gateBaseline.min_quality || gateNote !== gateBaseline.note;
+    const lowersMinimum = gateMinQuality === 'C' || gateMinQuality === 'D';
+    if (gateChanged && lowersMinimum && !window.confirm(tr('admin.gate_warning'))) return;
     busy = true;
     error = '';
     notice = '';
     try {
       await setDataFlow(policy);
+      if (gateChanged) gate = await setGatePolicy(gateMinQuality, gateNote);
       fourEyes = await setFourEyes(fourEyes.enabled);
       instanceBudget = await setInstanceBudget(Number(instanceBudgetValue));
       const values: Record<string, number> = {};
@@ -145,7 +171,39 @@
     <p class="hint">{tr('admin.data_flow_hint')}</p>
   </section>
 
-
+  <section class="panel">
+    <h2>{tr('admin.gate')}</h2>
+    <label class="block">
+      <span>{tr('admin.gate_min_quality')}</span>
+      <select bind:value={gateMinQuality}>
+        <option value="A">{tr('admin.gate_grade_a')}</option>
+        <option value="B">{tr('admin.gate_grade_b')}</option>
+        <option value="C">{tr('admin.gate_grade_c')}</option>
+        <option value="D">{tr('admin.gate_grade_d')}</option>
+      </select>
+    </label>
+    <p class="hint">{tr('admin.gate_hint')}</p>
+    {#if gateMinQuality === 'C' || gateMinQuality === 'D'}
+      <p class="warn" role="status">{tr('admin.gate_warning')}</p>
+    {/if}
+    <label class="block">
+      <span>{tr('admin.gate_note')}</span>
+      <input type="text" bind:value={gateNote} />
+    </label>
+    <p class="hint">{tr('admin.gate_note_hint')}</p>
+    {#if gate}
+      <p class="hint">
+        {#if gate.updated_at}
+          {tr('admin.gate_source', {
+            user: gate.updated_by ?? '—',
+            date: new Date(gate.updated_at).toLocaleString(),
+          })}
+        {:else}
+          {tr('admin.gate_default')}
+        {/if}
+      </p>
+    {/if}
+  </section>
 
   <section class="panel">
     <h2>{tr('admin.four_eyes')}</h2>
@@ -386,5 +444,9 @@
   }
   .ok {
     color: var(--fs-true);
+  }
+  .warn {
+    color: var(--fs-warn, #b45309);
+    font-weight: 600;
   }
 </style>

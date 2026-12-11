@@ -443,6 +443,8 @@ class SetupOrganizationConfigured(ApiModel):
     contact: str | None = None
     overview_public: bool = False
     monthly_budget_usd: float | None = None
+    # NULL means the instance never saved the setting, i.e. the default B applies.
+    gate_min_quality: SourceGrade | None = None
 
 
 class SetupAssignedModels(ApiModel):
@@ -521,6 +523,8 @@ class SetupOrganizationRequest(RequestModel):
     contact: str | None = Field(default=None, max_length=200)
     overview_public: bool = False
     monthly_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
+    # Omitted keeps the instance at B and writes nothing; existing clients stay valid.
+    gate_min_quality: SourceGrade | None = None
 
 
 class SetupProviderRequest(RequestModel):
@@ -684,6 +688,21 @@ class FourEyesStatus(ApiModel):
 
 class FourEyesRequest(RequestModel):
     enabled: bool
+
+
+class GatePolicy(ApiModel):
+    """The effective gate minimum and who last saved it (PROTOCOL §2.5, D145)."""
+
+    min_quality: SourceGrade
+    default_min_quality: SourceGrade = "B"
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class GatePolicyRequest(RequestModel):
+    min_quality: SourceGrade
+    # Stored in the audit row only; the response never echoes it.
+    note: str | None = Field(default=None, max_length=500)
 
 
 class BackupStatus(ApiModel):

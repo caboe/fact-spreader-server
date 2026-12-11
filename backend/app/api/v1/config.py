@@ -26,6 +26,8 @@ from app.contracts.api import (
     DataFlowPolicy,
     FourEyesRequest,
     FourEyesStatus,
+    GatePolicy,
+    GatePolicyRequest,
     InstanceBudgetRequest,
     InstanceBudgetStatus,
     MethodologySummary,
@@ -73,6 +75,7 @@ from app.rendering.sample import sample_result
 from app.services import (
     backup_status,
     four_eyes,
+    gate_policy,
     instance_budget,
     methodology_overrides,
     persona_overrides,
@@ -393,6 +396,33 @@ def _aware(value: datetime) -> datetime:
 @router.get("/backup", response_model=BackupStatus)
 async def get_backup_status(principal: ConfigManage, session: SessionDep) -> BackupStatus:
     return await backup_status.latest_backup(session)
+
+
+def _gate_policy_model(state: gate_policy.GatePolicy) -> GatePolicy:
+    return GatePolicy(
+        min_quality=state.min_quality,
+        default_min_quality=state.default_min_quality,
+        updated_at=state.updated_at,
+        updated_by=state.updated_by,
+    )
+
+
+@router.get("/gate", response_model=GatePolicy)
+async def get_gate_policy(principal: ConfigManage, session: SessionDep) -> GatePolicy:
+    return _gate_policy_model(await gate_policy.read_gate_policy(session))
+
+
+@router.put("/gate", response_model=GatePolicy)
+async def set_gate_policy(
+    body: GatePolicyRequest, principal: ConfigManage, session: SessionDep
+) -> GatePolicy:
+    state = await gate_policy.set_gate_min_quality(
+        session,
+        grade=body.min_quality,
+        note=body.note,
+        actor_id=principal.user_id,
+    )
+    return _gate_policy_model(state)
 
 
 @router.get("/four-eyes", response_model=FourEyesStatus)

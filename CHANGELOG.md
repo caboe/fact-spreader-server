@@ -7,6 +7,15 @@ with a shared application shell, self-hosted fonts and a redesigned editorial qu
 slice is presentation only; no endpoint, request body, permission, schema or migration
 changes.
 
+
+The gate minimum is configurable per instance: the minimum source grade a passage needs to
+count toward the gate (`A`–`D`, default `B`) is an audited instance setting, chosen in
+the first-run setup or later in the admin console. A migration adds the instance columns and
+scopes the semantic cache; stored grades and existing results do not change. The new
+endpoint is a minor release, so the version bump happens in the release commit
+(`docs/RELEASING.md`).
+
+
 ### Added
 
 - The design system tokens from `docs/Fact-Spreader_Design-Requirements.md`: primitive and
@@ -20,6 +29,13 @@ changes.
   latin-subset WOFF2 for the header wordmark (D153).
 - A shared confirmation dialog built on the native `<dialog>` element and a toast live
   region, used by the editorial queue.
+- The gate minimum is an instance setting: `GET` and `PUT /v1/config/gate`
+  (`config:manage`) read and update it, the setup wizard offers `B` or `D` in the
+  organisation step, the admin settings page offers `A`–`D`, and
+  `app.cli bootstrap --gate-min-quality` sets it on the CI path. Every change is audited as
+  `gate_min_quality_changed` with the previous value, and every statement records the value
+  it was checked with in `gate.min_quality`.
+
 
 ### Changed
 
@@ -44,6 +60,10 @@ changes.
 - The handbook editorial-queue page describes the new control placement and its screenshot
   is regenerated. The design documentation (`AGENTS.md`, `DECISIONS.md` D146–D149, this
   entry and `docs/DESIGN_REPORT.md`) is part of this change, not a follow-up.
+- Federation adoption (`approval_mode = auto`) keeps its own floor of grade `B`, so a
+  lower gate minimum does not auto-admit peer documents.
+- The semantic cache is scoped by the gate minimum, so a result computed under one value is
+  not served as a preliminary hit under another. Existing entries are backfilled with `B`.
 
 ### Removed
 

@@ -15,14 +15,15 @@ from app.contracts.enums import Stance, Verdict
 from app.pipeline.verification import VerificationProposal
 from app.services.publishers import grade_at_least
 
-# The instance gate minimum; a document below it cannot contribute qualifying evidence.
-GATE_MIN_QUALITY = "B"
+# The default instance gate minimum; a document below it cannot contribute qualifying
+# evidence. The effective value is an instance setting (services/gate_policy.py, D145).
+DEFAULT_GATE_MIN_QUALITY = "B"
 
 
 @dataclass(frozen=True)
 class GateConfig:
     required: int = 1
-    min_quality: str = GATE_MIN_QUALITY
+    min_quality: str = DEFAULT_GATE_MIN_QUALITY
     staleness_days: int = 1095
 
 

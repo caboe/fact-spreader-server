@@ -32,6 +32,7 @@ async def lookup(
     claim: str,
     language: str,
     corpus_version: str,
+    gate_min_quality: str,
     threshold: float,
     user_id: str | None,
 ) -> tuple[Result, float] | None:
@@ -43,6 +44,7 @@ async def lookup(
                 SELECT result_id, 1 - (embedding <=> CAST(:embedding AS vector)) AS similarity
                 FROM claim_cache
                 WHERE corpus_version = :corpus_version AND language = :language
+                  AND gate_min_quality = :gate_min_quality
                 ORDER BY embedding <=> CAST(:embedding AS vector)
                 LIMIT 1
                 """
@@ -51,6 +53,7 @@ async def lookup(
                 "embedding": _vector_literal(embedding),
                 "corpus_version": corpus_version,
                 "language": language,
+                "gate_min_quality": gate_min_quality,
             },
         )
     ).first()
@@ -76,6 +79,7 @@ async def remember(
     claim: str,
     language: str,
     corpus_version: str,
+    gate_min_quality: str,
     result_id: str,
     user_id: str | None,
 ) -> None:
@@ -89,19 +93,25 @@ async def remember(
             """
             DELETE FROM claim_cache
             WHERE normalized_text = :text AND corpus_version = :corpus_version
-              AND language = :language
+              AND language = :language AND gate_min_quality = :gate_min_quality
             """
         ),
-        {"text": claim, "corpus_version": corpus_version, "language": language},
+        {
+            "text": claim,
+            "corpus_version": corpus_version,
+            "language": language,
+            "gate_min_quality": gate_min_quality,
+        },
     )
     await session.execute(
         text(
             """
             INSERT INTO claim_cache
-                (id, normalized_text, embedding, result_id, corpus_version, language, created_at)
+                (id, normalized_text, embedding, result_id, corpus_version, language,
+                 gate_min_quality, created_at)
             VALUES
                 (:id, :text, CAST(:embedding AS vector), :result_id, :corpus_version,
-                 :language, :created_at)
+                 :language, :gate_min_quality, :created_at)
             """
         ),
         {
@@ -111,6 +121,7 @@ async def remember(
             "result_id": result_id,
             "corpus_version": corpus_version,
             "language": language,
+            "gate_min_quality": gate_min_quality,
             "created_at": datetime.now().astimezone(),
         },
     )

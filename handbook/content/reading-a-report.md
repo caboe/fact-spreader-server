@@ -53,8 +53,11 @@ grade above the passage. The passage stays in the language of the source:
 ![The start of an evidence card: identifier E1, publisher dpa, publication date 2026-09-05, quality grade A and the first lines of the German source passage](assets/report-evidence.png)
 
 The grade describes the **publisher**, not whether the passage supports the statement.
-Independence is judged by origin, not by how many links point to it: two reports built on
-the same dataset count once.
+Whether it counted depends on the instance's gate minimum: a passage graded below the
+minimum is shown as context but did not settle a verdict on its own. The
+[Verdicts](../verdicts/#the-gate) page explains the minimum, and each statement's
+`gate.min_quality` records the value that applied. Independence is judged by origin, not by
+how many links point to it: two reports built on the same dataset count once.
 
 A report never invents an evidence item. Identifiers that were not part of the retrieved
 candidate set are rejected before the report is built.

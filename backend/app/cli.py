@@ -52,6 +52,7 @@ from app.llm.aliases import (
 from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.auth import all_permissions, create_api_key
 from app.services.federation.identity import ensure_instance_key
+from app.services.gate_policy import set_gate_min_quality
 from app.services.providers import upsert_model, upsert_provider
 from app.services.publishers import PublisherMatch, PublisherRegistry
 from app.services.retention import run_retention
@@ -84,7 +85,9 @@ DEFAULT_FIXTURES = (
 )
 
 
-async def bootstrap(settings: Settings, *, print_api_key: bool) -> int:
+async def bootstrap(
+    settings: Settings, *, print_api_key: bool, gate_min_quality: str | None = None
+) -> int:
     database = Database(settings)
     try:
         async with database.session_factory() as session:
@@ -236,6 +239,15 @@ async def bootstrap(settings: Settings, *, print_api_key: bool) -> int:
             instance.setup_complete = True
             instance.updated_at = now
             await session.flush()
+            if gate_min_quality is not None:
+                # The CI path sets the same instance value as the console; the audit row
+                # is attributed to the system, not to a user (PROTOCOL §2.5, D145).
+                await set_gate_min_quality(
+                    session,
+                    grade=gate_min_quality,
+                    note="bootstrap",
+                    actor_id=None,
+                )
             api_key: str | None = None
             if print_api_key:
                 existing_keys = (
@@ -539,6 +551,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     boot = sub.add_parser("bootstrap", help="create instance, admin, providers and models")
     boot.add_argument("--print-api-key", action="store_true")
+    boot.add_argument("--gate-min-quality", choices=["A", "B", "C", "D"], default=None)
     seed = sub.add_parser("seed-fixtures", help="approve and index the synthetic fixtures")
     seed.add_argument("--approve", action="store_true")
     key = sub.add_parser("create-api-key", help="create an API key and print it once")
@@ -558,7 +571,13 @@ def main() -> None:
     args = parser.parse_args()
     settings = get_settings()
     if args.command == "bootstrap":
-        code = asyncio.run(bootstrap(settings, print_api_key=args.print_api_key))
+        code = asyncio.run(
+            bootstrap(
+                settings,
+                print_api_key=args.print_api_key,
+                gate_min_quality=args.gate_min_quality,
+            )
+        )
     elif args.command == "seed-fixtures":
         code = asyncio.run(seed_fixtures(settings, approve=args.approve))
     elif args.command == "create-api-key":

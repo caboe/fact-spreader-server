@@ -11,11 +11,19 @@ from app.contracts.api import ModerationInfo
 from app.core.errors import AppError
 from app.core.ids import new_id, utcnow
 from app.core.security import hash_password
-from app.db.models import ApiKey, DeviceToken, Instance, SessionToken, Setting, User
+from app.db.models import (
+    ApiKey,
+    AuditLog,
+    DeviceToken,
+    Instance,
+    SessionToken,
+    Setting,
+    User,
+)
 from app.services.capability_probes import ProbeResult
 from app.services.setup import setup_gate
 from pydantic import SecretStr
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 pytestmark = pytest.mark.integration
 
@@ -494,3 +502,124 @@ async def test_provider_test_reuses_the_stored_key_only_for_the_same_origin(
         state = await wizard.setup_state(session, settings)
         assert state["chat_provider"]["has_key"] is True
         assert "sk-first" not in str(state)
+
+
+@pytest.mark.asyncio
+async def test_the_organization_step_sets_the_gate_minimum_once_and_prefills_it(
+    app: Any,
+) -> None:
+    await _empty_database(app)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as public:
+        created = await public.post(
+            "/api/setup/admin",
+            json={
+                "token": SETUP_TOKEN,
+                "email": ADMIN_EMAIL,
+                "password": ADMIN_PASSWORD,
+                "display_name": "Operator",
+            },
+        )
+        assert created.status_code == 201, created.text
+        secret = created.json()["totp_secret"]
+        confirmed = await public.post(
+            "/api/setup/admin/totp",
+            json={"token": SETUP_TOKEN, "code": pyotp.TOTP(secret).now()},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        login = await _login(public, ADMIN_EMAIL, ADMIN_PASSWORD, pyotp.TOTP(secret).now())
+        assert login.status_code == 200, login.text
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+
+        # Omitting the field leaves the stored value NULL (the default B) and audits nothing.
+        omitted = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test"},
+        )
+        assert omitted.status_code == 200, omitted.text
+        async with app.state.db.session_factory() as session:
+            instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+            assert instance.gate_min_quality is None
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                    )
+                ).scalars()
+            )
+            admin_id = str(
+                (
+                    await session.execute(select(User.id).where(User.email == ADMIN_EMAIL))
+                ).scalar_one()
+            )
+        assert audits == []
+        fresh_gate = await public.get("/v1/config/gate")
+        assert fresh_gate.json()["min_quality"] == "B"
+        assert fresh_gate.json()["updated_at"] is None
+
+        saved = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test", "gate_min_quality": "D"},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["organization_setup"]["gate_min_quality"] == "D"
+        async with app.state.db.session_factory() as session:
+            instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                    )
+                ).scalars()
+            )
+        assert instance.gate_min_quality == "D"
+        assert len(audits) == 1
+        assert audits[0].detail == {
+            "min_quality": "D",
+            "previous_min_quality": "B",
+            "note": "first-run setup",
+        }
+        assert audits[0].actor_id == admin_id
+
+        status = await public.get("/api/setup/status")
+        assert status.status_code == 200, status.text
+        assert status.json()["organization_setup"]["gate_min_quality"] == "D"
+        gate = await public.get("/v1/config/gate")
+        assert gate.json()["min_quality"] == "D"
+        assert gate.json()["updated_by"] == admin_id
+
+        # Re-saving the step with the same choice is a no-op: no second audit row.
+        again = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test", "gate_min_quality": "D"},
+        )
+        assert again.status_code == 200, again.text
+        assert again.json()["organization_setup"]["gate_min_quality"] == "D"
+        async with app.state.db.session_factory() as session:
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                    )
+                ).scalars()
+            )
+        assert len(audits) == 1
+
+        invalid = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test", "gate_min_quality": "E"},
+        )
+        assert invalid.status_code == 422
+        async with app.state.db.session_factory() as session:
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "gate_min_quality_changed")
+                    )
+                ).scalars()
+            )
+        assert len(audits) == 1

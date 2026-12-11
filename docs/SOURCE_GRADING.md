@@ -17,8 +17,8 @@ peer, validated web, parametric knowledge).
 | `C` | Quality journalism, grey literature |
 | `D` | Advocacy material, unknown or unassessed sources |
 
-The operator sets the minimum grade that counts toward the minimum-source gate;
-the default is `B`.
+The operator sets the minimum grade that counts toward the minimum-source gate in the
+first-run setup or later under **Admin → Settings**; the default is `B`.
 
 ## The five criteria
 

@@ -37,6 +37,7 @@ from app.pipeline.runner import CheckPipeline, PipelineError, config_hash, refus
 from app.rendering import RenderingService
 from app.retrieval.lightrag import LightRAGClient
 from app.services.claim_cache import remember as remember_claim
+from app.services.gate_policy import effective_gate_min_quality
 from app.services.language import LanguageService
 from app.services.methodology import Methodology
 from app.services.moderation import ModerationService
@@ -63,7 +64,9 @@ def pipeline_info(
         software_version=__version__,
         pipeline_version="1",
         corpus_version=instance.corpus_version,
-        config_hash=config_hash(settings, publishers, methodology),
+        config_hash=config_hash(
+            settings, publishers, methodology, effective_gate_min_quality(instance)
+        ),
         publisher_list_version=publishers.version,
         embedding_model_id=None,
         models={
@@ -422,6 +425,7 @@ async def run_check_job(
             claim=text,
             language=result.response_language,
             corpus_version=instance.corpus_version,
+            gate_min_quality=pipeline.gate_min_quality,
             result_id=result_id,
             user_id=job_row.user_id,
         )

@@ -25,7 +25,6 @@ from app.core.errors import AppError
 from app.core.ids import new_id, sha256_bytes, sha256_text, utcnow
 from app.db.models import AuditLog, Document, DocumentVersion, FederationPeer, Instance
 from app.db.models import Job as JobRow
-from app.pipeline.gate import GATE_MIN_QUALITY
 from app.retrieval.lightrag import LightRAGClient
 from app.services.documents import (
     injection_suspected,
@@ -37,6 +36,7 @@ from app.services.federation.client import FederationClient, FederationClientErr
 from app.services.federation.content import select_excerpt
 from app.services.federation.identity import active_instance_key, ensure_instance_key
 from app.services.four_eyes import effective_four_eyes
+from app.services.gate_policy import effective_gate_min_quality, stricter
 from app.services.methodology import Methodology
 from app.services.publishers import PublisherRegistry, grade_at_least
 
@@ -44,6 +44,10 @@ logger = logging.getLogger(__name__)
 
 CONTENT_MODES = frozenset({"metadata_only", "excerpt", "full_text"})
 GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3}
+# Adoption (approval_mode = auto) keeps its own floor of B: lowering the gate expresses
+# trust in documents an editor approved here, not in documents nobody on this instance
+# reviewed (PROTOCOL §17.6, D145). The effective floor is the stricter of B and the gate.
+ADOPTION_MIN_QUALITY = "B"
 REDISTRIBUTION_ORDER = {"metadata_only": 0, "excerpts_only": 1, "full_text": 2}
 CORPUS_STATES = frozenset({"approved", "indexing", "indexed"})
 # A local editorial decision that peer adoption must never overrule (finding FED-9).
@@ -536,6 +540,8 @@ async def _maybe_auto_approve(
             select(FederationPeer.status).where(FederationPeer.id == ctx.peer.id)
         )
     ).scalar_one_or_none()
+    instance = (await ctx.session.execute(select(Instance).limit(1))).scalar_one_or_none()
+    adoption_floor = stricter(ADOPTION_MIN_QUALITY, effective_gate_min_quality(instance))
     reason: str | None = None
     if four_eyes.enabled:
         reason = "four_eyes"
@@ -549,7 +555,7 @@ async def _maybe_auto_approve(
         reason = "locally_rejected"
     elif document.state == "duplicate":
         reason = "duplicate"
-    elif not grade_at_least(document.source_quality, GATE_MIN_QUALITY):
+    elif not grade_at_least(document.source_quality, adoption_floor):
         reason = "below_gate"
     elif "injection_suspected" in _warning_codes(document):
         # The import flags instruction-like text; a standing policy cannot overrule the
@@ -558,13 +564,16 @@ async def _maybe_auto_approve(
     elif ctx.peer.approval_mode_by is None:
         reason = "approver_missing"
     if reason is not None:
+        detail = reason.replace("_", " ")
+        if reason == "below_gate":
+            detail = f"{detail} (minimum grade {adoption_floor})"
         _append_warning(
             document,
             DocumentWarning(
                 code="federation_auto_refused",
                 message=(
                     "Adoption did not apply to this document: "
-                    f"{reason.replace('_', ' ')}. It stays in the review queue."
+                    f"{detail}. It stays in the review queue."
                 ),
             ),
         )

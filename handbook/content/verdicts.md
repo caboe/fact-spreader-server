@@ -53,11 +53,32 @@ Every truth-bearing verdict (`true`, `true_but_misleading`, `partially_false`, `
 `contested`) passes a gate in code before it is shown:
 
 - at least a configured number of **independent** sources (default: one, because approved
-  documents count as true) at or above a configured publisher-grade threshold (default:
-  grade B);
+  documents count as true) at or above the instance's **minimum source grade**;
 - for `true_but_misleading`, every item in "what is missing" needs at least one qualifying
   source; a missing context that no source supports cannot be asserted;
 - for `partially_false`, the accurate and the false parts are gated separately.
+
+The minimum source grade is an instance setting, `A`–`D` with default `B`. Choose it in
+the organisation step of the first-run setup, or later under **Admin → Settings**. It is
+stored for the instance, so every user and every check on the instance uses the same value.
+
+- At `B` (the default), an approved document counts toward a verdict only when its publisher
+  is graded `B` or better.
+- At `D`, every document you approve counts, whatever its publisher grade. This suits a
+  private instance whose operator trusts every approved document equally. It does not say
+  the documents are true; approval already does.
+- `A` and `C` are available in the admin console for finer control.
+
+The stored grade never changes. It still describes the publisher, and every evidence card
+still shows it. Below the minimum, a document remains visible as context: retrieval finds
+it, the verification model sees it, and the report can cite it in "what is true" or in the
+rationale. It cannot settle a verdict on its own, and it cannot make a statement
+`contested`.
+
+Each statement records the value that applied in `gate.min_quality`, so a report always
+says which policy produced it. Changing the setting re-gates nothing by itself: existing
+results keep the value they were computed with, and only a re-check creates a new version
+under the new value.
 
 If the gate fails, the verdict becomes `insufficient_evidence`, the report records
 `gate.downgraded` and the reason.

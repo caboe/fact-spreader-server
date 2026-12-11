@@ -52,7 +52,7 @@ from app.llm.aliases import FS_AUDIT, FS_EXTRACT, FS_MODERATION, FS_VERIFY
 from app.llm.client import LLMError, StructuredLLM
 from app.pipeline.compact import build_compact
 from app.pipeline.extraction import ExtractionResult, extract_statements
-from app.pipeline.gate import GATE_MIN_QUALITY, GateConfig, gate_statement, overall_verdict
+from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
 from app.pipeline.translation import translate_evidence
 from app.pipeline.verification import (
     VERIFICATION_PROMPT_VERSION,
@@ -62,6 +62,7 @@ from app.pipeline.verification import (
 from app.retrieval.lightrag import LightRAGClient, LightRAGError, RetrievalChunk
 from app.retrieval.relevance import Embedder, build_retriever
 from app.services.chunk_integrity import chunk_matches_version
+from app.services.gate_policy import effective_gate_min_quality
 from app.services.language import LanguageService
 from app.services.methodology import Confounder, Methodology
 from app.services.publishers import PublisherRegistry
@@ -132,6 +133,9 @@ class CheckPipeline:
         self.language = language
         self.session = session
         self.instance = instance
+        # One value per job: every statement of one result is gated with the value the
+        # instance had when the worker claimed the job (PROTOCOL §2.5, D145).
+        self.gate_min_quality = effective_gate_min_quality(instance)
         engine = session.bind
         if not isinstance(engine, AsyncEngine):
             raise TypeError("the pipeline session must be bound to an engine")
@@ -312,7 +316,7 @@ class CheckPipeline:
                 time_scope_end=time_end,
                 config=GateConfig(
                     required=1,
-                    min_quality=GATE_MIN_QUALITY,
+                    min_quality=self.gate_min_quality,
                     staleness_days=staleness_days,
                 ),
             )
@@ -763,7 +767,9 @@ class CheckPipeline:
             software_version=__version__,
             pipeline_version=PIPELINE_VERSION,
             corpus_version=self.instance.corpus_version,
-            config_hash=config_hash(self.settings, self.publishers, self.methodology),
+            config_hash=config_hash(
+                self.settings, self.publishers, self.methodology, self.gate_min_quality
+            ),
             publisher_list_version=self.publishers.version,
             embedding_model_id=None,
             models={
@@ -881,7 +887,12 @@ def _dedupe_issues(issues: list[ArgumentIssue]) -> list[ArgumentIssue]:
     return result
 
 
-def config_hash(settings: Settings, publishers: PublisherRegistry, methodology: Methodology) -> str:
+def config_hash(
+    settings: Settings,
+    publishers: PublisherRegistry,
+    methodology: Methodology,
+    gate_min_quality: str,
+) -> str:
     payload = {
         "pipeline": PIPELINE_VERSION,
         "aliases": [FS_EXTRACT, FS_VERIFY, FS_AUDIT, FS_MODERATION],
@@ -893,6 +904,7 @@ def config_hash(settings: Settings, publishers: PublisherRegistry, methodology: 
             settings.retrieval_relevance_floor,
             settings.retrieval_relevance_margin,
         ],
+        "gate_min_quality": gate_min_quality,
     }
     return "sha256:" + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 

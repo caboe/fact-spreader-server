@@ -254,6 +254,21 @@ const BACKUP = {
 const FOUR_EYES = { enabled: false, source: 'environment' };
 let fourEyesState = { ...FOUR_EYES };
 
+type GateState = {
+  min_quality: 'A' | 'B' | 'C' | 'D';
+  default_min_quality: 'A' | 'B' | 'C' | 'D';
+  updated_at: string | null;
+  updated_by: string | null;
+};
+const GATE: GateState = {
+  min_quality: 'B',
+  default_min_quality: 'B',
+  updated_at: null,
+  updated_by: null,
+};
+let gateState: GateState = { ...GATE };
+let gatePuts: { min_quality: string; note: string | null }[] = [];
+
 const RETENTION = {
   context_retention_days: 90,
   job_event_retention_days: 30,
@@ -285,6 +300,8 @@ const USAGE = {
 
 test.beforeEach(async ({ page }) => {
   fourEyesState = { ...FOUR_EYES };
+  gateState = { ...GATE };
+  gatePuts = [];
   sessionState = { ...SESSION, user: { ...SESSION.user } };
   lastUserPatch = null;
   userPatchError = '';
@@ -437,6 +454,32 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify(fourEyesState),
     });
   });
+  await page.route('**/v1/config/gate', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as {
+        min_quality: GateState['min_quality'];
+        note?: string | null;
+      };
+      gatePuts.push({ min_quality: body.min_quality, note: body.note ?? null });
+      gateState = {
+        min_quality: body.min_quality,
+        default_min_quality: 'B',
+        updated_at: '2026-12-11T10:00:00Z',
+        updated_by: 'Operator',
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(gateState),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(gateState),
+    });
+  });
   await page.route('**/v1/config/retention', (route) =>
     route.fulfill({
       status: 200,
@@ -546,6 +589,47 @@ test('settings expose the data-flow policy and re-index stays disabled until con
   await expect(start).toBeDisabled();
   await page.getByRole('checkbox').check();
   await expect(start).toBeEnabled();
+});
+
+test('the evidence gate defaults to B, warns before D and writes only on change', async ({
+  page,
+}) => {
+  await page.goto('/admin/settings');
+  const gate = page
+    .locator('section.panel')
+    .filter({ has: page.getByRole('heading', { name: 'Evidence gate' }) });
+  const select = gate.getByLabel('Minimum source grade for a verdict');
+  await expect(select).toHaveValue('B');
+  await expect(gate.getByText('Default (B, never changed).')).toBeVisible();
+
+  // A save that does not touch the gate writes no gate audit row.
+  await page.getByLabel('Instance monthly budget (USD)').fill('20');
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(gatePuts).toHaveLength(0);
+
+  // Choosing D shows the warning, and saving below B asks for confirmation.
+  await select.selectOption('D');
+  await expect(gate.getByText(/Lowering the minimum lets lower-graded/)).toBeVisible();
+  let dialogMessage = '';
+  page.once('dialog', async (dialog) => {
+    dialogMessage = dialog.message();
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(dialogMessage).toContain('Lowering the minimum');
+  expect(gatePuts).toEqual([{ min_quality: 'D', note: null }]);
+  await expect(select).toHaveValue('D');
+  await expect(gate.getByText('Set by Operator on')).toBeVisible();
+
+  // Restore B so later specs see the default instance value.
+  await select.selectOption('B');
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(gatePuts).toHaveLength(2);
+  expect(gatePuts[1]?.min_quality).toBe('B');
+  await expect(select).toHaveValue('B');
 });
 
 

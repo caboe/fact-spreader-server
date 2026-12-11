@@ -310,3 +310,63 @@ def test_overall_verdict_priorities() -> None:
         overall_verdict([Verdict.TRUE_BUT_MISLEADING, Verdict.TRUE]) is Verdict.TRUE_BUT_MISLEADING
     )
     assert overall_verdict([Verdict.TRUE, Verdict.INSUFFICIENT_EVIDENCE]) is Verdict.TRUE
+
+
+def test_a_d_graded_supporting_passage_counts_only_at_a_d_minimum() -> None:
+    """The instance gate minimum changes which grades qualify, not the stored grade."""
+    evidence = {"E1": make_evidence("E1", quality="D")}
+    links = [("E1", "supports")]
+    at_b = gate_statement(
+        proposal(Verdict.TRUE, links=links),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(min_quality="B"),
+    )
+    assert at_b.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert at_b.gate.reason == "source_below_min_quality"
+    assert at_b.gate.min_quality == "B"
+    assert at_b.gate.independent_sources == 0
+    assert any(warning.code == "gate_downgraded" for warning in at_b.warnings)
+
+    at_d = gate_statement(
+        proposal(Verdict.TRUE, links=links),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(min_quality="D"),
+    )
+    assert at_d.verdict is Verdict.TRUE
+    assert at_d.gate.min_quality == "D"
+    assert at_d.gate.independent_sources == 1
+    assert not at_d.gate.downgraded
+
+
+def test_a_d_graded_refutation_yields_contested_only_at_a_d_minimum() -> None:
+    """A D-graded refutation takes part in contradiction detection only at gate D."""
+    evidence = {
+        "E1": make_evidence("E1", quality="B", published=date(2024, 1, 1)),
+        "E2": make_evidence("E2", quality="D", published=date(2024, 2, 1)),
+    }
+    links = [("E1", "supports"), ("E2", "refutes")]
+    scope = {"time_scope_start": date(2024, 1, 1), "time_scope_end": date(2024, 12, 31)}
+    at_b = gate_statement(
+        proposal(Verdict.TRUE, links=links),
+        evidence_by_id=evidence,
+        config=GateConfig(min_quality="B"),
+        **scope,
+    )
+    assert at_b.verdict is Verdict.TRUE
+    assert at_b.contradiction is None
+
+    at_d = gate_statement(
+        proposal(Verdict.TRUE, links=links),
+        evidence_by_id=evidence,
+        config=GateConfig(min_quality="D"),
+        **scope,
+    )
+    assert at_d.verdict is Verdict.CONTESTED
+    assert at_d.gate.min_quality == "D"
+    assert at_d.contradiction is not None
+    assert at_d.contradiction.supporting_evidence == ["E1"]
+    assert at_d.contradiction.refuting_evidence == ["E2"]

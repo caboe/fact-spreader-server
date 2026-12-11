@@ -2416,3 +2416,85 @@ async def test_a_retryable_bundle_failure_keeps_the_cursor_and_the_document(
     assert await _sync(federation.a, peer.instance_id) == 1
     imported = await _local_imported(federation.a, origin_document_id=origin_id)
     assert imported is not None
+
+
+async def _set_gate_minimum(instance: Instance, grade: str) -> None:
+    """Set the instance gate minimum through the operator endpoint the console uses."""
+    async with _client(instance) as client:
+        response = await client.put("/v1/config/gate", json={"min_quality": grade})
+    assert response.status_code == 200, response.text
+    assert response.json()["min_quality"] == grade
+
+
+async def test_auto_adoption_needs_the_stricter_of_the_gate_minimum_and_the_b_floor(
+    federation: FederationEnv,
+) -> None:
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    peer_id = await _peer_id(federation.a, b_instance_id)
+    patched = await _patch_peer(
+        federation.a, peer_id, {"approval_mode": "auto", "note": "trusted peer"}
+    )
+    assert patched.status_code == 200, patched.text
+
+    # Gate D: adoption still needs B, so a C-graded import stays in the review queue.
+    await _set_gate_minimum(federation.a, "D")
+    assert (
+        await _patch_peer(
+            federation.a,
+            peer_id,
+            {"trust_cap": "C", "note": "below the adoption floor"},
+        )
+    ).status_code == 200
+    c_id = await _add_content_document(
+        federation.b, title="C grade at gate D", content="A C grade report.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    local_c = await _local_imported(federation.a, origin_document_id=c_id)
+    assert local_c is not None
+    assert local_c.state == "ready"
+    assert local_c.source_quality == "C"
+    c_warnings = [dict(item) for item in (local_c.warnings or [])]
+    assert {item["code"] for item in c_warnings} >= {"federation_auto_refused"}
+    assert "minimum grade B" in " ".join(str(item.get("message")) for item in c_warnings)
+    async with federation.a.database.session_factory() as session:
+        c_audit = (
+            await session.execute(
+                select(AuditLog.detail).where(
+                    AuditLog.action == "federation_auto_refused",
+                    AuditLog.object_id == local_c.id,
+                )
+            )
+        ).scalar_one()
+    assert c_audit["reason"] == "below_gate"
+
+    # Gate A: the floor rises with the gate, so a B-graded import stays too.
+    await _set_gate_minimum(federation.a, "A")
+    assert (
+        await _patch_peer(
+            federation.a,
+            peer_id,
+            {"trust_cap": "B", "note": "below the raised floor"},
+        )
+    ).status_code == 200
+    b_id = await _add_content_document(
+        federation.b, title="B grade at gate A", content="A B grade report.\n\nSecond paragraph."
+    )
+    assert await _sync(federation.a, b_instance_id) == 1
+    local_b = await _local_imported(federation.a, origin_document_id=b_id)
+    assert local_b is not None
+    assert local_b.state == "ready"
+    assert local_b.source_quality == "B"
+    b_warnings = [dict(item) for item in (local_b.warnings or [])]
+    assert {item["code"] for item in b_warnings} >= {"federation_auto_refused"}
+    assert "minimum grade A" in " ".join(str(item.get("message")) for item in b_warnings)
+    async with federation.a.database.session_factory() as session:
+        b_audit = (
+            await session.execute(
+                select(AuditLog.detail).where(
+                    AuditLog.action == "federation_auto_refused",
+                    AuditLog.object_id == local_b.id,
+                )
+            )
+        ).scalar_one()
+    assert b_audit["reason"] == "below_gate"

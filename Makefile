@@ -133,8 +133,11 @@ stack-down:
 stack-logs:
 	$(COMPOSE) logs -f --tail=200
 
+# BOOTSTRAP_GATE_MIN_QUALITY=A|B|C|D sets the instance gate minimum on the CI path; unset
+# keeps the default B and writes no audit row (D145).
 bootstrap:
-	$(COMPOSE) exec -T backend python -m app.cli bootstrap --print-api-key > $(API_KEY_FILE)
+	$(COMPOSE) exec -T backend python -m app.cli bootstrap --print-api-key \
+		$(if $(BOOTSTRAP_GATE_MIN_QUALITY),--gate-min-quality $(BOOTSTRAP_GATE_MIN_QUALITY)) > $(API_KEY_FILE)
 	@chmod 600 $(API_KEY_FILE)
 	@echo "API key written to $(API_KEY_FILE) (gitignored, mode 0600); value not printed."
 

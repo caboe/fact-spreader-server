@@ -22,7 +22,7 @@ from fastapi import Depends
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.contracts.api import ModerationInfo
+from app.contracts.api import ModerationInfo, SourceGrade
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.http import (
@@ -55,6 +55,7 @@ from app.llm.client import LLMClient
 from app.services.auth import TOTP_ISSUER, new_recovery_codes
 from app.services.capability_probes import probe_embedding_model
 from app.services.federation.identity import ensure_instance_key
+from app.services.gate_policy import set_gate_min_quality
 from app.services.moderation import ModerationService
 from app.services.providers import (
     box,
@@ -210,6 +211,7 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
                 "monthly_budget_usd",
                 float(instance.monthly_budget_usd) if instance else None,
             ),
+            "gate_min_quality": instance.gate_min_quality if instance else None,
         }
     assigned_models = None
     if steps["models"] and models is not None:
@@ -400,6 +402,7 @@ async def set_organization(
     contact: str | None,
     overview_public: bool,
     monthly_budget_usd: float | None,
+    gate_min_quality: SourceGrade | None = None,
 ) -> None:
     await require_setup_open(session)
     admin = await _read_setting(session, "admin")
@@ -427,6 +430,15 @@ async def set_organization(
             "monthly_budget_usd": monthly_budget_usd,
         },
     )
+    if gate_min_quality is not None:
+        # The no-op rule in the service means revisiting the step with the same choice
+        # writes no second audit row (PROTOCOL §2.5, D145).
+        await set_gate_min_quality(
+            session,
+            grade=gate_min_quality,
+            note="first-run setup",
+            actor_id=str(admin.get("user_id") or "") or None,
+        )
     await session.commit()
 
 
