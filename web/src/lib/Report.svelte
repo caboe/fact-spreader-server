@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CheckResponse } from '$lib/api';
-  import { t } from '$lib/i18n';
+  import { t, warningLabel } from '$lib/i18n';
   import { safeHttpUrl } from '$lib/urls';
   const tr = $derived($t);
 
@@ -36,7 +36,7 @@
     return COLORS[value ?? ''] ?? 'var(--fs-insufficient)';
   }
   function warningText(code: string, message?: string | null): string {
-    return message || code;
+    return message || warningLabel($t, code);
   }
   function plain(text: string): string {
     return text

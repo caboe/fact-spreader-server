@@ -738,6 +738,8 @@ test('a duplicate links to its original and can be deleted', async ({ page }) =>
   await page.getByRole('button', { name: /Housing costs and inflation \(copy\)/ }).click();
   const duplicate = page.locator('.duplicate');
   await expect(duplicate.getByRole('heading', { name: 'Suspected duplicate' })).toBeVisible();
+  await expect(page.locator('.detail .warnings')).toContainText('Possible duplicate');
+  await expect(page.locator('.detail .warnings')).not.toContainText('duplicate_suspected');
   await expect(duplicate.getByText(DUPLICATE_TARGET.title)).toBeVisible();
 
   const axe = await new AxeBuilder({ page }).analyze();

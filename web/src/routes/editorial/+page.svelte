@@ -32,7 +32,7 @@
     type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
-  import { t } from '$lib/i18n';
+  import { t, warningLabel } from '$lib/i18n';
   import { safeHttpUrl } from '$lib/urls';
 
   const tr = $derived($t);
@@ -1288,7 +1288,7 @@
               <h3>{tr('editorial.warnings')}</h3>
               <ul>
                 {#each detail.warnings ?? [] as warning}
-                  <li><strong>{warning.code}</strong> {warning.message}</li>
+                  <li><strong>{warningLabel(tr, warning.code)}</strong> {warning.message}</li>
                 {/each}
               </ul>
             </div>
