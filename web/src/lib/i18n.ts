@@ -408,6 +408,31 @@ const en: Catalog = {
   'admin.gate_grade_a': 'A',
   'admin.gate_grade_b': 'B (default)',
   'admin.gate_grade_c': 'C',
+  'admin.direct_index': 'Direct indexing',
+  'admin.direct_index_enable': 'Allow trusted accounts to index documents directly',
+  'admin.direct_index_hint':
+    'A clean, licensed document uploaded by an enabled account is approved at upload and enters the corpus without a separate editorial approval. No account is enabled by default. Four-eyes review suspends the mode while it is on.',
+  'admin.direct_index_warning':
+    'An enabled submitter can put documents into the corpus without editorial review. The licence confirmation, TOTP, duplicate check and warning allowlist still apply.',
+  'admin.direct_index_suspended':
+    'Suspended while four-eyes review is on. The mode resumes when four-eyes is turned off; already approved documents keep their jobs.',
+  'admin.direct_index_source': 'Set by {user} on {date}.',
+  'admin.direct_index_default': 'Off (never enabled).',
+  'admin.direct_index_note': 'Note (optional)',
+  'admin.direct_index_note_hint': 'Recorded in the audit log with the change.',
+  'admin.direct_index_users_link':
+    'Enable accounts under Admin → Users. No account is enabled automatically.',
+  'admin.direct_index_allowed': 'Allow this account to index documents directly',
+  'admin.direct_index_badge': 'Direct',
+  'admin.direct_index_badge_hint':
+    'This account may approve clean, licensed uploads directly.',
+  'admin.direct_index_needs_config':
+    'Changing this switch needs config:manage in addition to users:manage.',
+  'admin.direct_index_granted': 'Granted by {user} on {date}.',
+  'admin.direct_index_needs_totp':
+    'The account has no TOTP. Direct indexing stays off until TOTP is enrolled.',
+  'admin.direct_index_needs_submit':
+    'The account also needs documents:submit to upload documents.',
   'admin.gate_grade_d': 'D',
   'admin.backups': 'Backups',
   'admin.backup_last': 'Last backup {date}.',
@@ -531,6 +556,12 @@ const en: Catalog = {
   'editorial.empty': 'Nothing in the queue.',
   'editorial.select_hint': 'Select a document to review it.',
   'editorial.warnings': 'Warnings',
+  'editorial.approval': 'Approval',
+  'editorial.approved_directly': 'Directly approved by the submitter',
+  'editorial.approved_peer': 'Adopted from a peer instance',
+  'editorial.approved_by': 'Approved by {user}',
+  'editorial.approved_at': 'Approved at',
+  'editorial.direct_badge': 'Direct',
   'editorial.preselected': 'Preselected',
   'editorial.version': 'Version',
   'editorial.extraction': 'Extraction',
@@ -699,6 +730,20 @@ const en: Catalog = {
   'batch.count_ready': 'Ready',
   'batch.count_warning': 'Warnings',
   'batch.count_duplicate': 'Duplicates',
+  'batch.count_approved': 'Approved',
+  'batch.count_direct_indexed': 'Directly indexed',
+  'batch.direct_available': 'Direct indexing is on for this instance',
+  'batch.direct_available_hint':
+    'Clean, licensed files are approved at upload and indexed. Files with blocking warnings or a missing licence stay in the editorial queue. Figures are allowed and marked as unchecked until an editor reviews them.',
+  'batch.direct_license': 'I confirm the licence permits this use and direct indexing.',
+  'batch.direct_license_hint':
+    'One confirmation covers the whole batch. A file with a missing licence still stays in the queue.',
+  'batch.direct_totp':
+    'Direct indexing is enabled for your account, but TOTP is not active. All files go to the editorial queue until you enrol TOTP.',
+  'batch.direct_unavailable':
+    'Direct indexing is on for this instance, but your account is not enabled. All files go to the editorial queue.',
+  'batch.direct_badge': 'Direct',
+  'batch.direct_summary': '{direct} directly indexed, {queued} in the editorial queue.',
   'batch.count_failed': 'Failed',
   'batch.retry': 'Retry',
   'batch.retried_ok': 'Retry started.',
@@ -847,6 +892,12 @@ const en: Catalog = {
     'For an instance only you use. Every document you approve can settle a verdict and create a contradiction on its own, whatever its publisher grade. Grades stay visible on the evidence.',
   'setup.gate_common':
     'Approved documents always count as true. You can change this, and choose A or C, under Admin → Settings.',
+  'setup.direct_index_title': 'Direct indexing',
+  'setup.direct_index_label': 'Allow trusted accounts to index documents directly',
+  'setup.direct_index_hint':
+    'Off by default. After setup, enable named accounts under Admin → Users. Four-eyes review suspends the mode.',
+  'setup.direct_index_warning':
+    'An enabled submitter can put documents into the corpus without editorial review. The licence confirmation, TOTP, duplicate check and warning allowlist still apply.',
   'setup.organization_saved': 'Organization saved.',
   'setup.provider_name': 'Provider name',
   'setup.base_url': 'Base URL',
@@ -1326,6 +1377,31 @@ const de: Catalog = {
   'admin.gate_grade_a': 'A',
   'admin.gate_grade_b': 'B (Standard)',
   'admin.gate_grade_c': 'C',
+  'admin.direct_index': 'Direkte Indexierung',
+  'admin.direct_index_enable': 'Vertrauenswürdigen Konten erlauben, Dokumente direkt zu indexieren',
+  'admin.direct_index_hint':
+    'Ein sauberes, lizenziertes Dokument eines freigeschalteten Kontos wird beim Hochladen freigegeben und ohne separate redaktionelle Prüfung in den Korpus aufgenommen. Standardmäßig ist kein Konto freigeschaltet. Die Vier-Augen-Prüfung setzt den Modus aus, solange sie aktiv ist.',
+  'admin.direct_index_warning':
+    'Ein freigeschalteter Einreicher kann Dokumente ohne redaktionelle Prüfung in den Korpus aufnehmen. Lizenzbestätigung, TOTP, Dublettenprüfung und Warnungs-Allowlist gelten weiterhin.',
+  'admin.direct_index_suspended':
+    'Ausgesetzt, solange die Vier-Augen-Prüfung aktiv ist. Der Modus läuft weiter, sobald sie abgeschaltet wird; bereits freigegebene Dokumente behalten ihre Jobs.',
+  'admin.direct_index_source': 'Gesetzt von {user} am {date}.',
+  'admin.direct_index_default': 'Aus (nie aktiviert).',
+  'admin.direct_index_note': 'Notiz (optional)',
+  'admin.direct_index_note_hint': 'Wird mit der Änderung im Audit-Log gespeichert.',
+  'admin.direct_index_users_link':
+    'Konten unter Admin → Benutzer freischalten. Kein Konto wird automatisch freigeschaltet.',
+  'admin.direct_index_allowed': 'Diesem Konto erlauben, Dokumente direkt zu indexieren',
+  'admin.direct_index_badge': 'Direkt',
+  'admin.direct_index_badge_hint':
+    'Dieses Konto darf saubere, lizenzierte Uploads direkt freigeben.',
+  'admin.direct_index_needs_config':
+    'Zum Ändern dieses Schalters ist config:manage zusätzlich zu users:manage nötig.',
+  'admin.direct_index_granted': 'Freigeschaltet von {user} am {date}.',
+  'admin.direct_index_needs_totp':
+    'Das Konto hat kein TOTP. Die direkte Indexierung bleibt aus, bis TOTP eingerichtet ist.',
+  'admin.direct_index_needs_submit':
+    'Das Konto benötigt zusätzlich documents:submit zum Hochladen.',
   'admin.gate_grade_d': 'D',
   'admin.backups': 'Sicherungen',
   'admin.backup_last': 'Letzte Sicherung {date}.',
@@ -1449,6 +1525,12 @@ const de: Catalog = {
   'editorial.empty': 'Nichts in der Schlange.',
   'editorial.select_hint': 'Dokument auswählen, um es zu prüfen.',
   'editorial.warnings': 'Hinweise',
+  'editorial.approval': 'Freigabe',
+  'editorial.approved_directly': 'Direkt vom Einreicher freigegeben',
+  'editorial.approved_peer': 'Von einer Peer-Instanz übernommen',
+  'editorial.approved_by': 'Freigegeben von {user}',
+  'editorial.approved_at': 'Freigegeben am',
+  'editorial.direct_badge': 'Direkt',
   'editorial.preselected': 'Vorausgewählt',
   'editorial.version': 'Version',
   'editorial.extraction': 'Extraktion',
@@ -1619,6 +1701,22 @@ const de: Catalog = {
   'batch.count_ready': 'Bereit',
   'batch.count_warning': 'Mit Hinweisen',
   'batch.count_duplicate': 'Duplikate',
+  'batch.count_approved': 'Freigegeben',
+  'batch.count_direct_indexed': 'Direkt indexiert',
+  'batch.direct_available': 'Direkte Indexierung ist für diese Instanz aktiv',
+  'batch.direct_available_hint':
+    'Saubere, lizenzierte Dateien werden beim Hochladen freigegeben und indexiert. Dateien mit blockierenden Warnungen oder fehlender Lizenz bleiben in der redaktionellen Warteschlange. Abbildungen sind erlaubt und bleiben als ungeprüft markiert, bis eine Redaktion sie prüft.',
+  'batch.direct_license':
+    'Ich bestätige, dass die Lizenz diese Nutzung und die direkte Indexierung erlaubt.',
+  'batch.direct_license_hint':
+    'Eine Bestätigung gilt für den ganzen Stapel. Eine Datei mit fehlender Lizenz bleibt trotzdem in der Warteschlange.',
+  'batch.direct_totp':
+    'Die direkte Indexierung ist für Ihr Konto aktiviert, aber TOTP ist nicht eingerichtet. Alle Dateien gehen in die redaktionelle Warteschlange, bis Sie TOTP einrichten.',
+  'batch.direct_unavailable':
+    'Die direkte Indexierung ist für diese Instanz aktiv, aber Ihr Konto ist nicht freigeschaltet. Alle Dateien gehen in die redaktionelle Warteschlange.',
+  'batch.direct_badge': 'Direkt',
+  'batch.direct_summary':
+    '{direct} direkt indexiert, {queued} in der redaktionellen Warteschlange.',
   'batch.count_failed': 'Fehlgeschlagen',
   'batch.retry': 'Wiederholen',
   'batch.retried_ok': 'Wiederholung gestartet.',
@@ -1767,6 +1865,12 @@ const de: Catalog = {
     'Für eine Instanz, die nur du nutzt. Jedes von dir freigegebene Dokument kann allein ein Urteil tragen und einen Widerspruch erzeugen, unabhängig vom Herausgebergrad. Die Grade bleiben auf den Belegen sichtbar.',
   'setup.gate_common':
     'Freigegebene Dokumente gelten immer als wahr. Das lässt sich ändern – A oder C wählst du unter Admin → Einstellungen.',
+  'setup.direct_index_title': 'Direkte Indexierung',
+  'setup.direct_index_label': 'Vertrauenswürdigen Konten erlauben, Dokumente direkt zu indexieren',
+  'setup.direct_index_hint':
+    'Standardmäßig aus. Nach der Einrichtung benannte Konten unter Admin → Benutzer freischalten. Die Vier-Augen-Prüfung setzt den Modus aus.',
+  'setup.direct_index_warning':
+    'Ein freigeschalteter Einreicher kann Dokumente ohne redaktionelle Prüfung in den Korpus aufnehmen. Lizenzbestätigung, TOTP, Dublettenprüfung und Warnungs-Allowlist gelten weiterhin.',
   'setup.organization_saved': 'Organisation gespeichert.',
   'setup.provider_name': 'Anbietername',
   'setup.base_url': 'Basis-URL',
@@ -2250,6 +2354,32 @@ const fr: Catalog = {
   'admin.gate_grade_a': 'A',
   'admin.gate_grade_b': 'B (par défaut)',
   'admin.gate_grade_c': 'C',
+  'admin.direct_index': 'Indexation directe',
+  'admin.direct_index_enable':
+    'Autoriser les comptes de confiance à indexer directement les documents',
+  'admin.direct_index_hint':
+    "Un document propre et sous licence envoyé par un compte autorisé est approuvé au téléversement et entre dans le corpus sans validation éditoriale séparée. Aucun compte n'est autorisé par défaut. La revue à quatre yeux suspend le mode tant qu'elle est active.",
+  'admin.direct_index_warning':
+    "Un déposant autorisé peut placer des documents dans le corpus sans revue éditoriale. La confirmation de licence, le TOTP, le contrôle des doublons et la liste blanche des avertissements s'appliquent toujours.",
+  'admin.direct_index_suspended':
+    "Suspendu pendant la revue à quatre yeux. Le mode reprend lorsqu'elle est désactivée ; les documents déjà approuvés conservent leurs tâches.",
+  'admin.direct_index_source': 'Défini par {user} le {date}.',
+  'admin.direct_index_default': 'Désactivé (jamais activé).',
+  'admin.direct_index_note': 'Note (facultative)',
+  'admin.direct_index_note_hint': "Enregistrée dans le journal d'audit avec la modification.",
+  'admin.direct_index_users_link':
+    "Activez les comptes sous Admin → Utilisateurs. Aucun compte n'est activé automatiquement.",
+  'admin.direct_index_allowed': 'Autoriser ce compte à indexer directement les documents',
+  'admin.direct_index_badge': 'Direct',
+  'admin.direct_index_badge_hint':
+    'Ce compte peut approuver directement les envois propres et sous licence.',
+  'admin.direct_index_needs_config':
+    'Modifier ce commutateur nécessite config:manage en plus de users:manage.',
+  'admin.direct_index_granted': 'Accordé par {user} le {date}.',
+  'admin.direct_index_needs_totp':
+    "Le compte n'a pas de TOTP. L'indexation directe reste désactivée jusqu'à l'activation du TOTP.",
+  'admin.direct_index_needs_submit':
+    'Le compte a aussi besoin de documents:submit pour envoyer des documents.',
   'admin.gate_grade_d': 'D',
   'admin.backups': 'Sauvegardes',
   'admin.backup_last': 'Dernière sauvegarde {date}.',
@@ -2374,6 +2504,12 @@ const fr: Catalog = {
   'editorial.empty': 'Rien dans la file.',
   'editorial.select_hint': 'Sélectionnez un document pour l’examiner.',
   'editorial.warnings': 'Avertissements',
+  'editorial.approval': 'Approbation',
+  'editorial.approved_directly': 'Approuvé directement par le déposant',
+  'editorial.approved_peer': "Adopté d'une instance pair",
+  'editorial.approved_by': 'Approuvé par {user}',
+  'editorial.approved_at': 'Approuvé le',
+  'editorial.direct_badge': 'Direct',
   'editorial.preselected': 'Présélectionné',
   'editorial.version': 'Version',
   'editorial.extraction': 'Extraction',
@@ -2543,6 +2679,22 @@ const fr: Catalog = {
   'batch.count_ready': 'Prêts',
   'batch.count_warning': 'Avertissements',
   'batch.count_duplicate': 'Doublons',
+  'batch.count_approved': 'Approuvés',
+  'batch.count_direct_indexed': 'Indexés directement',
+  'batch.direct_available': "L'indexation directe est active sur cette instance",
+  'batch.direct_available_hint':
+    "Les fichiers propres et sous licence sont approuvés au téléversement et indexés. Les fichiers avec des avertissements bloquants ou sans licence restent dans la file éditoriale. Les figures sont autorisées et restent marquées comme non vérifiées jusqu'à la revue d'un éditeur.",
+  'batch.direct_license':
+    "Je confirme que la licence autorise cet usage et l'indexation directe.",
+  'batch.direct_license_hint':
+    'Une confirmation couvre tout le lot. Un fichier sans licence reste malgré tout dans la file.',
+  'batch.direct_totp':
+    "L'indexation directe est activée pour votre compte, mais le TOTP n'est pas actif. Tous les fichiers vont dans la file éditoriale jusqu'à l'activation du TOTP.",
+  'batch.direct_unavailable':
+    "L'indexation directe est active sur cette instance, mais votre compte n'est pas autorisé. Tous les fichiers vont dans la file éditoriale.",
+  'batch.direct_badge': 'Direct',
+  'batch.direct_summary':
+    '{direct} indexés directement, {queued} dans la file éditoriale.',
   'batch.count_failed': 'Échecs',
   'batch.retry': 'Réessayer',
   'batch.retried_ok': 'Nouvelle tentative lancée.',
@@ -2691,6 +2843,13 @@ const fr: Catalog = {
     'Pour une instance que vous seul utilisez. Chaque document que vous approuvez peut fonder un verdict et créer une contradiction à lui seul, quel que soit le niveau de son éditeur. Les notes restent visibles sur les preuves.',
   'setup.gate_common':
     'Les documents approuvés comptent toujours comme vrais. Vous pouvez modifier ce choix et opter pour A ou C sous Admin → Paramètres.',
+  'setup.direct_index_title': 'Indexation directe',
+  'setup.direct_index_label':
+    'Autoriser les comptes de confiance à indexer directement les documents',
+  'setup.direct_index_hint':
+    "Désactivé par défaut. Après l'installation, activez les comptes nommés sous Admin → Utilisateurs. La revue à quatre yeux suspend le mode.",
+  'setup.direct_index_warning':
+    "Un déposant autorisé peut placer des documents dans le corpus sans revue éditoriale. La confirmation de licence, le TOTP, le contrôle des doublons et la liste blanche des avertissements s'appliquent toujours.",
   'setup.organization_saved': 'Organisation enregistrée.',
   'setup.provider_name': 'Nom du fournisseur',
   'setup.base_url': 'URL de base',
@@ -3173,6 +3332,32 @@ const es: Catalog = {
   'admin.gate_grade_a': 'A',
   'admin.gate_grade_b': 'B (predeterminado)',
   'admin.gate_grade_c': 'C',
+  'admin.direct_index': 'Indexación directa',
+  'admin.direct_index_enable':
+    'Permitir que las cuentas de confianza indexen documentos directamente',
+  'admin.direct_index_hint':
+    'Un documento limpio y con licencia subido por una cuenta habilitada se aprueba al subirlo y entra en el corpus sin una aprobación editorial separada. Ninguna cuenta está habilitada por defecto. La revisión a cuatro ojos suspende el modo mientras esté activa.',
+  'admin.direct_index_warning':
+    'Un remitente habilitado puede incorporar documentos al corpus sin revisión editorial. La confirmación de licencia, el TOTP, la comprobación de duplicados y la lista blanca de advertencias siguen aplicándose.',
+  'admin.direct_index_suspended':
+    'Suspendido mientras la revisión a cuatro ojos esté activa. El modo se reanuda al desactivarla; los documentos ya aprobados conservan sus tareas.',
+  'admin.direct_index_source': 'Definido por {user} el {date}.',
+  'admin.direct_index_default': 'Desactivado (nunca activado).',
+  'admin.direct_index_note': 'Nota (opcional)',
+  'admin.direct_index_note_hint': 'Se registra en el registro de auditoría con el cambio.',
+  'admin.direct_index_users_link':
+    'Habilite las cuentas en Admin → Usuarios. Ninguna cuenta se habilita automáticamente.',
+  'admin.direct_index_allowed': 'Permitir que esta cuenta indexe documentos directamente',
+  'admin.direct_index_badge': 'Directo',
+  'admin.direct_index_badge_hint':
+    'Esta cuenta puede aprobar directamente envíos limpios y con licencia.',
+  'admin.direct_index_needs_config':
+    'Cambiar este interruptor requiere config:manage además de users:manage.',
+  'admin.direct_index_granted': 'Concedido por {user} el {date}.',
+  'admin.direct_index_needs_totp':
+    'La cuenta no tiene TOTP. La indexación directa sigue desactivada hasta que se configure el TOTP.',
+  'admin.direct_index_needs_submit':
+    'La cuenta también necesita documents:submit para subir documentos.',
   'admin.gate_grade_d': 'D',
   'admin.backups': 'Copias de seguridad',
   'admin.backup_last': 'Última copia {date}.',
@@ -3297,6 +3482,12 @@ const es: Catalog = {
   'editorial.empty': 'Nada en la cola.',
   'editorial.select_hint': 'Selecciona un documento para revisarlo.',
   'editorial.warnings': 'Avisos',
+  'editorial.approval': 'Aprobación',
+  'editorial.approved_directly': 'Aprobado directamente por el remitente',
+  'editorial.approved_peer': 'Adoptado de una instancia par',
+  'editorial.approved_by': 'Aprobado por {user}',
+  'editorial.approved_at': 'Aprobado el',
+  'editorial.direct_badge': 'Directo',
   'editorial.preselected': 'Preseleccionado',
   'editorial.version': 'Versión',
   'editorial.extraction': 'Extracción',
@@ -3466,6 +3657,22 @@ const es: Catalog = {
   'batch.count_ready': 'Listos',
   'batch.count_warning': 'Avisos',
   'batch.count_duplicate': 'Duplicados',
+  'batch.count_approved': 'Aprobados',
+  'batch.count_direct_indexed': 'Indexados directamente',
+  'batch.direct_available': 'La indexación directa está activa en esta instancia',
+  'batch.direct_available_hint':
+    'Los archivos limpios y con licencia se aprueban al subirlos y se indexan. Los archivos con advertencias bloqueantes o sin licencia permanecen en la cola editorial. Las figuras están permitidas y quedan marcadas como no verificadas hasta que un editor las revise.',
+  'batch.direct_license':
+    'Confirmo que la licencia permite este uso y la indexación directa.',
+  'batch.direct_license_hint':
+    'Una confirmación cubre todo el lote. Un archivo sin licencia permanece igualmente en la cola.',
+  'batch.direct_totp':
+    'La indexación directa está activada para su cuenta, pero el TOTP no está activo. Todos los archivos van a la cola editorial hasta que configure el TOTP.',
+  'batch.direct_unavailable':
+    'La indexación directa está activa en esta instancia, pero su cuenta no está habilitada. Todos los archivos van a la cola editorial.',
+  'batch.direct_badge': 'Directo',
+  'batch.direct_summary':
+    '{direct} indexados directamente, {queued} en la cola editorial.',
   'batch.count_failed': 'Fallidos',
   'batch.retry': 'Reintentar',
   'batch.retried_ok': 'Reintento iniciado.',
@@ -3614,6 +3821,13 @@ const es: Catalog = {
     'Para una instancia que solo usas tú. Cada documento que apruebes puede sostener un veredicto y crear una contradicción por sí solo, sea cual sea la nota de su editor. Las notas siguen visibles en la evidencia.',
   'setup.gate_common':
     'Los documentos aprobados siempre cuentan como verdaderos. Puedes cambiar esto y elegir A o C en Admin → Ajustes.',
+  'setup.direct_index_title': 'Indexación directa',
+  'setup.direct_index_label':
+    'Permitir que las cuentas de confianza indexen documentos directamente',
+  'setup.direct_index_hint':
+    'Desactivado por defecto. Tras la instalación, habilite cuentas con nombre en Admin → Usuarios. La revisión a cuatro ojos suspende el modo.',
+  'setup.direct_index_warning':
+    'Un remitente habilitado puede incorporar documentos al corpus sin revisión editorial. La confirmación de licencia, el TOTP, la comprobación de duplicados y la lista blanca de advertencias siguen aplicándose.',
   'setup.organization_saved': 'Organización guardada.',
   'setup.provider_name': 'Nombre del proveedor',
   'setup.base_url': 'URL base',

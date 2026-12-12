@@ -9,6 +9,7 @@ const SESSION = {
     email: 'editor@test.invalid',
     display_name: 'Editor',
     permissions: ['documents:submit', 'documents:review', 'chat:use'],
+    direct_index_allowed: false,
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
@@ -22,12 +23,21 @@ interface BatchFixtureFile {
   state: string;
   warnings: { code: string; message: string }[];
   duplicate_of?: string | null;
+  direct_indexed?: boolean;
 }
 
 interface BatchFixture {
   id: string;
   state: string;
-  counts: { total: number; ready: number; warning: number; duplicate: number; failed: number };
+  counts: {
+    total: number;
+    ready: number;
+    warning: number;
+    duplicate: number;
+    failed: number;
+    approved: number;
+    direct_indexed: number;
+  };
   estimated_usd: number;
   actual_usd: number;
   budget_remaining_usd: number;
@@ -40,7 +50,15 @@ interface BatchFixture {
 const BATCH: BatchFixture = {
   id: 'bch_test',
   state: 'processing',
-  counts: { total: 2, ready: 1, warning: 0, duplicate: 0, failed: 1 },
+  counts: {
+    total: 2,
+    ready: 1,
+    warning: 0,
+    duplicate: 0,
+    failed: 1,
+    approved: 0,
+    direct_indexed: 0,
+  },
   estimated_usd: 0.0012,
   actual_usd: 0,
   budget_remaining_usd: 4.5,
@@ -66,7 +84,15 @@ const BATCH: BatchFixture = {
 const DUPLICATE_BATCH = {
   ...BATCH,
   state: 'review',
-  counts: { total: 2, ready: 1, warning: 0, duplicate: 1, failed: 0 },
+  counts: {
+    total: 2,
+    ready: 1,
+    warning: 0,
+    duplicate: 1,
+    failed: 0,
+    approved: 0,
+    direct_indexed: 0,
+  },
   files: [
     {
       document_id: 'doc_original',
@@ -92,6 +118,13 @@ async function mockApi(
   const state = { submitted: false };
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
+  );
+  await page.route('**/v1/instance', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ features: { direct_index: false } }),
+    }),
   );
   await page.route('**/v1/documents/batches/estimate', (route) =>
     route.fulfill({
@@ -212,6 +245,116 @@ test('a duplicate batch file links to the original and can be deleted', async ({
   expect(deleted[0]).toContain('/v1/documents/doc_dup');
 });
 
+const DIRECT_BATCH: BatchFixture = {
+  ...BATCH,
+  state: 'done',
+  counts: {
+    total: 2,
+    ready: 0,
+    warning: 1,
+    duplicate: 0,
+    failed: 0,
+    approved: 1,
+    direct_indexed: 1,
+  },
+  files: [
+    {
+      document_id: 'doc_direct',
+      filename: 'clean.md',
+      state: 'approved',
+      warnings: [],
+      direct_indexed: true,
+    },
+    {
+      document_id: 'doc_queued',
+      filename: 'no-licence.md',
+      state: 'warning',
+      warnings: [{ code: 'license_missing', message: 'No license is recorded.' }],
+      direct_indexed: false,
+    },
+  ],
+  warnings: [],
+};
+
+test('a licensed clean file is approved directly and the queued file is called out', async ({
+  page,
+}) => {
+  await mockApi(page, DIRECT_BATCH);
+  let submitted = '';
+  const directSession = {
+    ...SESSION,
+    user: { ...SESSION.user, direct_index_allowed: true },
+    totp_enabled: true,
+  };
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(directSession) }),
+  );
+  await page.route('**/v1/instance', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ features: { direct_index: true } }),
+    }),
+  );
+  await page.route('**/v1/documents/batches/estimate', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        estimate_usd: 0.01,
+        budget_remaining_usd: 4.5,
+        exceeds_budget: false,
+        files: [{ filename: 'clean.md', size_bytes: 100 }],
+        warnings: [],
+      }),
+    }),
+  );
+  await page.route('**/v1/documents/batches', async (route) => {
+    if (route.request().method() === 'POST') {
+      submitted = route.request().postData() ?? '';
+    }
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ batch: DIRECT_BATCH }),
+    });
+  });
+
+  await page.goto('/submit');
+  await expect(page.getByText('Direct indexing is on for this instance')).toBeVisible();
+  await page.setInputFiles('#batch-files', [
+    { name: 'clean.md', mimeType: 'text/markdown', buffer: Buffer.from('# Clean') },
+  ]);
+  await page.getByLabel('I confirm the licence permits this use and direct indexing.').check();
+  await page.getByRole('button', { name: 'Estimate cost' }).click();
+  await page.getByRole('button', { name: 'Submit batch' }).click();
+  await expect(page.getByRole('heading', { name: /Batch bch_test/ })).toBeVisible();
+  expect(submitted).toContain('"license_confirmed":true');
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 directly indexed, 1 in the editorial queue.' }),
+  ).toBeVisible();
+  await expect(page.locator('tbody').getByText('Direct', { exact: true })).toBeVisible();
+  await expect(page.getByText('Licence missing')).toBeVisible();
+});
+
+test('an enabled mode still queues when the account is not enabled', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/v1/instance', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ features: { direct_index: true } }),
+    }),
+  );
+  await page.goto('/submit');
+  await expect(
+    page.getByText(/Direct indexing is on for this instance, but your account is not enabled/),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel('I confirm the licence permits this use and direct indexing.'),
+  ).toHaveCount(0);
+});
+
 test('the batch screen has wide and narrow captures', async ({ page }) => {
   await mockApi(page);
   await page.goto('/submit');
@@ -275,7 +418,9 @@ test('live: a mixed batch completes, retries and approves', async ({ page }) => 
   await expect
     .poll(
       async () => {
-        const response = await page.request.get('/v1/review/queue?state=indexed');
+        const response = await page.request.get(
+          `/v1/review/queue?state=indexed&q=${encodeURIComponent(filename)}`,
+        );
         const body = (await response.json()) as { data: { title: string }[] };
         return body.data.some((item) => item.title === filename);
       },
@@ -284,6 +429,8 @@ test('live: a mixed batch completes, retries and approves', async ({ page }) => 
     .toBe(true);
   await page.goto('/editorial');
   await page.getByLabel('Show').selectOption('indexed');
+  await page.getByLabel('Search').fill(filename);
+  await page.locator('form.filters').getByRole('button', { name: 'Search' }).click();
   await page.getByRole('button', { name: new RegExp(filename) }).click();
   await page.getByLabel('Reason').fill('E2E cleanup');
   await page.getByRole('button', { name: 'Withdraw' }).click();

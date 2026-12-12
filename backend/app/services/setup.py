@@ -54,6 +54,7 @@ from app.llm.aliases import (
 from app.llm.client import LLMClient
 from app.services.auth import TOTP_ISSUER, new_recovery_codes
 from app.services.capability_probes import probe_embedding_model
+from app.services.direct_index import set_enabled as set_direct_index
 from app.services.federation.identity import ensure_instance_key
 from app.services.gate_policy import set_gate_min_quality
 from app.services.moderation import ModerationService
@@ -212,6 +213,7 @@ async def setup_state(session: AsyncSession, settings: Settings) -> dict[str, An
                 float(instance.monthly_budget_usd) if instance else None,
             ),
             "gate_min_quality": instance.gate_min_quality if instance else None,
+            "direct_index_enabled": bool(instance.direct_index_enabled) if instance else False,
         }
     assigned_models = None
     if steps["models"] and models is not None:
@@ -396,6 +398,7 @@ async def confirm_admin_totp(
 
 async def set_organization(
     session: AsyncSession,
+    settings: Settings,
     *,
     name: str,
     organization: str | None,
@@ -403,6 +406,7 @@ async def set_organization(
     overview_public: bool,
     monthly_budget_usd: float | None,
     gate_min_quality: SourceGrade | None = None,
+    direct_index_enabled: bool | None = None,
 ) -> None:
     await require_setup_open(session)
     admin = await _read_setting(session, "admin")
@@ -436,6 +440,17 @@ async def set_organization(
         await set_gate_min_quality(
             session,
             grade=gate_min_quality,
+            note="first-run setup",
+            actor_id=str(admin.get("user_id") or "") or None,
+        )
+    if direct_index_enabled is not None:
+        # The no-op rule makes revisiting the step with the same choice write no second
+        # audit row (PROTOCOL §8.5, D155). The environment four-eyes default can suspend
+        # the new mode, which the response reports as effective = false.
+        await set_direct_index(
+            session,
+            settings,
+            enabled=direct_index_enabled,
             note="first-run setup",
             actor_id=str(admin.get("user_id") or "") or None,
         )

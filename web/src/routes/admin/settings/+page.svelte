@@ -5,6 +5,7 @@
     getBackupStatus,
     getBudgets,
     getDataFlow,
+    getDirectIndex,
     getFourEyes,
     getGatePolicy,
     getInstanceBudget,
@@ -13,11 +14,13 @@
     runRetention,
     setBudgets,
     setDataFlow,
+    setDirectIndex,
     setFourEyes,
     setGatePolicy,
     setInstanceBudget,
     type BackupStatus,
     type DataFlowPolicy,
+    type DirectIndexPolicy,
     type FourEyesStatus,
     type GatePolicy,
     type InstanceBudgetStatus,
@@ -44,6 +47,10 @@
     min_quality: 'B',
     note: '',
   });
+  let directIndex = $state<DirectIndexPolicy | null>(null);
+  let directIndexEnabled = $state(false);
+  let directIndexNote = $state('');
+  let directIndexBaseline = $state(false);
   let backup = $state<BackupStatus | null>(null);
   let retention = $state<RetentionStatus | null>(null);
   let retentionBusy = $state(false);
@@ -63,6 +70,7 @@
         backupStatus,
         instanceBudgetStatus,
         gatePolicy,
+        directIndexPolicy,
       ] = await Promise.all([
         getDataFlow(),
         listRoles(),
@@ -72,6 +80,7 @@
         getBackupStatus(),
         getInstanceBudget(),
         getGatePolicy(),
+        getDirectIndex(),
       ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
@@ -86,6 +95,10 @@
       gateMinQuality = gatePolicy.min_quality;
       gateNote = '';
       gateBaseline = { min_quality: gatePolicy.min_quality, note: '' };
+      directIndex = directIndexPolicy;
+      directIndexEnabled = directIndexPolicy.enabled;
+      directIndexNote = '';
+      directIndexBaseline = directIndexPolicy.enabled;
       backup = backupStatus;
     } catch (cause) {
       error = cause instanceof ApiError ? cause.message : tr('common.error');
@@ -122,12 +135,21 @@
       gateMinQuality !== gateBaseline.min_quality || gateNote !== gateBaseline.note;
     const lowersMinimum = gateMinQuality === 'C' || gateMinQuality === 'D';
     if (gateChanged && lowersMinimum && !window.confirm(tr('admin.gate_warning'))) return;
+    const directIndexChanged =
+      directIndex !== null &&
+      (directIndexEnabled !== directIndexBaseline || directIndexNote.trim() !== '');
     busy = true;
     error = '';
     notice = '';
     try {
       await setDataFlow(policy);
       if (gateChanged) gate = await setGatePolicy(gateMinQuality, gateNote);
+      if (directIndexChanged) {
+        directIndex = await setDirectIndex(
+          directIndexEnabled,
+          directIndexNote.trim() || undefined,
+        );
+      }
       fourEyes = await setFourEyes(fourEyes.enabled);
       instanceBudget = await setInstanceBudget(Number(instanceBudgetValue));
       const values: Record<string, number> = {};
@@ -203,6 +225,39 @@
         {/if}
       </p>
     {/if}
+  </section>
+
+  <section class="panel">
+    <h2>{tr('admin.direct_index')}</h2>
+    <label class="check">
+      <input type="checkbox" bind:checked={directIndexEnabled} />
+      <span>{tr('admin.direct_index_enable')}</span>
+    </label>
+    <p class="hint">{tr('admin.direct_index_hint')}</p>
+    {#if directIndexEnabled}
+      <p class="warn" role="status">{tr('admin.direct_index_warning')}</p>
+    {/if}
+    {#if directIndex}
+      {#if directIndex.enabled && !directIndex.effective && directIndex.suspended_reason === 'four_eyes'}
+        <p class="warn" role="status">{tr('admin.direct_index_suspended')}</p>
+      {/if}
+      <p class="hint">
+        {#if directIndex.updated_at}
+          {tr('admin.direct_index_source', {
+            user: directIndex.updated_by ?? '—',
+            date: new Date(directIndex.updated_at).toLocaleString(),
+          })}
+        {:else}
+          {tr('admin.direct_index_default')}
+        {/if}
+      </p>
+    {/if}
+    <label class="block">
+      <span>{tr('admin.direct_index_note')}</span>
+      <input type="text" bind:value={directIndexNote} />
+    </label>
+    <p class="hint">{tr('admin.direct_index_note_hint')}</p>
+    <p class="hint"><a href="/admin/users">{tr('admin.direct_index_users_link')}</a></p>
   </section>
 
   <section class="panel">

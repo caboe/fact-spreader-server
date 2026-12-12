@@ -92,6 +92,9 @@ def _info(user: User) -> UserInfo:
         is_active=user.is_active,
         totp_enabled=user.totp_enabled,
         llm_budget_usd=float(user.llm_budget_usd),
+        direct_index_allowed=bool(user.direct_index_allowed),
+        direct_index_allowed_by=user.direct_index_allowed_by,
+        direct_index_allowed_at=user.direct_index_allowed_at,
     )
 
 
@@ -272,6 +275,22 @@ async def update_user(
     if user is None:
         raise AppError(404, "not_found", "The user does not exist.")
     _assert_can_manage(principal, user)
+    previous_direct_index = bool(user.direct_index_allowed)
+    next_direct_index = (
+        previous_direct_index if body.direct_index_allowed is None else body.direct_index_allowed
+    )
+    if next_direct_index != previous_direct_index and not principal.has("config:manage"):
+        # The flag changes who may approve documents; an unchanged value is allowed so a
+        # delegated manager can still edit other fields (PROTOCOL §8.5, D155).
+        raise AppError(
+            403,
+            "permission_denied",
+            "Changing direct indexing allowance needs config:manage.",
+        )
+    if next_direct_index != previous_direct_index:
+        user.direct_index_allowed = next_direct_index
+        user.direct_index_allowed_by = principal.user_id
+        user.direct_index_allowed_at = utcnow()
     roles = list(user.roles or []) if body.roles is None else body.roles
     permissions = list(user.permissions or []) if body.permissions is None else body.permissions
     previous_denied = set(user.denied_permissions or [])
@@ -345,6 +364,14 @@ async def update_user(
                 "roles": roles,
                 "permissions": permissions,
                 "denied_permissions": next_denied,
+                "direct_index_allowed": bool(user.direct_index_allowed),
+                "previous_direct_index_allowed": previous_direct_index,
+                "direct_index_allowed_by": user.direct_index_allowed_by,
+                "direct_index_allowed_at": (
+                    user.direct_index_allowed_at.isoformat()
+                    if user.direct_index_allowed_at is not None
+                    else None
+                ),
             },
             created_at=utcnow(),
         )

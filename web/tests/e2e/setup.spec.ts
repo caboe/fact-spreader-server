@@ -8,6 +8,7 @@ const SESSION = {
     email: 'admin@test.invalid',
     display_name: 'Admin',
     permissions: ['config:manage', 'users:manage'],
+    direct_index_allowed: false,
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
@@ -30,6 +31,7 @@ type OrganizationSetup = {
   overview_public: boolean;
   monthly_budget_usd: number | null;
   gate_min_quality: string | null;
+  direct_index_enabled: boolean;
 };
 
 type EmbeddingTest = {
@@ -137,6 +139,7 @@ async function mockSetup(
       overview_public?: boolean;
       monthly_budget_usd?: number;
       gate_min_quality?: string;
+      direct_index_enabled?: boolean;
     };
     state.status.organization_setup = {
       name: body.name,
@@ -145,6 +148,7 @@ async function mockSetup(
       overview_public: body.overview_public ?? false,
       monthly_budget_usd: body.monthly_budget_usd ?? null,
       gate_min_quality: body.gate_min_quality ?? null,
+      direct_index_enabled: body.direct_index_enabled ?? false,
     };
     state.status.steps.organization = true;
     state.status.next_step = 'provider';
@@ -350,21 +354,29 @@ test('the organization step offers B by default and sends the chosen gate minimu
 
   const wellGraded = page.getByRole('radio', { name: 'Only well-graded sources (B)' });
   const everyDocument = page.getByRole('radio', { name: 'Every document I approve (D)' });
+  const directIndex = page.getByLabel(
+    'Allow trusted accounts to index documents directly',
+  );
   await expect(page.getByText('Which documents may settle a verdict?')).toBeVisible();
   await expect(wellGraded).toBeChecked();
   await expect(everyDocument).not.toBeChecked();
+  await expect(directIndex).not.toBeChecked();
 
   // Choosing D sends the value with the rest of the organization step.
   await page.getByLabel('Instance name').fill('Fact Spreader Test');
   await everyDocument.check();
+  await directIndex.check();
+  await expect(page.getByText(/without editorial review/)).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByLabel('Provider name')).toBeVisible();
   expect(state.status.organization_setup?.gate_min_quality).toBe('D');
+  expect(state.status.organization_setup?.direct_index_enabled).toBe(true);
 
-  // Going back to the finished step shows the saved choice again.
+  // Going back to the finished step shows the saved choices again.
   await page.getByRole('button', { name: /^Organization/ }).click();
   await expect(everyDocument).toBeChecked();
   await expect(wellGraded).not.toBeChecked();
+  await expect(directIndex).toBeChecked();
 });
 
 test('a signed-in user without config:manage sees no setup content', async ({ page }) => {

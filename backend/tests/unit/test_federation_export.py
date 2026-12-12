@@ -158,6 +158,23 @@ def _exported_document() -> SimpleNamespace:
     )
 
 
+async def test_a_local_direct_approval_is_exported_as_an_editorial_one() -> None:
+    """The peer protocol has no direct value yet, so the local method never leaks (D155)."""
+    document = _exported_document()
+    document.approval_method = "direct"
+    bundle = await build_bundle(  # type: ignore[arg-type]
+        document,
+        None,
+        instance=SimpleNamespace(id="inst_own"),
+        settings=_settings(),
+        session=SimpleNamespace(),
+    )
+    assert document.approval_method == "direct"
+    assert bundle.document.approval.method == "editor"
+    assert bundle.approval.method == "editor"
+    assert bundle.document.approval.note is None
+
+
 async def test_the_bundle_carries_no_approver_identity_and_no_internal_note() -> None:
     """FED-14: the export leaked ``editorial:usr_…`` in the grade basis and the note."""
     bundle = await build_bundle(  # type: ignore[arg-type]

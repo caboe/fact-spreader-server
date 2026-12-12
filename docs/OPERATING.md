@@ -165,6 +165,18 @@ without it the instance keeps `B`. A change re-gates nothing by itself: stored r
 the `gate.min_quality` they were computed with until they are re-checked, and the semantic
 cache is scoped by the value.
 
+Direct indexing is an instance mode plus a per-account flag, also stored in the database
+and never an environment variable. An administrator sets the mode through
+`GET`/`PUT /v1/config/direct-index`, the setup wizard's organisation step or
+`app.cli bootstrap --direct-index`; the account flag is set through
+`PATCH /v1/users/{id}` with `direct_index_allowed` and requires `config:manage` in
+addition to `users:manage`. The mode is off by default and no account starts enabled.
+Four-eyes suspends the effective mode without clearing the stored value, and the account
+needs TOTP and `documents:submit` before it can direct-index. Turning the mode or the flag
+off, or resetting TOTP, stops new direct approvals immediately; approved or queued documents
+keep their index jobs. A local direct approval is exported to peers as `editor` until the
+federation protocol adds a `direct` value. See PROTOCOL §8.5 and D155.
+
 ## Operations overview
 
 The admin overview shows the number of documents currently indexing, the number whose
@@ -176,8 +188,10 @@ larger. These are read-only signals; there is no webhook or email channel.
 ## Audit log
 
 The admin **Audit log** page lists who changed what and when: approvals, rejections,
-re-indexes, retention runs, four-eyes, gate-minimum (`gate_min_quality_changed`) and budget
-changes, API-key events and setup. Filter
+re-indexes, retention runs, four-eyes, gate-minimum (`gate_min_quality_changed`),
+direct-index (`direct_index_changed`, `user_updated` with `direct_index_allowed` and
+`document_approved` with `approval_method = "direct"`) and budget changes, API-key events
+and setup. Filter
 by action, actor or object type; the table pages through the newest entries first. Detail
 keys that look like secrets (`password`, `secret`, `token`, `hash`, bare `key`) are removed
 before the response; document content is never part of an audit row. Rows follow the audit

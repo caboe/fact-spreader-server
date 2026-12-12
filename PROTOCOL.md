@@ -66,6 +66,14 @@ carries a subset of its owner's permissions and never more.
   to the permission: a bearer key cannot clear a factor or reset a credential. Both check
   that the target holds no permission the caller lacks.
 - Password login is local only; there is no SSO in v1.
+- Direct indexing is an instance policy plus a per-account enablement, **not** a
+  permission: `GET`/`PUT /v1/config/direct-index` (`config:manage`) read and set the
+  mode, and `PATCH /v1/users/{user_id}` with `direct_index_allowed`
+  (`users:manage` plus `config:manage`) enables one account. No role template contains
+  it, and the first administrator does not have it by default. The account must have TOTP;
+  the mode is suspended while four-eyes is on and is off by default. `GET /v1/instance`
+  reports the effective mode in `features.direct_index`; `GET /api/auth/session` reports
+  the account's `direct_index_allowed`. See §8.5.
 
 `GET /v1/permissions` (`users:manage`) returns the permission catalog the admin console
 edits from, in the order of the table above:
@@ -110,6 +118,7 @@ creation.
 | Editor lists | `GET /v1/editor/contradictions`, `GET /v1/editor/gaps` | bearer/session | `documents:review` (methodology also for contradictions) |
 | Usage | `/v1/usage…` | bearer/session | own / `usage:read` |
 | Permission catalog | `GET /v1/permissions` | bearer/session | `users:manage` |
+| Operator configuration | `/v1/config…`, including `GET`/`PUT /v1/config/gate` (§2.5) | bearer/session | `config:manage` |
 | Devices | `/v1/devices…` | session preferred, bearer allowed | own |
 | Federation export | `/v1/federation…` | Ed25519 request signature | peer with `serve` enabled (§17) |
 | Internal gateway | `/internal/llm/v1…` | internal key | service consumer |
@@ -177,7 +186,8 @@ same rule; the full run may replace it.
 Effective grade resolution, in order: per-document override → local list → shipped list
 (`methodology/publishers.json`) → `D`. `disputed: true` caps an entry at `C`. The result
 stores the basis that applied at retrieval time, so later list changes never silently
-alter a stored verdict. The default gate minimum is `B`.
+alter a stored verdict. The default gate minimum is `B`; the instance value is set through
+`PUT /v1/config/gate` (§2.5, "Gate minimum setting") and never changes a stored grade.
 
 ### 2.5 Gate, contradiction and recency rules (normative)
 
@@ -233,6 +243,43 @@ verification/audit call, never delegated to a model:
 Every downgrade records the original proposed verdict in the internal audit log; the
 public result shows only the final verdict, the gate block and the warning. The public
 `gate.independent_sources` counts the distinct qualifying independence keys actually used.
+
+**Gate minimum setting.** `gate.min_quality` is the instance's configured gate minimum at
+the time the statement was gated. It is read once per check job, so every statement of one
+result uses the same value. Both endpoints require `config:manage`:
+
+```
+GET /v1/config/gate
+200 {"min_quality": "B", "default_min_quality": "B", "updated_at": null, "updated_by": null}
+
+PUT /v1/config/gate
+{"min_quality": "D", "note": "private instance; every approved document is trusted alike"}
+200 {"min_quality": "D", "default_min_quality": "B", "updated_at": "2026-12-12T09:00:00Z", "updated_by": "usr_…"}
+```
+
+- `min_quality` is `A`, `B`, `C` or `D`; anything else is `422 validation_error`. `note`
+  is optional, at most 500 characters, and is stored in the audit row only.
+- A fresh instance and an instance that never saved the setting use `B`; `updated_at` and
+  `updated_by` are then `null`. `updated_by` is the id of the user who saved the value.
+- The first-run setup sets the same value: `POST /api/setup/organization` accepts an
+  optional `gate_min_quality` (`A`–`D`). Omitted, the instance keeps `B` and nothing is
+  written. Given, it is stored exactly like a `PUT` here, with the same audit row
+  (`note = "first-run setup"`, actor the setup administrator); revisiting the step with an
+  unchanged value writes no further row. The wizard UI offers `B` (preselected) and `D`.
+  `python -m app.cli bootstrap --gate-min-quality <grade>` sets it on the CI path, with the
+  audit row attributed to the system; without the flag the instance keeps `B`.
+- A `PUT` with the current value changes nothing and writes no audit row. Any other `PUT`
+  writes one `gate_min_quality_changed` audit row with `min_quality`,
+  `previous_min_quality` and the note.
+- The setting changes no stored grade, no document and no stored result. It enqueues no
+  re-index and no re-check. New checks (including the full check behind a fast-mode
+  request), manual re-checks (§7.4) and the re-checks triggered by approval or withdrawal
+  (§8.5) use the value current when their job starts.
+- The value is part of `pipeline.config_hash` (§3.5). A semantic-cache entry is reused
+  only by a check under the same gate minimum, so a preliminary cache hit never carries a
+  verdict gated under another value.
+- It does not lower the adoption floor of federation (§17.6): `auto` never applies below
+  grade `B` or the gate minimum, whichever is stricter.
 
 ### 2.6 Stance and statement classification
 
@@ -684,10 +731,11 @@ results are durable; a reconnect can always rebuild the view from the result.
 - `submitted_by`, `approval.approved_by`, raw context data and `quality:read` fields are
   present only for the submitter or a caller with `documents:review` or `quality:read`.
 - `approval` is `{"approved_at": …, "approved_by": "usr_…", "note": null}` when approved.
-  For an imported document it additionally carries `method` (`editor` or `peer_adoption`)
-  and `peer_instance_id`. The peer's approval time is the top-level `peer_approved_at`
-  because it exists before the local approval; the peer's approver identity is never
-  transferred.
+  `method` is `editor` for a local editorial approval, `direct` for a local direct
+  indexing approval, or `peer_adoption` for an import approved by the peer's
+  `approval_mode = auto` policy. A `direct` approval records the submitter as
+  `approved_by`; the peer's approval time is the top-level `peer_approved_at` because it
+  exists before the local approval, and the peer's approver identity is never transferred.
 - `peer_summary` is the peer's generated description of an imported document and is
   returned only to callers with `documents:review`. It is a description, never document
   text and never an evidence passage.
@@ -1442,9 +1490,15 @@ JSON (URL or pasted text):
     "language": null,
     "source_quality_override": null
   },
-  "batch_id": null
+  "batch_id": null,
+  "license_confirmed": false
 }
 ```
+
+`license_confirmed` is the submitter's explicit confirmation that the licence permits this
+use. It is optional and defaults to `false`; direct indexing requires `true`, and without
+it the document follows the normal editorial queue. Existing clients that omit it keep
+working.
 
 Multipart: `payload` (JSON) plus `file`; `input.type` is `file` or `image`.
 
@@ -1455,9 +1509,17 @@ Response `202`:
   "document": {"…": "Document"},
   "job": {"…": "Job"},
   "estimate": {"pages": 12, "figures": 3, "vision_calls": 3, "estimated_usd": 0.04, "exceeds_budget": false},
-  "duplicate_of": null
+  "duplicate_of": null,
+  "direct_index": {"applied": false, "reason": "mode_disabled"}
 }
 ```
+
+`direct_index` reports whether the document was approved at upload under §8.5.
+`applied = true` means the document is `approved` and an index job is queued;
+`applied = false` names the first condition that failed (for example
+`not_allowed`, `totp_required`, `four_eyes`, `license_not_confirmed`, `duplicate`,
+`force_not_supported`, `source_quality_override` or `blocking_warning`). A missing
+`direct_index` or a `null` reason is never interpreted as an approval.
 
 A duplicate may return `200` with `document.state = duplicate` and `duplicate_of = doc_…`
 instead of creating a new version. The editor can still submit it explicitly with
@@ -1543,6 +1605,76 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
   count check and the cap. A filtered delete writes one summary audit row on top of the
   per-document `document_deleted` rows and never touches a corpus document.
 
+#### Direct indexing
+
+A local submission can be approved at upload without an editor when the instance mode and
+the submitter's account are both enabled. The mode is set through
+`PUT /v1/config/direct-index` (`config:manage`):
+
+```
+GET /v1/config/direct-index
+200 {"enabled": false, "effective": false, "suspended_reason": null,
+     "updated_at": null, "updated_by": null}
+
+PUT /v1/config/direct-index
+{"enabled": true, "note": "trusted newsroom"}
+200 {"enabled": true, "effective": true, "suspended_reason": null,
+     "updated_at": "2026-12-12T09:00:00Z", "updated_by": "usr_…"}
+```
+
+`effective` is `enabled and not four_eyes`; `suspended_reason` is `"four_eyes"` or
+`null`. A `PUT` with the current value is a no-op without an audit row; any other change
+writes one `direct_index_changed` audit row with `enabled`, `previous_enabled`,
+`effective_after`, `suspended_reason` and the optional `note` (at most 500 characters,
+stored in the audit row only). Enabling the mode while four-eyes is on is accepted and
+audited but is not effective; there is no environment variable.
+
+The per-account enablement is `direct_index_allowed` on the user. `UserInfo` exposes it
+with `direct_index_allowed_by` and `direct_index_allowed_at`; `PATCH /v1/users/{id}`
+accepts `{"direct_index_allowed": true}`. A change requires `config:manage` in addition
+to the route's `users:manage`; an unchanged value does not, so a delegated user manager can
+still save other fields on an enabled account. No role template contains the flag and the
+first administrator does not have it by default.
+
+Direct indexing applies only when all of the following hold:
+
+- the mode is effective;
+- `user.direct_index_allowed = true` and `user.totp_enabled = true`;
+- the body has `license_confirmed = true`;
+- `force` is false;
+- the document is not a duplicate (`state != "duplicate"` and `duplicate_of` is null);
+- the state is `ready` or `warning` and every warning code is in the allowlist
+  `low_source_grade` or `unsupported_language`; any other code, including a future one,
+  blocks;
+- `source_quality_basis.source` is not `document_override`; a submitter's grade override
+  is an editorial act and stays in the queue.
+
+Figures do not block. The figure description keeps `editor_checked = false`; a passage that
+relies on it keeps the `figure_unchecked` / `relies_on_figure_description` warning of
+§3.11. The exact `content_hash` duplicate check runs before the document is created; the
+near-duplicate heuristic named in §8.9 is not implemented. `force = true` is an editorial
+duplicate override and never direct-indexes.
+
+A refused direct decision does not reject the upload: the document is created normally and
+stays in the editorial queue, and `direct_index.reason` names the first failed condition
+(§8.1). The reasons are `mode_disabled`, `four_eyes`, `not_allowed`, `totp_required`,
+`license_not_confirmed`, `force_not_supported`, `duplicate`, `not_eligible_state`,
+`source_quality_override` and `blocking_warning`.
+
+When it applies, the document is set to `approved` with `approved_by` the submitter,
+`approved_at` now and `approval.method = "direct"`; the normal `document_index` job is
+queued; the change log gets the approval row; and one `document_approved` audit row records
+`approval_method = "direct"`, `direct_index = true`, `license_confirmed = true`, the
+source grade, the warning codes, the passed duplicate check, the administrator who enabled
+the account and the administrator who set the mode. The source grade stays the
+publisher-resolved grade; no `document_override` is recorded. Indexing remains
+asynchronous: the document is citable only in `indexed`.
+
+The mode, the account flag and TOTP are read at request time. Turning the mode off, revoking
+the flag or resetting TOTP stops new direct approvals immediately; documents already
+approved or queued keep their jobs. Only local submissions are eligible; federation imports
+use §17.6. Withdrawal and reparse stay `documents:review` actions in this version.
+
 ### 8.6 Review queue
 
 `GET /v1/review/queue` (`documents:review`) returns `data: [Document]`, `counts`, `total`,
@@ -1602,7 +1734,7 @@ again, so a partial previous insert cannot duplicate the document.
 
 | Part | Content |
 | --- | --- |
-| `payload` | JSON: common metadata, `license`, `redistribution`, `domain_tags`, `publisher`, per-file `overrides` keyed by filename, `urls`, `force` |
+| `payload` | JSON: common metadata, `license`, `redistribution`, `domain_tags`, `publisher`, per-file `overrides` keyed by filename, `urls`, `force`, `license_confirmed` |
 | `files` | zero or more uploaded files |
 | `archive` | optional ZIP; expanded with ZIP-bomb, path-traversal and symlink protection |
 | `metadata_file` | optional CSV/JSON sidecar with per-file metadata |
@@ -1614,7 +1746,8 @@ Response `202`:
   "batch": {
     "id": "bch_…",
     "state": "estimating",
-    "counts": {"total": 0, "ready": 0, "warning": 0, "duplicate": 0, "failed": 0},
+    "counts": {"total": 0, "ready": 0, "warning": 0, "duplicate": 0, "failed": 0,
+               "approved": 0, "direct_indexed": 0},
     "estimated_usd": 0.0,
     "budget_remaining_usd": 12.4,
     "files": [],
@@ -1629,9 +1762,22 @@ Response `202`:
 - Every file is a document; one failure does not fail the batch. Duplicates are detected
   within the batch and against the corpus. A ZIP that needed sanitising gets the warning
   `zip_sanitized`.
-- Each `files` entry is `{"document_id", "filename", "state", "warnings", "duplicate_of"}`.
+- Each `files` entry is
+  `{"document_id", "filename", "state", "warnings", "duplicate_of", "direct_indexed"}`.
   For a `duplicate` file `duplicate_of` names the document that already holds the content,
-  so the UI can open it; for any other state it is `null`.
+  so the UI can open it; for any other state it is `null`. `direct_indexed` is true only
+  for a file this batch approved directly under §8.5.
+- `license_confirmed` applies to the whole batch, matching the existing batch approval
+  form. A batch with `force = true` is an editorial duplicate override: no file is
+  direct-indexed and every successful file stays in the queue.
+- With direct indexing effective, each clean, licensed file is approved at upload; the
+  warning allowlist of §8.5 applies per file. A duplicate or a blocking warning keeps that
+  file in the queue while the other files continue. `counts.approved` counts
+  approved/indexing/indexed files; `counts.direct_indexed` counts the subset of those
+  states with `approval.method = "direct"`.
+- The batch state is `done` when no file is pending and none failed, `partial` when at
+  least one failed, and `ready` otherwise. Pending means `received`, `ready`,
+  `warning` or `parsed`.
 - Cost estimate rules: pages, figures and vision calls are estimated before processing; the
   batch does not start if the estimate exceeds the remaining budget, unless the caller has
   the budget and confirms with `"accept_estimate": true` (still bounded by the actual
@@ -2333,7 +2479,9 @@ verifies the excerpt rather than the whole document.
 - A withdrawn or deleted document is `410 document_withdrawn`; the tombstone is the signal,
   not the bundle.
 - The approving person's identity is never included. `approval.method` is `editor` or
-  `peer_adoption`.
+  `peer_adoption`. A local direct indexing approval (§8.5) is exported as `editor` in this
+  version: the protocol has no `direct` value, and the peer sees an approval by this
+  instance. A future protocol version may add the distinction additively.
 
 ### 17.5 Peer management
 
@@ -2370,9 +2518,9 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 - `approval_mode` is `review` (default) or `auto`; see §17.6. Setting `auto` while the
   effective four-eyes setting is on is `409 four_eyes_required`. Turning four-eyes on later
   suspends `auto` with a warning and does not approve anything retroactively.
-- `trust_cap` is an absolute grade, not a delta; it defaults to `B`, the gate minimum, so a
-  new peer cannot contribute A-graded evidence until the editor raises the cap deliberately.
-  See §17.6.
+- `trust_cap` is an absolute grade, not a delta; it defaults to `B`, the default gate
+  minimum, so a new peer cannot contribute A-graded evidence until the editor raises the
+  cap deliberately. See §17.6.
 - Removing a peer stops future pulls but keeps every imported document, its provenance and
   its results. To remove the content, the editor withdraws the documents normally.
 
@@ -2431,7 +2579,8 @@ For each change:
    - the effective four-eyes setting is on (§8.5);
    - the bundle is `metadata_only`;
    - the document is a duplicate (§17.6, "Duplicates");
-   - the effective grade is below the instance's gate minimum (`B` by default);
+   - the effective grade is below the adoption floor: grade `B` or the instance's gate
+     minimum (§2.5), whichever is stricter. A gate minimum below `B` does not lower it;
    - the peer is blocked or its identity changed during the run;
    - the document was locally rejected or withdrawn (it returns to the queue for an
      editor; adoption never overrides a local editorial decision);

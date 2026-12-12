@@ -175,6 +175,8 @@ async def login(
             "email": user.email,
             "display_name": user.display_name,
             "permissions": sorted(permissions),
+            # The direct mode is the instance side; this is the account side (D155).
+            "direct_index_allowed": bool(user.direct_index_allowed),
         },
         "csrf_token": csrf,
         "totp_setup_required": setup_required,
@@ -214,9 +216,8 @@ async def session_info(
         ).scalar_one_or_none()
         if row is not None and row.revoked_at is None:
             csrf = row.csrf_token
-    effective = effective_permissions(
-        await session.get(User, principal.user_id)  # type: ignore[arg-type]
-    )
+    user = await session.get(User, principal.user_id)
+    effective: frozenset[str] = effective_permissions(user) if user is not None else frozenset()
     pending = totp_required(effective) and principal.totp_pending
     if pending:
         effective = effective - TOTP_REQUIRED_PERMISSIONS
@@ -226,6 +227,7 @@ async def session_info(
             "email": principal.email,
             "display_name": principal.display_name,
             "permissions": sorted(effective),
+            "direct_index_allowed": bool(user.direct_index_allowed) if user else False,
         },
         "csrf_token": csrf,
         "totp_setup_required": pending,

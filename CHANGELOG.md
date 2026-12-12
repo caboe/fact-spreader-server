@@ -4,9 +4,8 @@
 
 The web application follows the v1.0 design requirements: a light, editorial design system
 with a shared application shell, self-hosted fonts and a redesigned editorial queue. The
-slice is presentation only; no endpoint, request body, permission, schema or migration
-changes.
-
+design slice is presentation only; no endpoint, request body, permission, schema or
+migration changes.
 
 The gate minimum is configurable per instance: the minimum source grade a passage needs to
 count toward the gate (`A`–`D`, default `B`) is an audited instance setting, chosen in
@@ -15,6 +14,11 @@ scopes the semantic cache; stored grades and existing results do not change. The
 endpoint is a minor release, so the version bump happens in the release commit
 (`docs/RELEASING.md`).
 
+Direct indexing lets an administrator enable an instance mode and then named accounts to
+approve their own clean, licensed uploads without an editorial click. Both keys are off by
+default, every change is audited, four-eyes suspends the mode, and the warning allowlist
+stays fail-closed. A migration adds the instance and user columns; no existing document,
+result or account is changed. The new endpoints make this a minor release.
 
 ### Added
 
@@ -35,7 +39,26 @@ endpoint is a minor release, so the version bump happens in the release commit
   `app.cli bootstrap --gate-min-quality` sets it on the CI path. Every change is audited as
   `gate_min_quality_changed` with the previous value, and every statement records the value
   it was checked with in `gate.min_quality`.
-
+- Direct indexing: `GET` and `PUT /v1/config/direct-index` (`config:manage`) read and
+  update the instance mode, the setup wizard offers it in the organisation step and
+  `app.cli bootstrap --direct-index` sets it on the CI path. The per-account flag is
+  `direct_index_allowed` on `PATCH /v1/users/{id}` (`users:manage` plus
+  `config:manage` for a change), with `direct_index_allowed_by` and
+  `direct_index_allowed_at`. Every mode change writes `direct_index_changed` and every
+  approval writes `document_approved` with `approval_method = "direct"`.
+- A clean, licensed submission is approved at upload when the mode is effective, the
+  account flag and TOTP are on, the licence is confirmed, the content is not a duplicate,
+  `force` is false, the state is `ready`/`warning`, no source-quality override is set
+  and every warning is in the allowlist `low_source_grade` / `unsupported_language`.
+  Otherwise the document stays in the editorial queue and the response names the first
+  failed condition.
+- Batch upload accepts the same `license_confirmed` confirmation, reports per-file
+  `direct_indexed`, and counts `approved` and `direct_indexed`. The batch state is
+  `done` when no file is pending and none failed, `partial` when one failed, and
+  `ready` otherwise.
+- The setup wizard, admin settings, admin users, submit page and editorial detail expose
+  the mode, the account switch, the licence confirmation, the direct badge and the
+  suspension. Copy is translated into en, de, fr and es.
 
 ### Changed
 
@@ -64,6 +87,17 @@ endpoint is a minor release, so the version bump happens in the release commit
   lower gate minimum does not auto-admit peer documents.
 - The semantic cache is scoped by the gate minimum, so a result computed under one value is
   not served as a preliminary hit under another. Existing entries are backfilled with `B`.
+- A direct approval records `approval.method = "direct"` locally and the submitter as
+  `approved_by`; the publisher-resolved source grade is kept and no editorial
+  `document_override` is written. Withdrawal and reparse remain `documents:review`
+  actions in this version.
+- Federation exports a local direct approval as `method = "editor"`, because the peer
+  protocol has only `editor` and `peer_adoption`.
+- Four-eyes review suspends the stored direct-index mode while it is on and records
+  `suspended_direct_index` in the `four_eyes_changed` audit row; turning four-eyes off
+  resumes the mode without a second mode audit row.
+- An account flag is not a permission: the catalog, role templates and
+  `all_permissions()` are unchanged, and the first administrator starts with the flag off.
 
 ### Removed
 

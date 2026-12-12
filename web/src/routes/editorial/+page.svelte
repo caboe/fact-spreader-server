@@ -1160,6 +1160,9 @@
                           {#if document.approval_preselected}
                             · <span class="meta-accent">{tr('editorial.preselected')}</span>
                           {/if}
+                          {#if document.approval?.method === 'direct'}
+                            · <span class="meta-approved">{tr('editorial.direct_badge')}</span>
+                          {/if}
                         </span>
                       </button>
                       {#if ['approved', 'indexing', 'indexed'].includes(document.state)}
@@ -1194,6 +1197,9 @@
                 <div class="detail-badges">
                   {#if detail.duplicate_of}
                     <span class="status-badge" data-tone="accent">{tr('editorial.duplicate_title')}</span>
+                  {/if}
+                  {#if detail.approval?.method === 'direct'}
+                    <span class="status-badge" data-tone="approved">{tr('editorial.direct_badge')}</span>
                   {/if}
                   <span class="detail-version">{tr('editorial.version')} {detail.version}</span>
                 </div>
@@ -1284,6 +1290,30 @@
                   <dt>{tr('editorial.state')}</dt>
                   <dd>{stateLabel(detail.state)}</dd>
                 </div>
+                {#if detail.approval}
+                  <div class="meta-row">
+                    <dt>{tr('editorial.approval')}</dt>
+                    <dd>
+                      {#if detail.approval.method === 'direct'}
+                        {tr('editorial.approved_directly')}
+                      {:else if detail.approval.method === 'peer_adoption'}
+                        {tr('editorial.approved_peer')}
+                      {:else}
+                        {tr('editorial.approved_by', { user: detail.approval.approved_by })}
+                      {/if}
+                    </dd>
+                  </div>
+                  <div class="meta-row">
+                    <dt>{tr('editorial.approved_at')}</dt>
+                    <dd>{new Date(detail.approval.approved_at).toLocaleString()}</dd>
+                  </div>
+                  {#if detail.approval.note}
+                    <div class="meta-row">
+                      <dt>{tr('editorial.note')}</dt>
+                      <dd>{detail.approval.note}</dd>
+                    </div>
+                  {/if}
+                {/if}
                 {#if detail.via_instance_id}
                   <div class="meta-row">
                     <dt>{tr('editorial.origin')}</dt>
@@ -2025,6 +2055,10 @@
   }
   .meta-accent {
     color: var(--accent);
+    font-weight: 600;
+  }
+  .meta-approved {
+    color: var(--approved-text);
     font-weight: 600;
   }
   .quality-badge {

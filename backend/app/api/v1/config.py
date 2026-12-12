@@ -24,6 +24,8 @@ from app.contracts.api import (
     CapabilityProbeRequest,
     ChecklistOverrideRequest,
     DataFlowPolicy,
+    DirectIndexPolicy,
+    DirectIndexPolicyRequest,
     FourEyesRequest,
     FourEyesStatus,
     GatePolicy,
@@ -74,6 +76,7 @@ from app.rendering.sample import CLAIM as SAMPLE_CLAIM
 from app.rendering.sample import sample_result
 from app.services import (
     backup_status,
+    direct_index,
     four_eyes,
     gate_policy,
     instance_budget,
@@ -423,6 +426,40 @@ async def set_gate_policy(
         actor_id=principal.user_id,
     )
     return _gate_policy_model(state)
+
+
+def _direct_index_model(state: direct_index.DirectIndexPolicy) -> DirectIndexPolicy:
+    return DirectIndexPolicy(
+        enabled=state.enabled,
+        effective=state.effective,
+        suspended_reason=state.suspended_reason,
+        updated_at=state.updated_at,
+        updated_by=state.updated_by,
+    )
+
+
+@router.get("/direct-index", response_model=DirectIndexPolicy)
+async def get_direct_index(
+    request: Request, principal: ConfigManage, session: SessionDep
+) -> DirectIndexPolicy:
+    return _direct_index_model(await direct_index.read_policy(session, request.app.state.settings))
+
+
+@router.put("/direct-index", response_model=DirectIndexPolicy)
+async def set_direct_index(
+    body: DirectIndexPolicyRequest,
+    request: Request,
+    principal: ConfigManage,
+    session: SessionDep,
+) -> DirectIndexPolicy:
+    state = await direct_index.set_enabled(
+        session,
+        request.app.state.settings,
+        enabled=body.enabled,
+        note=body.note,
+        actor_id=principal.user_id,
+    )
+    return _direct_index_model(state)
 
 
 @router.get("/four-eyes", response_model=FourEyesStatus)

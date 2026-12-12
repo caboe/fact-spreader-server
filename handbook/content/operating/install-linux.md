@@ -349,13 +349,21 @@ walks through:
 
 1. the admin account,
 2. TOTP enrolment,
-3. organization name, contact, instance budget and the **minimum source grade** for a
-   verdict (`B` by default; see [Verdicts](../../verdicts/#the-gate)),
+3. organization name, contact, instance budget, the **minimum source grade** for a
+   verdict (`B` by default; see [Verdicts](../../verdicts/#the-gate)) and the
+   **direct indexing** mode (off by default; see below),
 4. the provider test, once with use `chat` and once with use `embedding`; the step stays
    open until both have answered, and one provider may be tested once per use,
 5. model assignments: the embedding model must pass the embedding test first, which sends two
    synthetic sentences and checks that the vector has `EMBEDDING_DIM` dimensions,
 6. a moderation test.
+
+**Direct indexing** is off. The checkbox in the organization step allows trusted accounts to
+approve their own clean, licensed uploads without an editorial click; it does not enable any
+account by itself. After setup, turn on the instance mode under **Admin → Settings** and
+enable named accounts under **Admin → Users**. Four-eyes review suspends the mode while it
+is on. The two keys, the warning allowlist and the editorial consequences are described in
+[The editorial queue](../editorial/#direct-indexing).
 
 Until setup is complete, the API refuses checks, research, chat, document submission and
 editorial actions with `503 setup_required`, and the web application sends the administrator

@@ -59,6 +59,16 @@ async def set_four_eyes(
             .scalars()
             .all()
         )
+    detail: dict[str, object] = {
+        "enabled": enabled,
+        "previous_enabled": previous.enabled,
+        "previous_source": previous.source,
+        "suspended_auto_peers": suspended,
+    }
+    if enabled and instance.direct_index_enabled:
+        # The stored mode stays on; the request-time policy reports the suspension, and
+        # turning four-eyes off resumes it without a second direct-index audit row.
+        detail["suspended_direct_index"] = True
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -67,12 +77,7 @@ async def set_four_eyes(
             action="four_eyes_changed",
             object_type="instance",
             object_id=instance.id,
-            detail={
-                "enabled": enabled,
-                "previous_enabled": previous.enabled,
-                "previous_source": previous.source,
-                "suspended_auto_peers": suspended,
-            },
+            detail=detail,
             created_at=utcnow(),
         )
     )

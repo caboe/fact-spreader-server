@@ -623,3 +623,105 @@ async def test_the_organization_step_sets_the_gate_minimum_once_and_prefills_it(
                 ).scalars()
             )
         assert len(audits) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_organization_step_sets_direct_index_once_and_prefills_it(app: Any) -> None:
+    await _empty_database(app)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as public:
+        created = await public.post(
+            "/api/setup/admin",
+            json={
+                "token": SETUP_TOKEN,
+                "email": ADMIN_EMAIL,
+                "password": ADMIN_PASSWORD,
+                "display_name": "Operator",
+            },
+        )
+        assert created.status_code == 201, created.text
+        secret = created.json()["totp_secret"]
+        confirmed = await public.post(
+            "/api/setup/admin/totp",
+            json={"token": SETUP_TOKEN, "code": pyotp.TOTP(secret).now()},
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        login = await _login(public, ADMIN_EMAIL, ADMIN_PASSWORD, pyotp.TOTP(secret).now())
+        assert login.status_code == 200, login.text
+        headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+
+        # Omitting the field keeps the mode off and audits nothing.
+        omitted = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test"},
+        )
+        assert omitted.status_code == 200, omitted.text
+        assert omitted.json()["organization_setup"]["direct_index_enabled"] is False
+        async with app.state.db.session_factory() as session:
+            instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+            admin_id = str(
+                (
+                    await session.execute(select(User.id).where(User.email == ADMIN_EMAIL))
+                ).scalar_one()
+            )
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                    )
+                ).scalars()
+            )
+        assert instance.direct_index_enabled is False
+        assert audits == []
+
+        saved = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test", "direct_index_enabled": True},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["organization_setup"]["direct_index_enabled"] is True
+        async with app.state.db.session_factory() as session:
+            instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                    )
+                ).scalars()
+            )
+        assert instance.direct_index_enabled is True
+        assert len(audits) == 1
+        assert audits[0].detail == {
+            "enabled": True,
+            "previous_enabled": False,
+            "effective_after": True,
+            "suspended_reason": None,
+            "note": "first-run setup",
+        }
+        assert audits[0].actor_id == admin_id
+
+        status = await public.get("/api/setup/status")
+        assert status.status_code == 200, status.text
+        assert status.json()["organization_setup"]["direct_index_enabled"] is True
+        policy = await public.get("/v1/config/direct-index")
+        assert policy.json()["enabled"] is True
+        assert policy.json()["updated_by"] == admin_id
+
+        # Re-saving the step with the same choice is a no-op: no second audit row.
+        again = await public.post(
+            "/api/setup/organization",
+            headers=headers,
+            json={"name": "Fact Spreader Test", "direct_index_enabled": True},
+        )
+        assert again.status_code == 200, again.text
+        async with app.state.db.session_factory() as session:
+            audits = list(
+                (
+                    await session.execute(
+                        select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                    )
+                ).scalars()
+            )
+        assert len(audits) == 1

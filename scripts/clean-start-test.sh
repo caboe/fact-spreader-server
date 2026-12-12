@@ -6,19 +6,26 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 PROJECT="fs-clean-test-$$"
 OVERRIDE=".local/clean-start.compose.yml"
+# The defaults are the acceptance ports; an environment with another compose project on
+# them can move the disposable stack without touching that project.
+CLEAN_POSTGRES_PORT="${CLEAN_POSTGRES_PORT:-15433}"
+CLEAN_REDIS_PORT="${CLEAN_REDIS_PORT:-16380}"
+CLEAN_BACKEND_PORT="${CLEAN_BACKEND_PORT:-18001}"
+CLEAN_LIGHTRAG_PORT="${CLEAN_LIGHTRAG_PORT:-19622}"
+CLEAN_CADDY_PORT="${CLEAN_CADDY_PORT:-18444}"
 mkdir -p .local
-cat > "$OVERRIDE" <<'YAML'
+cat > "$OVERRIDE" <<YAML
 services:
   postgres:
-    ports: !override ["127.0.0.1:15433:5432"]
+    ports: !override ["127.0.0.1:${CLEAN_POSTGRES_PORT}:5432"]
   redis:
-    ports: !override ["127.0.0.1:16380:6379"]
+    ports: !override ["127.0.0.1:${CLEAN_REDIS_PORT}:6379"]
   backend:
-    ports: !override ["127.0.0.1:18001:8000"]
+    ports: !override ["127.0.0.1:${CLEAN_BACKEND_PORT}:8000"]
   lightrag:
-    ports: !override ["127.0.0.1:19622:9621"]
+    ports: !override ["127.0.0.1:${CLEAN_LIGHTRAG_PORT}:9621"]
   caddy:
-    ports: !override ["127.0.0.1:18444:443"]
+    ports: !override ["127.0.0.1:${CLEAN_CADDY_PORT}:443"]
 YAML
 COMPOSE=(docker compose -p "$PROJECT" -f docker-compose.yml -f "$OVERRIDE")
 cleanup() { "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; }
@@ -27,13 +34,13 @@ if [[ "${KEEP:-0}" == "1" ]]; then echo "keeping project $PROJECT for inspection
 echo "starting an empty project ($PROJECT)"
 "${COMPOSE[@]}" up -d --no-build postgres redis backend worker lightrag caddy
 for _ in $(seq 1 120); do
-  if curl -fsS http://127.0.0.1:18001/healthz >/dev/null 2>&1; then break; fi
+  if curl -fsS "http://127.0.0.1:${CLEAN_BACKEND_PORT}/healthz" >/dev/null 2>&1; then break; fi
   sleep 1
 done
-curl -fsS http://127.0.0.1:18001/healthz >/dev/null
+curl -fsS "http://127.0.0.1:${CLEAN_BACKEND_PORT}/healthz" >/dev/null
 
 cd "$ROOT"
-PYTHONPATH=backend CLEAN_BASE_URL=http://127.0.0.1:18001 backend/.venv/bin/python - <<'PY'
+PYTHONPATH=backend CLEAN_BASE_URL="http://127.0.0.1:${CLEAN_BACKEND_PORT}" backend/.venv/bin/python - <<'PY'
 import os
 import time
 
@@ -137,6 +144,13 @@ expect(client.post("/api/setup/complete", headers=headers, json={}), "complete")
 status = expect(client.get("/api/setup/status"), "status after complete")
 if not status.get("complete"):
     raise SystemExit("setup did not report complete")
+
+# Direct indexing stays off unless the wizard or an administrator turns it on.
+direct = expect(client.get("/v1/config/direct-index"), "direct policy")
+if direct.get("enabled") or direct.get("effective") or direct.get("updated_at") is not None:
+    raise SystemExit(f"a fresh instance did not keep direct indexing off: {direct}")
+if status.get("organization_setup", {}).get("direct_index_enabled") is not False:
+    raise SystemExit("the setup status did not report the direct mode as off")
 
 check = client.post(
     "/v1/factcheck",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Any
 
@@ -220,10 +221,14 @@ async def test_delete_by_file_source_retries_after_a_busy_response() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal deletes
-        if request.url.path == "/documents":
+        if request.url.path == "/documents/paginated":
             return httpx.Response(
                 200,
-                json={"statuses": {"processed": [{"id": "internal-1", "file_path": "doc_1@v1"}]}},
+                json={
+                    "documents": [{"id": "internal-1", "file_path": "doc_1@v1"}],
+                    "pagination": {"has_next": False, "page": 1},
+                    "status_counts": {},
+                },
             )
         if request.url.path == "/documents/delete_document":
             deletes += 1
@@ -256,10 +261,14 @@ async def test_delete_by_file_source_fails_when_a_busy_pipeline_never_finishes()
     """A stuck pipeline must fail the delete instead of pretending it succeeded."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/documents":
+        if request.url.path == "/documents/paginated":
             return httpx.Response(
                 200,
-                json={"statuses": {"processed": [{"id": "internal-1", "file_path": "doc_1@v1"}]}},
+                json={
+                    "documents": [{"id": "internal-1", "file_path": "doc_1@v1"}],
+                    "pagination": {"has_next": False, "page": 1},
+                    "status_counts": {},
+                },
             )
         if request.url.path == "/documents/delete_document":
             return httpx.Response(200, json={"status": "busy"})
@@ -271,3 +280,64 @@ async def test_delete_by_file_source_fails_when_a_busy_pipeline_never_finishes()
         await _client(handler).delete_by_file_source(
             ["doc_1@v1"], timeout_seconds=0.01, retry_interval=0.001
         )
+
+
+@pytest.mark.asyncio
+async def test_delete_by_file_source_finds_a_document_on_a_later_page() -> None:
+    """The paginated list must be followed; stopping at page one would miss the source."""
+    pages: list[int] = []
+    deletes: list[list[str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/documents/paginated":
+            body = json.loads(request.content)
+            pages.append(int(body["page"]))
+            if body["page"] == 1:
+                return httpx.Response(
+                    200,
+                    json={
+                        "documents": [{"id": "other", "file_path": "doc_2@v1"}],
+                        "pagination": {"has_next": True, "page": 1},
+                        "status_counts": {},
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "documents": [{"id": "internal-1", "file_path": "doc_1@v1"}],
+                    "pagination": {"has_next": False, "page": 2},
+                    "status_counts": {},
+                },
+            )
+        if request.url.path == "/documents/delete_document":
+            deletes.append(json.loads(request.content)["doc_ids"])
+            return httpx.Response(200, json={"status": "deletion_started"})
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    deleted = await _client(handler).delete_by_file_source(["doc_1@v1"])
+
+    assert deleted == 1
+    assert pages == [1, 2]
+    assert deletes == [["internal-1"]]
+
+
+@pytest.mark.asyncio
+async def test_the_old_document_list_shape_is_still_read() -> None:
+    """An older LightRAG build has no paginated route; the legacy list still works."""
+    posts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/documents/paginated":
+            posts.append(request.url.path)
+            return httpx.Response(405, json={"detail": "Method Not Allowed"})
+        if request.url.path == "/documents":
+            return httpx.Response(
+                200,
+                json={"statuses": {"processed": [{"id": "internal-1", "file_path": "doc_1@v1"}]}},
+            )
+        if request.url.path == "/documents/delete_document":
+            return httpx.Response(200, json={"status": "deletion_started"})
+        raise AssertionError(f"unexpected path {request.url.path}")
+
+    assert await _client(handler).delete_by_file_source(["doc_1@v1"]) == 1
+    assert posts == ["/documents/paginated"]

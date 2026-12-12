@@ -14,8 +14,8 @@ existing requirement carried over from the first specification.
 
 ## 1. Vision
 
-**Fact Spreader** is a fact-check and research service over a curated, editorially
-approved knowledge base. It verifies the factual core of a claim, audits what the claim
+**Fact Spreader** is a fact-check and research service over a curated, approved
+knowledge base. It verifies the factual core of a claim, audits what the claim
 leaves out and how it frames it, and returns a structured verdict with citations. The
 defining case is the **formally true but misleading** claim: a number can be correct and
 still support a conclusion it does not justify.
@@ -35,7 +35,7 @@ Two pipelines share one API and never blur into each other:
 | --- | --- | --- | --- |
 | **Check** | claim or text: plain text, file, URL or image | report: every extracted statement with its span, verdict, what is true / missing / unverifiable, evidence | never |
 | **Research** | topic query | matching documents and passages, previously checked claims, optional cited summary | never |
-| **Submit document** | file, URL, batch | document awaiting editorial approval | only after explicit approval |
+| **Submit document** | file, URL, batch | document awaiting editorial approval, or approved directly by an enabled submitter | only after explicit approval |
 
 A claim is always checked against the existing LightRAG corpus. There is no web search in
 v1, no federated live query and no parametric knowledge in a verdict `[E §2, §3a]`.
@@ -150,6 +150,16 @@ shown as context ("true for 2019"), but it does not settle "today" `[E §3a]`.
 - a failed gate downgrades the verdict to `insufficient_evidence`, sets
   `gate.downgraded = true` and records the reason.
 
+The minimum quality grade is an instance setting (`A`–`D`, default `B`). The operator
+chooses it in the first-run setup (§3.15) and can change it later in the admin console;
+every change is audited. Lowering it lets lower-graded approved documents count toward
+the gate (and toward a contradiction) without changing any stored grade: an instance whose
+operator trusts every approved document alike sets `D`, and the grades stay visible on the
+evidence. The setting applies to new checks and re-checks;
+a stored result keeps the minimum it was computed with (`gate.min_quality`) and is never
+silently re-evaluated. The number of required sources, the verdict rules and the
+contradiction rule stay fixed.
+
 Independence is defined by origin, not by transport path: DOI → canonical URL →
 `publisher|title|publication_date`, and two reports on the same non-null `dataset_id`
 count once (PROTOCOL §3.3).
@@ -226,7 +236,8 @@ the retrieval channel. It is resolved from a publisher list:
   Changes to the shipped list go through a review with a written rationale.
 - **At approval:** a low or missing grade is a **warning** for the editor, not a block; an
   approved document still counts as true. At retrieval, the grade is displayed with the
-  evidence and decides whether the source can satisfy the gate.
+  evidence and, compared with the instance's configured gate minimum, decides whether the
+  source can satisfy the gate.
 - **Peer grades** (v2) are capped by the per-peer trust cap; both the declared grade and
   the cap are stored in the basis. Exchanging publisher lists between instances is a v2
   candidate and is not implemented in v1.
@@ -311,8 +322,13 @@ The document pipeline curates the knowledge base. It is separate from checks in 
 respect except shared parsers `[E §3a]`.
 
 **Who submits.** Editors upload in the web UI; reporters and systems use the API. Every
-upload by an editor still requires explicit approval, unless the optional four-eyes rule
-is off and the editor approves their own document. There is **no automatic approval**.
+upload requires an explicit approval. By default that is an editor's approval; the optional
+four-eyes rule decides whether an editor may approve their own submission. An administrator
+can enable direct indexing for named accounts: a clean, licensed document uploaded by an
+enabled account is approved by that submitter at upload and indexed without an editor.
+Direct indexing is off by default, is suspended while four-eyes is on, and never applies to
+duplicates, missing licences, injection-flagged or OCR-transcribed documents. It is an
+explicit, audited policy; there is **no default or automatic approval**.
 
 **What is accepted.** Single files, URLs, several files by drag and drop, a whole folder, a
 ZIP archive, a URL list, and a metadata file (CSV or JSON) per file. ZIP archives are
@@ -324,7 +340,8 @@ batch and against the corpus.
 - dozens of files per batch (up to about 100); resumable upload (tus) is not required;
 - common metadata (tags, license, domain, publisher) for the batch, overridable per file;
 - a checkbox list for approval; documents without warnings are preselected, documents
-  with warnings are not;
+  with warnings are not; with direct indexing, clean licensed files are already approved
+  at upload and only the files that stayed in the queue appear in the list;
 - per-file status and a summary ("80 ready · 12 with warnings · 5 duplicates · 3 errors");
 - one failed file does not fail the batch; failed files can be retried individually;
 - processing continues in the worker when the browser window closes;
@@ -335,7 +352,9 @@ batch and against the corpus.
 unsupported language, suspected prompt injection, low source grade, duplicate, unclear or
 missing license, parse failure, oversized or unreadable figures, and an unverified
 translation. Documents without warnings are preselected for approval, with warnings are
-not `[E §3a]`.
+not `[E §3a]`. Direct indexing uses a stricter rule: only `low_source_grade` and
+`unsupported_language` may be present; every other warning keeps the document in the
+queue.
 
 **Review and approval.** The editor sees the parsed text, the metadata, the figures and
 figure descriptions, warnings, duplicate candidates and the source grade. Actions:
@@ -343,13 +362,16 @@ approve, approve with metadata corrections, reject with a reason, withdraw later
 document that has not entered the corpus — a detected duplicate, for example — can be
 deleted; a link from a duplicate opens the document that already holds the content.
 Approval records who and when; only explicitly approved documents enter LightRAG. Approved
-documents count as true for checks `[E §3a]`.
+documents count as true for checks `[E §3a]`. A directly indexed document records the
+submitter as approver and `method = "direct"`; the report says "approved", not
+"editorially approved".
 
 **Versioning and provenance.** Every document has a stable ID and a version. A change
 creates a new version and a change-log entry; withdrawals and replacements propagate to
 the corpus and trigger the re-checks in §3.3. Provenance includes the submitting and
 approving humans; names are visible only to editor, QS and auditor roles. Other users see
-"editorially approved on …" `[E §3, §3a]`.
+"approved on …"; the API's `approval.method` distinguishes an editorial approval from a
+direct one for callers that may see it `[E §3, §3a]`.
 
 **Licenses and redistribution.** License and redistribution status are captured at
 approval. The document list, content API and cross-instance sharing in v2 respect them.
@@ -413,6 +435,11 @@ Quality assurance and auditor exist in v1 as permissions without their own scree
   concurrent jobs, file size, files per batch. An API key's limit is at most the user's
   `[E §3]`.
 - Four-eyes review (may an editor approve their own submission?) is a setting, default off.
+- The gate minimum grade (§3.1, "Gate") is a setting, default `B`.
+- Direct indexing is a per-account enablement, not a permission and not part of the role
+  templates. The instance mode is off by default; `config:manage` sets the mode and
+  `users:manage` plus `config:manage` enable an account. An enabled account must have
+  TOTP. No account, including the first administrator, is enabled by default.
 - Permissions are checked server side. The UI hides what a user cannot do; the server
   decides `[I9]`.
 - TOTP is mandatory for operator, editor and user-management permissions; optional
@@ -653,7 +680,14 @@ Tailwind, built once and served by Caddy. FastAPI is the only backend.
 `[E §11a.3, §11a.4]`
 
 - **First-run setup:** admin account → organisation → provider with capability test →
-  one model for all roles → moderation test → done. LightRAG is statically configured and
+  one model for all roles → moderation test → done. The organisation step also offers the
+  gate minimum (§3.1, "Gate") as two choices: `B`, preselected and recommended for shared
+  and public instances, or `D` for an operator who trusts every document they approve
+  alike, with a note that every approved document can then settle a verdict on its own,
+  whatever its publisher grade. `A` and `C` are available in the admin console. The
+  same step offers the direct-indexing mode, default off, with a warning that an enabled
+  submitter can put documents into the corpus without editorial review; per-account
+  enablement happens later under Admin → Users. LightRAG is statically configured and
   points at the gateway; no rendered `.env` and no restart. Target: first fact-check within
   15 minutes, measured by the agent.
 - **Deployment:** Docker Compose (backend, worker, web/Caddy, Postgres with pgvector + AGE,
@@ -689,7 +723,9 @@ version; it is not v2 either.
 every imported document goes through the normal editorial queue. In `auto` — an explicit,
 audited editorial policy for that peer — an imported document with content is approved at
 import and indexed. `auto` is suspended while the four-eyes rule is on, never applies to a
-`metadata_only` bundle, and never applies below the instance's gate minimum. Setting the
+`metadata_only` bundle, and never applies below grade `B` or the instance's gate minimum,
+whichever is stricter: lowering the gate expresses trust in the documents an editor
+approved, not in documents nobody reviewed. Setting the
 mode is the explicit approval act required by invariant 5; the software never chooses
 `auto` on its own.
 

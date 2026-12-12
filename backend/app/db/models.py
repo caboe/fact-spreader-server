@@ -52,6 +52,14 @@ class Instance(Base):
         DateTime(timezone=True), nullable=True
     )
     gate_min_quality_updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The instance-wide direct indexing mode (PROTOCOL §8.5, D155). Off by default; an
+    # administrator sets it explicitly and every change is audited. Four-eyes suspends it
+    # at request time, so the stored value stays as set.
+    direct_index_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    direct_index_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    direct_index_updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     corpus_version: Mapped[str] = mapped_column(String(80), default="sha256:empty")
     monthly_budget_usd: Mapped[Decimal] = mapped_column(
         Numeric(12, 6), default=Decimal("15.000000")
@@ -75,6 +83,14 @@ class User(Base):
     max_file_bytes: Mapped[int | None] = mapped_column(Integer)
     max_batch_files: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Per-account direct indexing enablement (PROTOCOL §8.5, D155). Not a permission: the
+    # flag is in no role template, defaults off for every account, and the guard on
+    # `direct_index_allowed_by` records the last grant or revocation.
+    direct_index_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    direct_index_allowed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    direct_index_allowed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     totp_secret_enc: Mapped[bytes | None] = mapped_column()
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     # A new secret is staged here until the user confirms it with a current code. The

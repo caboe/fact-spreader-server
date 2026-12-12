@@ -51,6 +51,7 @@ from app.llm.aliases import (
 )
 from app.retrieval.lightrag import LightRAGClient, LightRAGError
 from app.services.auth import all_permissions, create_api_key
+from app.services.direct_index import set_enabled as set_direct_index
 from app.services.federation.identity import ensure_instance_key
 from app.services.gate_policy import set_gate_min_quality
 from app.services.providers import upsert_model, upsert_provider
@@ -86,7 +87,11 @@ DEFAULT_FIXTURES = (
 
 
 async def bootstrap(
-    settings: Settings, *, print_api_key: bool, gate_min_quality: str | None = None
+    settings: Settings,
+    *,
+    print_api_key: bool,
+    gate_min_quality: str | None = None,
+    direct_index: bool = False,
 ) -> int:
     database = Database(settings)
     try:
@@ -245,6 +250,16 @@ async def bootstrap(
                 await set_gate_min_quality(
                     session,
                     grade=gate_min_quality,
+                    note="bootstrap",
+                    actor_id=None,
+                )
+            if direct_index:
+                # The mode only; the bootstrap administrator's account flag stays false so
+                # the live check enables it through the API (PROTOCOL §8.5, D155).
+                await set_direct_index(
+                    session,
+                    settings,
+                    enabled=True,
                     note="bootstrap",
                     actor_id=None,
                 )
@@ -552,6 +567,11 @@ def main() -> None:
     boot = sub.add_parser("bootstrap", help="create instance, admin, providers and models")
     boot.add_argument("--print-api-key", action="store_true")
     boot.add_argument("--gate-min-quality", choices=["A", "B", "C", "D"], default=None)
+    boot.add_argument(
+        "--direct-index",
+        action="store_true",
+        help="enable the instance direct indexing mode (no account is enabled by this)",
+    )
     seed = sub.add_parser("seed-fixtures", help="approve and index the synthetic fixtures")
     seed.add_argument("--approve", action="store_true")
     key = sub.add_parser("create-api-key", help="create an API key and print it once")
@@ -576,6 +596,7 @@ def main() -> None:
                 settings,
                 print_api_key=args.print_api_key,
                 gate_min_quality=args.gate_min_quality,
+                direct_index=args.direct_index,
             )
         )
     elif args.command == "seed-fixtures":

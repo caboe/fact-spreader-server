@@ -8,8 +8,10 @@ from sqlalchemy import func, select
 from app.contracts.api import FederationInfo, FederationKeyInfo, InstanceInfo
 from app.core.errors import AppError
 from app.db.models import Document, Instance, InstanceSigningKey
+from app.services import direct_index
 from app.services.federation import FEDERATION_PROTOCOL_VERSION
 from app.services.federation.identity import ensure_instance_key
+from app.services.four_eyes import effective_four_eyes
 
 router = APIRouter(tags=["instance"])
 
@@ -55,6 +57,8 @@ async def instance_info(request: Request) -> InstanceInfo:
                 .scalars()
                 .all()
             )
+        four_eyes = await effective_four_eyes(session, settings)
+        direct = direct_index.policy_from_instance(instance, four_eyes=four_eyes.enabled)
     return InstanceInfo(
         instance_id=instance.id,
         name=instance.name,
@@ -72,6 +76,7 @@ async def instance_info(request: Request) -> InstanceInfo:
             "research_summary": True,
             "vision": settings.vision_enabled,
             "federation": True,
+            "direct_index": direct.effective,
         },
         federation=FederationInfo(
             protocol_version=FEDERATION_PROTOCOL_VERSION,

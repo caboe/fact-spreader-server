@@ -23,6 +23,7 @@ from app.contracts.api import (
     BulkDeleteResponse,
     BulkQualityRequest,
     BulkQualityResponse,
+    DirectIndexDecision,
     DocumentInfo,
     DocumentMetadata,
     DocumentQualityRequest,
@@ -39,10 +40,11 @@ from app.contracts.api import (
 )
 from app.core.errors import AppError
 from app.core.ids import new_id, normalize_text, utcnow
-from app.db.models import AuditLog, Document, DocumentBatch, DocumentVersion, Instance
+from app.db.models import AuditLog, Document, DocumentBatch, DocumentVersion, Instance, User
 from app.db.models import Job as JobRow
 from app.db.session import get_session
 from app.llm.client import LLMClient, LLMError
+from app.services import direct_index
 from app.services.auth import Principal, require_permission
 from app.services.batches import (
     batch_to_api,
@@ -121,6 +123,49 @@ async def _load(session: AsyncSession, document_id: str) -> Document:
 async def _api(session: AsyncSession, document: Document, principal: Principal) -> DocumentInfo:
     version = await latest_version(session, document)
     return document_to_api(document, version=version, show_identity=_can_see(document, principal))
+
+
+async def _maybe_approve_directly(
+    session: AsyncSession,
+    *,
+    document: Document,
+    warning_codes: list[str],
+    duplicate_of: str | None,
+    license_confirmed: bool,
+    force: bool,
+    submitter: User,
+    instance: Instance,
+    four_eyes_enabled: bool,
+    batch: bool = False,
+) -> str | None:
+    """Apply the direct decision to a freshly created document and return its reason.
+
+    The caller commits the document, the parse job, the optional index job and the audit
+    row together. A reason that is not None means the document stays in the editorial
+    queue; the upload itself is never rejected by this decision.
+    """
+    reason = direct_index.direct_index_reason(
+        mode_enabled=bool(instance.direct_index_enabled),
+        four_eyes=four_eyes_enabled,
+        user_allowed=bool(submitter.direct_index_allowed),
+        user_totp_enabled=bool(submitter.totp_enabled),
+        license_confirmed=license_confirmed,
+        force=force,
+        document_state=document.state,
+        duplicate_of=duplicate_of,
+        source_quality_basis=document.source_quality_basis,
+        warning_codes=warning_codes,
+    )
+    if reason is None:
+        await direct_index.apply_direct_approval(
+            session,
+            document=document,
+            user=submitter,
+            instance=instance,
+            warning_codes=warning_codes,
+            batch=batch,
+        )
+    return reason
 
 
 @router.post("/documents", status_code=202, response_model=DocumentSubmitResponse)
@@ -282,7 +327,7 @@ async def submit_document(
         metadata.title = page_title or upload_name or (source_url or "Submitted document")
     instance = (await session.execute(select(Instance).limit(1))).scalar_one()
     try:
-        document, version, _warnings, duplicate_of, estimate = await create_document(
+        document, version, warnings, duplicate_of, estimate = await create_document(
             session,
             settings=settings,
             publishers=request.app.state.publishers,
@@ -304,6 +349,25 @@ async def submit_document(
         )
     except ValueError as exc:
         raise AppError(422, "invalid_input", str(exc)) from exc
+    four_eyes = await effective_four_eyes(session, settings)
+    submitter = await session.get(User, principal.user_id)
+    if submitter is None:
+        raise AppError(401, "authentication_required", "The submitting account no longer exists.")
+    warning_codes = [warning.code for warning in warnings]
+    # The decision only applies when the mode, account, TOTP and content checks all pass;
+    # a refusal leaves the document in the editorial queue (PROTOCOL §8.5).
+    reason = await _maybe_approve_directly(
+        session,
+        document=document,
+        warning_codes=warning_codes,
+        duplicate_of=duplicate_of,
+        license_confirmed=body.license_confirmed,
+        force=body.force,
+        submitter=submitter,
+        instance=instance,
+        four_eyes_enabled=four_eyes.enabled,
+    )
+    decision = DirectIndexDecision(applied=reason is None, reason=reason)
     now = utcnow()
     job = JobRow(
         id=new_id("job"),
@@ -330,7 +394,11 @@ async def submit_document(
         events_url=f"/v1/factcheck/{job.id}/events",
     )
     return DocumentSubmitResponse(
-        document=info, job=api_job, estimate=estimate, duplicate_of=duplicate_of
+        document=info,
+        job=api_job,
+        estimate=estimate,
+        duplicate_of=duplicate_of,
+        direct_index=decision,
     )
 
 
@@ -885,6 +953,10 @@ async def submit_batch(
     batch = await create_batch(session, user_id=principal.user_id)
     batch.estimated_usd = str(estimate)
     instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+    four_eyes = await effective_four_eyes(session, settings)
+    submitter = await session.get(User, principal.user_id)
+    if submitter is None:
+        raise AppError(401, "authentication_required", "The submitting account no longer exists.")
     for filename, data, media in uploads:
         override = body.overrides.get(filename)
         metadata = body.metadata.model_copy(deep=True)
@@ -965,7 +1037,7 @@ async def submit_batch(
             continue
         decision = request.app.state.language.resolve(text[:4000], None)
         try:
-            await create_document(
+            document, _version, warnings, duplicate_of, _document_estimate = await create_document(
                 session,
                 settings=settings,
                 publishers=request.app.state.publishers,
@@ -996,6 +1068,19 @@ async def submit_batch(
                 raw_bytes=data,
                 raw_media_type=media,
             )
+            continue
+        await _maybe_approve_directly(
+            session,
+            document=document,
+            warning_codes=[warning.code for warning in warnings],
+            duplicate_of=duplicate_of,
+            license_confirmed=body.license_confirmed,
+            force=body.force,
+            submitter=submitter,
+            instance=instance,
+            four_eyes_enabled=four_eyes.enabled,
+            batch=True,
+        )
     for url in body.urls:
         try:
             page = await fetch_readable(
@@ -1022,7 +1107,7 @@ async def submit_batch(
         )
         decision = request.app.state.language.resolve(content[:4000], None)
         try:
-            await create_document(
+            document, _version, warnings, duplicate_of, _document_estimate = await create_document(
                 session,
                 settings=settings,
                 publishers=request.app.state.publishers,
@@ -1049,6 +1134,19 @@ async def submit_batch(
                 reason=str(exc) or "parse_failed",
                 user_id=principal.user_id,
             )
+            continue
+        await _maybe_approve_directly(
+            session,
+            document=document,
+            warning_codes=[warning.code for warning in warnings],
+            duplicate_of=duplicate_of,
+            license_confirmed=body.license_confirmed,
+            force=body.force,
+            submitter=submitter,
+            instance=instance,
+            four_eyes_enabled=four_eyes.enabled,
+            batch=True,
+        )
     await finalise_batch(session, batch)
     await session.commit()
     info = await batch_to_api(session, batch, warnings=zip_warnings)

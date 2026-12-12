@@ -650,3 +650,186 @@ async def test_bootstrap_sets_the_gate_minimum_only_when_the_flag_is_given(
     }
     assert audits[0].actor_id is None
     assert audits[0].actor_type == "system"
+
+
+@pytest.mark.asyncio
+async def test_direct_index_starts_off_for_the_instance_and_every_account(
+    client: httpx.AsyncClient,
+) -> None:
+    policy = await client.get("/v1/config/direct-index")
+    assert policy.status_code == 200, policy.text
+    assert policy.json() == {
+        "enabled": False,
+        "effective": False,
+        "suspended_reason": None,
+        "updated_at": None,
+        "updated_by": None,
+    }
+    instance = await client.get("/v1/instance")
+    assert instance.json()["features"]["direct_index"] is False
+
+
+@pytest.mark.asyncio
+async def test_enabling_direct_index_is_audited_and_a_same_value_write_is_a_no_op(
+    app: Any, client: httpx.AsyncClient, settings: Any
+) -> None:
+    from app.db.models import AuditLog, Instance, User
+
+    async with app.state.db.session_factory() as session:
+        admin_id = str(
+            (
+                await session.execute(
+                    select(User.id).where(User.email == settings.bootstrap_admin_email)
+                )
+            ).scalar_one()
+        )
+    first = await client.put(
+        "/v1/config/direct-index",
+        json={"enabled": True, "note": "trusted newsroom"},
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["enabled"] is True
+    assert body["effective"] is True
+    assert body["suspended_reason"] is None
+    assert body["updated_by"] == admin_id
+    assert body["updated_at"] is not None
+
+    second = await client.put(
+        "/v1/config/direct-index",
+        json={"enabled": True, "note": "second note"},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["updated_at"] == body["updated_at"]
+    async with app.state.db.session_factory() as session:
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one()
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                )
+            ).scalars()
+        )
+    assert instance.direct_index_enabled is True
+    assert instance.direct_index_updated_by == admin_id
+    assert len(audits) == 1
+    assert audits[0].detail == {
+        "enabled": True,
+        "previous_enabled": False,
+        "effective_after": True,
+        "suspended_reason": None,
+        "note": "trusted newsroom",
+    }
+    assert audits[0].actor_id == admin_id
+    assert audits[0].actor_type == "user"
+
+
+@pytest.mark.asyncio
+async def test_four_eyes_suspends_the_stored_mode_and_turning_it_off_resumes_it(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.db.models import AuditLog
+
+    enabled = await client.put(
+        "/v1/config/direct-index", json={"enabled": True, "note": "trusted newsroom"}
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert enabled.json()["effective"] is True
+
+    four_eyes_on = await client.put("/v1/config/four-eyes", json={"enabled": True})
+    assert four_eyes_on.status_code == 200, four_eyes_on.text
+    suspended = await client.get("/v1/config/direct-index")
+    assert suspended.status_code == 200
+    assert suspended.json()["enabled"] is True
+    assert suspended.json()["effective"] is False
+    assert suspended.json()["suspended_reason"] == "four_eyes"
+    instance_view = await client.get("/v1/instance")
+    assert instance_view.json()["features"]["direct_index"] is False
+
+    four_eyes_off = await client.put("/v1/config/four-eyes", json={"enabled": False})
+    assert four_eyes_off.status_code == 200, four_eyes_off.text
+    resumed = await client.get("/v1/config/direct-index")
+    assert resumed.json()["enabled"] is True
+    assert resumed.json()["effective"] is True
+    assert resumed.json()["suspended_reason"] is None
+
+    async with app.state.db.session_factory() as session:
+        direct_audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                )
+            ).scalars()
+        )
+        four_eyes_audits = (
+            (
+                await session.execute(
+                    select(AuditLog)
+                    .where(AuditLog.action == "four_eyes_changed")
+                    .order_by(AuditLog.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    # Turning four-eyes off resumes the stored mode; no second direct-index audit row.
+    assert len(direct_audits) == 1
+    assert four_eyes_audits[0].detail["suspended_direct_index"] is True
+    assert "suspended_direct_index" not in four_eyes_audits[1].detail
+
+
+@pytest.mark.asyncio
+async def test_the_direct_index_mode_requires_config_manage(app: Any) -> None:
+    _denied_owner, denied_key = await _key_holder(app, [])
+    allowed_owner, allowed_key = await _key_holder(app, ["config:manage"])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as bare:
+        denied = await bare.get(
+            "/v1/config/direct-index", headers={"Authorization": f"Bearer {denied_key}"}
+        )
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "permission_denied"
+
+        allowed = await bare.put(
+            "/v1/config/direct-index",
+            json={"enabled": True, "note": "through the owner's key"},
+            headers={"Authorization": f"Bearer {allowed_key}"},
+        )
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["updated_by"] == allowed_owner
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_enables_the_mode_only_when_the_flag_is_given(
+    app: Any, client: httpx.AsyncClient, settings: Any
+) -> None:
+    from app.cli import bootstrap
+    from app.db.models import AuditLog, User
+
+    before = await client.get("/v1/config/direct-index")
+    assert before.json()["enabled"] is False
+    assert before.json()["updated_at"] is None
+
+    assert await bootstrap(settings, print_api_key=False, direct_index=True) == 0
+
+    after = await client.get("/v1/config/direct-index")
+    assert after.json()["enabled"] is True
+    assert after.json()["effective"] is True
+    assert after.json()["updated_by"] is None
+    async with app.state.db.session_factory() as session:
+        instance_user = (
+            await session.execute(select(User).where(User.email == settings.bootstrap_admin_email))
+        ).scalar_one()
+        audits = list(
+            (
+                await session.execute(
+                    select(AuditLog).where(AuditLog.action == "direct_index_changed")
+                )
+            ).scalars()
+        )
+    # The bootstrap flag enables the mode only; the administrator's account stays off.
+    assert instance_user.direct_index_allowed is False
+    assert len(audits) == 1
+    assert audits[0].actor_id is None
+    assert audits[0].actor_type == "system"
+    assert audits[0].detail["note"] == "bootstrap"

@@ -3,11 +3,12 @@ title: The editorial queue
 description: Review submitted documents, approve them for the corpus, and change quality or delete documents in bulk.
 ---
 
-The editorial queue holds every submitted document until an editor decides what happens to
-it. A document becomes citable only after you approve it and the indexer has processed it;
-until then it cannot appear in a report. Documents arrive from **Submit documents** as a
-single file, a URL or a batch upload; imported documents from a federation peer also wait
-here.
+The editorial queue holds submitted documents until an editor decides what happens to
+them. A document becomes citable only after it is approved and the indexer has processed
+it; until then it cannot appear in a report. Documents arrive from **Submit documents** as
+a single file, a URL or a batch upload; imported documents from a federation peer also wait
+here. An administrator can also enable named accounts to approve their own clean, licensed
+uploads directly; see [Direct indexing](#direct-indexing) below.
 
 Open **Editorial** in the main navigation. You need the `documents:review` permission,
 and because that permission is privileged your account also needs an active second factor
@@ -181,6 +182,46 @@ Bulk actions run synchronously: the page waits for the result and then reloads t
 A filtered action over many documents can take a moment, and a cancel in the browser does
 not stop a request the server has already accepted. Approve, quality and delete changes
 are always audited with the acting editor.
+
+## Direct indexing
+
+Direct indexing removes the editorial click for a trusted submitter, not the safety checks.
+It needs two independent keys, both off by default and both set by an administrator:
+
+1. The instance mode **Allow trusted accounts to index documents directly** under
+   **Admin → Settings**. The first-run setup wizard offers the same switch.
+2. The per-account **Direct indexing** switch under **Admin → Users**. No account,
+   including the first administrator, is enabled by the default.
+
+Every change is audited. There is no environment variable and no restart: the API and the
+worker read the stored values on each request.
+
+A clean, licensed upload is approved at upload when all of these hold: the mode is
+effective, the account flag is on, the account has TOTP, the submitter confirmed the
+licence, the submission is not a forced duplicate, the exact content hash is new, the
+document state is `ready` or `warning`, and every warning is in the allowlist
+(`low_source_grade` or `unsupported_language`). Every other warning, including one added
+in a later version, blocks and leaves the file in the editorial queue. The submitter's
+source-quality override is an editorial act, so it also stays in the queue. Figures are
+allowed; their description stays `editor_checked = false`, and a passage that depends on
+it keeps the `figure_unchecked` note in the report.
+
+The detail pane shows **Approved directly by the submitter** in the approval row and a
+**Direct** badge in the queue. A directly approved document is `approved` and queues the
+normal index job; it becomes citable when its state reaches `indexed`. It creates
+contradictions and re-checks like any other approved document.
+
+Four-eyes review suspends the mode while it is on. The stored mode stays on, the admin
+settings page says it is suspended, and turning four-eyes off resumes it. Withdrawal and
+reparse stay editorial in this version: a submitter cannot withdraw their own direct
+document, so a trusted submitter who made a mistake must ask an editor. The duplicate
+check is the exact content hash; a forced upload is always treated as an editorial
+duplicate override and never direct-indexed.
+
+TOTP is an account prerequisite, not a per-request code. An API key or device token can
+direct-index only when its owner's account has the flag and TOTP; a leaked key of an
+enabled account can therefore direct-index without an interactive prompt. Keep keys
+scoped and revoke them when a device or script is retired.
 
 ## Related pages
 

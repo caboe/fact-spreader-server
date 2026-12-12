@@ -68,6 +68,8 @@
   let budget = $state<number | undefined>(undefined);
   // The wizard offers B (the default) and D; A and C are chosen in the console only.
   let gateMinQuality = $state<SourceGrade>('B');
+  // Off by default: enabling it is a deliberate trust decision (D155).
+  let directIndexEnabled = $state(false);
   let providerName = $state('deepseek');
   let baseUrl = $state('https://api.deepseek.com/v1');
   let apiKey = $state('');
@@ -112,6 +114,7 @@
       overviewPublic = loaded.organization_setup.overview_public;
       budget = loaded.organization_setup.monthly_budget_usd ?? undefined;
       gateMinQuality = loaded.organization_setup.gate_min_quality ?? 'B';
+      directIndexEnabled = loaded.organization_setup.direct_index_enabled ?? false;
     }
     // Both uses must answer before the step closes. After the chat endpoint has passed,
     // point the form at the embedding use so the next test is the one that is missing;
@@ -220,6 +223,7 @@
         overview_public: overviewPublic,
         monthly_budget_usd: budget,
         gate_min_quality: gateMinQuality,
+        direct_index_enabled: directIndexEnabled,
       });
       notice = tr('setup.organization_saved');
       viewStep = null;
@@ -430,6 +434,17 @@
           <p class="meta gate-hint">{tr('setup.gate_d_hint')}</p>
           <p class="meta">{tr('setup.gate_common')}</p>
         </fieldset>
+        <fieldset class="direct-choice">
+          <legend>{tr('setup.direct_index_title')}</legend>
+          <label class="check">
+            <input type="checkbox" bind:checked={directIndexEnabled} />
+            <span>{tr('setup.direct_index_label')}</span>
+          </label>
+          <p class="meta">{tr('setup.direct_index_hint')}</p>
+          {#if directIndexEnabled}
+            <p class="warn" role="status">{tr('setup.direct_index_warning')}</p>
+          {/if}
+        </fieldset>
         <button type="submit" disabled={busy === 'organization'}>{tr('common.save')}</button>
       </form>
     </section>
@@ -635,6 +650,18 @@
     border-radius: 0.5rem;
   }
   .gate-choice legend {
+    font-weight: 600;
+    padding: 0 0.3rem;
+  }
+  .direct-choice {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0.75rem 0.9rem 0.65rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.5rem;
+  }
+  .direct-choice legend {
     font-weight: 600;
     padding: 0 0.3rem;
   }

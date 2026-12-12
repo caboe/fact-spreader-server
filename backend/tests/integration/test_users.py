@@ -262,6 +262,10 @@ async def test_the_audit_row_records_roles_grants_and_denials(app: Any, client: 
         "roles": ["editor"],
         "permissions": ["documents:submit"],
         "denied_permissions": ["quality:read"],
+        "direct_index_allowed": False,
+        "previous_direct_index_allowed": False,
+        "direct_index_allowed_by": None,
+        "direct_index_allowed_at": None,
     }
 
 
@@ -288,3 +292,94 @@ async def test_a_denial_applies_to_an_existing_session_on_the_next_request(
         after = await browser.get("/v1/models")
         assert after.status_code == 403
         assert after.json()["error"]["code"] == "permission_denied"
+
+
+@pytest.mark.asyncio
+async def test_a_direct_index_grant_and_revocation_record_who_and_when(
+    app: Any, client: Any, settings: Any
+) -> None:
+    from app.db.models import User
+
+    user_id, _email = await _create_user(app, roles=["user"])
+    async with app.state.db.session_factory() as session:
+        admin_id = str(
+            (
+                await session.execute(
+                    select(User.id).where(User.email == settings.bootstrap_admin_email)
+                )
+            ).scalar_one()
+        )
+    granted = await client.patch(f"/v1/users/{user_id}", json={"direct_index_allowed": True})
+    assert granted.status_code == 200, granted.text
+    body = granted.json()
+    assert body["direct_index_allowed"] is True
+    assert body["direct_index_allowed_by"] == admin_id
+    assert body["direct_index_allowed_at"] is not None
+
+    async with app.state.db.session_factory() as session:
+        grant_audit = (
+            await session.execute(
+                select(AuditLog)
+                .where(AuditLog.action == "user_updated", AuditLog.object_id == user_id)
+                .order_by(AuditLog.created_at.desc())
+            )
+        ).scalar_one()
+    assert grant_audit.detail["direct_index_allowed"] is True
+    assert grant_audit.detail["previous_direct_index_allowed"] is False
+    assert grant_audit.detail["direct_index_allowed_by"] == admin_id
+    assert grant_audit.detail["direct_index_allowed_at"] is not None
+
+    revoked = await client.patch(f"/v1/users/{user_id}", json={"direct_index_allowed": False})
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["direct_index_allowed"] is False
+    assert revoked.json()["direct_index_allowed_at"] != body["direct_index_allowed_at"]
+    async with app.state.db.session_factory() as session:
+        revoke_audit = (
+            await session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == "user_updated",
+                    AuditLog.object_id == user_id,
+                    AuditLog.detail["previous_direct_index_allowed"].astext == "true",
+                )
+            )
+        ).scalar_one()
+    assert revoke_audit.detail["previous_direct_index_allowed"] is True
+    assert revoke_audit.detail["direct_index_allowed"] is False
+
+
+@pytest.mark.asyncio
+async def test_a_delegated_manager_may_keep_an_enabled_flag_but_not_change_it(
+    app: Any, client: Any
+) -> None:
+    from app.db.models import User
+
+    # No role template: the delegated manager must be able to manage this account.
+    user_id, _email = await _create_user(app)
+    enabled = await client.patch(f"/v1/users/{user_id}", json={"direct_index_allowed": True})
+    assert enabled.status_code == 200, enabled.text
+
+    manager_id, _manager_email = await _create_user(app, permissions=["users:manage"])
+    manager_key = await _key_for(app, manager_id, ["users:manage"])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as manager:
+        unchanged = await manager.patch(
+            f"/v1/users/{user_id}",
+            json={"display_name": "Renamed", "direct_index_allowed": True},
+            headers=_auth(manager_key),
+        )
+        assert unchanged.status_code == 200, unchanged.text
+        assert unchanged.json()["display_name"] == "Renamed"
+        assert unchanged.json()["direct_index_allowed"] is True
+
+        changed = await manager.patch(
+            f"/v1/users/{user_id}",
+            json={"direct_index_allowed": False},
+            headers=_auth(manager_key),
+        )
+        assert changed.status_code == 403
+        assert changed.json()["code"] == "permission_denied"
+
+    async with app.state.db.session_factory() as session:
+        target = await session.get(User, user_id)
+        assert target is not None
+        assert target.direct_index_allowed is True

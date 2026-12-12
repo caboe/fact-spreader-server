@@ -136,12 +136,14 @@ async def organization(
     await _not_complete(session)
     await wizard.set_organization(
         session,
+        request.app.state.settings,
         name=body.name,
         organization=body.organization,
         contact=body.contact,
         overview_public=body.overview_public,
         monthly_budget_usd=body.monthly_budget_usd,
         gate_min_quality=body.gate_min_quality,
+        direct_index_enabled=body.direct_index_enabled,
     )
     return SetupStatus.model_validate(await wizard.setup_state(session, request.app.state.settings))
 

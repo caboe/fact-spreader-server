@@ -2817,6 +2817,47 @@ links. The contract is covered by `backend/tests/integration/test_api.py`
 `test_a_bulk_selection_needs_exactly_one_selector`); the all-matching preview and
 confirmation are covered by `web/tests/e2e/editorial.spec.ts`.
 
+## D145 — The gate minimum grade is an instance setting; adoption keeps a floor of B
+
+**What:** the minimum source grade a passage needs to count toward the gate
+(`gate.min_quality`, PROTOCOL §2.5) becomes an instance setting, `A`–`D`, default `B`,
+read and written through `GET`/`PUT /v1/config/gate` (`config:manage`) and the admin
+settings page. The first-run setup offers it in the organisation step as two choices, `B`
+(preselected) or `D` ("I trust every document I approve"), and stores it through the same
+service; `bootstrap --gate-min-quality` does the same on the CI path. Every change is
+audited (`gate_min_quality_changed`). The value is read once
+per check job, recorded in every statement's `gate.min_quality` and in
+`pipeline.config_hash`, and scopes the semantic cache. It changes no stored grade, document
+or result and enqueues nothing. Federation adoption (`approval_mode = auto`) keeps its own
+floor: grade `B` or the gate minimum, whichever is stricter. The required number of
+sources, the verdict rules and the contradiction rule stay fixed. Plan:
+`docs/PLAN_CONFIGURABLE_GATE_MINIMUM.md`.
+
+**Why:** PURPOSE §3.1 already called the minimum "the configured quality grade" and
+`docs/SOURCE_GRADING.md` said the operator sets it, but the code had one constant. A
+private instance whose operator trusts every document they approved needs all approved
+documents to count alike at query time, without rewriting the editorial grades: the grade
+stays information about the publisher, the gate minimum becomes the instance's evidence
+policy. The human confirmed the gate change on 2026-12-11 (AGENTS.md, hard invariant 2:
+the gate stays pure code over plain data; only its parameter moves). Adoption keeps a
+floor because lowering the gate expresses trust in documents an editor approved, while an
+adopted document was approved by nobody on this instance; coupling the two would turn a
+query-time preference into automatic corpus admission (invariant 5, D106).
+
+**Alternatives rejected:** setting every document to `A` through the bulk quality action
+(destroys the publisher information and has to be repeated for every new document); a
+per-request option such as `ignore_source_quality` (every entry point — check, stream,
+compact, chat, re-checks — needs it, and cached results under two policies would mix); a
+separate "trusted check" endpoint (duplicates the check API for one parameter); an
+environment variable only (needs a restart, is not audited and is invisible in the console);
+letting adoption follow the configured minimum (a `D` gate would auto-admit every peer
+document); preselecting `D` in the wizard or offering all four grades there (the weaker
+policy must be a deliberate choice, and `A`/`C` are fine-tuning for the console); wording
+the wizard choice as "every document is assumed true" (approved documents already count as
+true; what `D` changes is that the publisher grade no longer excludes one); also making
+`gate.required` configurable (not requested; PROTOCOL §2.5 keeps it
+open for a later change).
+
 ## D146 — The design requirements are binding, and the design rollout is in slices
 
 **What:** The 2026-12-11 design rollout (`docs/PLAN_DESIGN_ROLLOUT.md`) makes
@@ -3027,3 +3068,75 @@ use many different caps, one width cannot fit them, and wide admin tables and th
 queue need the space); fixing one page per slice (the mismatch is visible now and comes from
 the shell, not from the pages); centering each capped page block individually (headings and
 content would disagree and the page would look ragged).
+
+## D155 — Direct indexing is an instance mode plus a per-account flag
+
+**What:** an administrator can enable an instance-wide direct indexing mode
+(`instance.direct_index_enabled`, default off) and then enable named accounts
+(`user.direct_index_allowed`, default off). A clean, licensed document uploaded by an
+enabled account is approved at upload with `approval.method = "direct"`, the submitter as
+`approved_by`, and the normal `document_index` job; no editor approves it. The mode is set
+through `GET`/`PUT /v1/config/direct-index` (`config:manage`), the setup organisation
+step or `bootstrap --direct-index`; the account flag is set through
+`PATCH /v1/users/{id}` (`users:manage` plus `config:manage`) and recorded with
+`direct_index_allowed_by` / `_at`. Every change is audited. The flag is not a permission,
+is in no role template, and the first administrator does not have it by default.
+
+Direct indexing applies only when the mode is effective, the account flag and TOTP are on,
+`license_confirmed = true`, `force` is false, the document is not a duplicate, the state
+is `ready` or `warning` with every warning in the allowlist `low_source_grade` /
+`unsupported_language`, and the source-quality basis is not `document_override`. Every
+other warning, including a future one, blocks and leaves the document in the editorial
+queue. The exact `content_hash` duplicate check runs before creation; `force` never
+direct-indexes. Figures are allowed and keep `editor_checked = false`; figure-dependent
+evidence keeps the existing `figure_unchecked` warning. Four-eyes suspends the mode
+(`effective = enabled and not four_eyes`) and never direct-indexes. Batch upload supports
+the same per-file decision; a forced batch queues every file. The API key/device token path
+checks the account's TOTP, not a per-request code (option A). A local direct approval is
+exported to peers as `method = "editor"` until the federation protocol gains a `direct`
+value. Plan: `docs/PLAN_DIRECT_INDEX.md`.
+
+**Why:** a private or trusted workspace should not need an editor click for every clean,
+licensed document, but the corpus must not admit documents by default. The two keys make the
+policy explicit and reversible; the per-account flag is the smallest way to give the admin
+the right only when they explicitly take it, without carving a mode-gated permission into
+the grant and manage guards. The fail-closed warning allowlist and the duplicate check keep
+the safety properties of the editorial path. TOTP is required because a direct document can
+settle a verdict on its own; checking it at the account keeps API automation possible while
+refusing accounts without a second factor.
+
+**Alternatives rejected:** a permission in the admin template (the administrator would have
+it automatically, contrary to the requirement); a mode-gated permission excluded from the
+template with `assignable` special cases in `_validate_grants`, `_assert_can_manage` and
+the last-admin guard (more invasive and easier to get wrong); a global auto-approve switch
+without a per-account grant (the default approval invariant 5 forbids); auto-indexing
+documents with warnings (no human sees the warning); allowing direct indexing with
+four-eyes on (a standing policy cannot be the second pair of eyes); a per-request TOTP code
+(the document API has no such field and automation would break); session-only direct
+indexing (API uploads could never use it); a per-key flag in this change (deferred
+hardening, not needed for the first version); the near-duplicate title/date/publisher
+heuristic (not implemented today, false positives, separate change); blocking figures (the
+pipeline already marks figure-dependent evidence; the human chose to allow them); a new
+federation `direct` value now (peer compatibility); self-withdrawal by the submitter in
+this change (a separate policy).
+
+**Verified:** agent checks ran on 2026-12-12 on the main checkout. `make verify` (fmt,
+lint, mypy, 368 unit, 167 integration, 49 federation, migration up/down/up, OpenAPI drift,
+compose, web check/build and handbook links) passed, and passed again after rebasing onto
+the v1.0 design system; the rebase renumbered this decision from D146 to D155 because
+D146–D154 now belong to the design rollout. `make clean-start-test` passed on empty
+volumes with the mode off, and the new unit test pins every decision reason and the
+first-failure order. A live 39-check acceptance run covered the two keys, every reason,
+the API-key path, four-eyes suspension, the mode-off/resume job, audit rows, indexing, a
+claim citing the direct document and the editorial withdrawal; a second run of the same
+submission/index/withdraw path passed on the built image after `make stack-up`. Before the
+design rebase, the full Playwright suite reached 68 passed and 2 skipped; the image check
+failed because OpenRouter no longer serves the configured `google/gemini-2.5-flash` (the
+alert is visible in the UI), and the URL check passed when run alone. After the rebase the
+four affected mocked UI specs pass against the new design (38 passed, 2 skipped), including
+the direct badge on the rebuilt editorial queue; after rebuilding the stack, the direct
+submission/index/withdraw smoke and the live mixed-batch browser test pass on the built
+image. The full live browser rerun and the human review of the setup/settings/users/submit
+copy, the API-key behaviour and the warning allowlist remain pending. Spend for the acceptance window was USD 0.178, above the plan's
+USD 0.10 estimate because the full browser suite and the direct acceptance ran more than
+once.

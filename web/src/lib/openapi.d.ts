@@ -637,6 +637,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/config/direct-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Direct Index */
+        get: operations["get_direct_index_v1_config_direct_index_get"];
+        /** Set Direct Index */
+        put: operations["set_direct_index_v1_config_direct_index_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/config/four-eyes": {
         parameters: {
             query?: never;
@@ -2100,6 +2118,16 @@ export interface components {
         /** BatchCounts */
         BatchCounts: {
             /**
+             * Approved
+             * @default 0
+             */
+            approved: number;
+            /**
+             * Direct Indexed
+             * @default 0
+             */
+            direct_indexed: number;
+            /**
              * Duplicate
              * @default 0
              */
@@ -2150,6 +2178,11 @@ export interface components {
         };
         /** BatchFile */
         BatchFile: {
+            /**
+             * Direct Indexed
+             * @default false
+             */
+            direct_indexed: boolean;
             /** Document Id */
             document_id: string;
             /** Duplicate Of */
@@ -2500,6 +2533,39 @@ export interface components {
             /** Revoked At */
             revoked_at?: string | null;
         };
+        /**
+         * DirectIndexDecision
+         * @description Whether a submission was approved at upload, and the first condition that stopped it.
+         */
+        DirectIndexDecision: {
+            /** Applied */
+            applied: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * DirectIndexPolicy
+         * @description The stored direct indexing mode and its effective value (PROTOCOL §8.5, D155).
+         */
+        DirectIndexPolicy: {
+            /** Effective */
+            effective: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Suspended Reason */
+            suspended_reason?: "four_eyes" | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Updated By */
+            updated_by?: string | null;
+        };
+        /** DirectIndexPolicyRequest */
+        DirectIndexPolicyRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Note */
+            note?: string | null;
+        };
         /** DocumentApproval */
         DocumentApproval: {
             /**
@@ -2692,6 +2758,7 @@ export interface components {
         };
         /** DocumentSubmitResponse */
         DocumentSubmitResponse: {
+            direct_index?: components["schemas"]["DirectIndexDecision"] | null;
             document: components["schemas"]["DocumentInfo"];
             /** Duplicate Of */
             duplicate_of?: string | null;
@@ -4972,6 +5039,11 @@ export interface components {
         SetupOrganizationConfigured: {
             /** Contact */
             contact?: string | null;
+            /**
+             * Direct Index Enabled
+             * @default false
+             */
+            direct_index_enabled: boolean;
             /** Gate Min Quality */
             gate_min_quality?: ("A" | "B" | "C" | "D") | null;
             /** Monthly Budget Usd */
@@ -4990,6 +5062,8 @@ export interface components {
         SetupOrganizationRequest: {
             /** Contact */
             contact?: string | null;
+            /** Direct Index Enabled */
+            direct_index_enabled?: boolean | null;
             /** Gate Min Quality */
             gate_min_quality?: ("A" | "B" | "C" | "D") | null;
             /** Monthly Budget Usd */
@@ -5316,6 +5390,15 @@ export interface components {
         UserInfo: {
             /** Denied Permissions */
             denied_permissions?: string[];
+            /**
+             * Direct Index Allowed
+             * @default false
+             */
+            direct_index_allowed: boolean;
+            /** Direct Index Allowed At */
+            direct_index_allowed_at?: string | null;
+            /** Direct Index Allowed By */
+            direct_index_allowed_by?: string | null;
             /** Display Name */
             display_name: string;
             /** Effective Permissions */
@@ -5361,6 +5444,8 @@ export interface components {
         UserUpdateRequest: {
             /** Denied Permissions */
             denied_permissions?: string[] | null;
+            /** Direct Index Allowed */
+            direct_index_allowed?: boolean | null;
             /** Display Name */
             display_name?: string | null;
             /** Is Active */
@@ -10092,6 +10177,230 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DataFlowPolicy"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_direct_index_v1_config_direct_index_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectIndexPolicy"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_direct_index_v1_config_direct_index_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectIndexPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectIndexPolicy"];
                 };
             };
             /** @description Problem details */

@@ -186,8 +186,59 @@ class LightRAGClient:
                 return False
             await asyncio.sleep(interval)
 
+    async def _document_page(self, page: int) -> dict[str, Any]:
+        """One page of LightRAG's document list.
+
+        v1.5 moved the list from GET /documents (now a delete-all route) to the paginated
+        POST /documents/paginated. An older build answers 404/405 there, so the first page
+        falls back to the old route and the caller parses its statuses shape.
+        """
+        try:
+            return await self._request(
+                "POST",
+                "/documents/paginated",
+                json={
+                    "page": page,
+                    "page_size": 200,
+                    "sort_field": "file_path",
+                    "sort_direction": "asc",
+                },
+            )
+        except LightRAGError as exc:
+            if page == 1 and exc.status_code in {404, 405}:
+                return await self._request("GET", "/documents")
+            raise
+
+    async def documents(self) -> list[dict[str, Any]]:
+        """Every stored document, across pages, in either LightRAG response shape."""
+        payload = await self._document_page(1)
+        documents = payload.get("documents")
+        if isinstance(documents, list):
+            result = [entry for entry in documents if isinstance(entry, dict)]
+            pagination = payload.get("pagination") or {}
+            page = 1
+            while isinstance(pagination, dict) and pagination.get("has_next"):
+                page += 1
+                payload = await self._document_page(page)
+                documents = payload.get("documents")
+                if not isinstance(documents, list):
+                    break
+                result.extend(entry for entry in documents if isinstance(entry, dict))
+                pagination = payload.get("pagination") or {}
+            return result
+        statuses = payload.get("statuses") or {}
+        if not isinstance(statuses, dict):
+            return []
+        legacy: list[dict[str, Any]] = []
+        for entries in statuses.values():
+            for entry in entries or []:
+                if isinstance(entry, dict):
+                    legacy.append(entry)
+        return legacy
+
     async def document_status(self) -> dict[str, Any]:
-        return await self._request("GET", "/documents")
+        """A normalized list for callers that expect the old statuses envelope."""
+        return {"documents": await self.documents()}
 
     async def track_status(self, track_id: str) -> dict[str, Any]:
         return await self._request("GET", f"/documents/track_status/{quote(track_id, safe='')}")
@@ -220,16 +271,12 @@ class LightRAGClient:
             return 0
         deadline = time.monotonic() + timeout_seconds
         while True:
-            payload = await self.document_status()
-            statuses = payload.get("statuses") or {}
-            ids: list[str] = []
-            if isinstance(statuses, dict):
-                for entries in statuses.values():
-                    for entry in entries or []:
-                        if isinstance(entry, dict) and (
-                            entry.get("file_path") in wanted or entry.get("id") in wanted
-                        ):
-                            ids.append(str(entry["id"]))
+            documents = await self.documents()
+            ids = [
+                str(entry["id"])
+                for entry in documents
+                if entry.get("file_path") in wanted or entry.get("id") in wanted
+            ]
             if not ids:
                 return 0
             result = await self.delete_documents(ids)
@@ -278,18 +325,8 @@ class LightRAGClient:
         wanted = set(file_sources)
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
-            payload = await self.document_status()
-            statuses = payload.get("statuses") or {}
-            present = False
-            if isinstance(statuses, dict):
-                for entries in statuses.values():
-                    for entry in entries or []:
-                        if isinstance(entry, dict) and entry.get("file_path") in wanted:
-                            present = True
-                            break
-                    if present:
-                        break
-            if not present:
+            documents = await self.documents()
+            if not any(entry.get("file_path") in wanted for entry in documents):
                 return True
             await asyncio.sleep(0.5)
         return False

@@ -17,6 +17,7 @@
   const tr = $derived($t);
   const STATES: PermissionState[] = ['inherited', 'allow', 'deny'];
   const operatorPermissions = $derived(new Set($session?.user.permissions ?? []));
+  const canGrantDirectIndex = $derived(operatorPermissions.has('config:manage'));
 
   let users = $state<UserInfo[]>([]);
   let catalog = $state<PermissionInfo[]>([]);
@@ -34,6 +35,7 @@
   });
   let selected = $state('');
   let selectedRoles = $state<string[]>(['user']);
+  let directIndexAllowed = $state(false);
   let permissionStates = $state<Record<string, PermissionState>>({});
   let limits = $state({
     requests_per_day: '',
@@ -108,6 +110,7 @@
   function select(user: UserInfo): void {
     selected = user.id;
     selectedRoles = [...(user.roles ?? [])];
+    directIndexAllowed = Boolean(user.direct_index_allowed);
     limits = {
       requests_per_day: user.requests_per_day?.toString() ?? '',
       text_chars: user.text_chars?.toString() ?? '',
@@ -206,6 +209,8 @@
       denied_permissions: catalog
         .filter((permission) => permissionStates[permission.name] === 'deny')
         .map((permission) => permission.name),
+      // Always sent: an unchanged value is accepted from a users:manage-only manager.
+      direct_index_allowed: directIndexAllowed,
     };
     for (const [field, value] of Object.entries(limits)) {
       if (value !== '') body[field] = Number(value);
@@ -267,6 +272,11 @@
               {#if (user.permissions ?? []).length > 0 || (user.denied_permissions ?? []).length > 0}
                 <span class="explicit" title={tr('admin.explicit_hint')}>
                   +{(user.permissions ?? []).length} / −{(user.denied_permissions ?? []).length}
+                </span>
+              {/if}
+              {#if user.direct_index_allowed}
+                <span class="direct-badge" title={tr('admin.direct_index_badge_hint')}>
+                  {tr('admin.direct_index_badge')}
                 </span>
               {/if}
             </td>
@@ -348,6 +358,38 @@
               </label>
             {/each}
           </div>
+        </fieldset>
+
+        <fieldset class="direct">
+          <legend>{tr('admin.direct_index')}</legend>
+          <label class="check">
+            <input
+              type="checkbox"
+              bind:checked={directIndexAllowed}
+              disabled={!manageable || busy || !canGrantDirectIndex}
+            />
+            <span>{tr('admin.direct_index_allowed')}</span>
+          </label>
+          <p class="hint">{tr('admin.direct_index_hint')}</p>
+          {#if !canGrantDirectIndex}
+            <p class="hint">{tr('admin.direct_index_needs_config')}</p>
+          {/if}
+          {#if selectedUser?.direct_index_allowed_by}
+            <p class="hint">
+              {tr('admin.direct_index_granted', {
+                user: selectedUser.direct_index_allowed_by,
+                date: selectedUser.direct_index_allowed_at
+                  ? new Date(selectedUser.direct_index_allowed_at).toLocaleString()
+                  : '—',
+              })}
+            </p>
+          {/if}
+          {#if !selectedUser?.totp_enabled}
+            <p class="hint">{tr('admin.direct_index_needs_totp')}</p>
+          {/if}
+          {#if !effectivePreview.includes('documents:submit')}
+            <p class="hint">{tr('admin.direct_index_needs_submit')}</p>
+          {/if}
         </fieldset>
 
         <fieldset class="permissions">
@@ -484,6 +526,17 @@
     font-weight: 700;
     white-space: nowrap;
   }
+  .direct-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fs-true) 18%, transparent);
+    color: var(--fs-true);
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
   form {
     display: grid;
     gap: 0.75rem;
@@ -569,6 +622,10 @@
     display: flex;
     align-items: center;
     gap: 0.35rem;
+  }
+  .direct {
+    border-top: 1px solid color-mix(in srgb, var(--fs-border) 45%, transparent);
+    padding-top: 0.75rem;
   }
   .permissions {
     border-top: 1px solid color-mix(in srgb, var(--fs-border) 45%, transparent);

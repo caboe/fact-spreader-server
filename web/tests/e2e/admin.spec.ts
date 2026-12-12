@@ -59,6 +59,7 @@ const SESSION = {
     email: 'operator@test.invalid',
     display_name: 'Operator',
     permissions: [...PERMISSION_NAMES],
+    direct_index_allowed: false,
   },
   csrf_token: 'csrf-test',
   totp_setup_required: false,
@@ -171,6 +172,9 @@ const USERS = {
       llm_budget_usd: 15,
       is_active: true,
       totp_enabled: true,
+      direct_index_allowed: false,
+      direct_index_allowed_by: null,
+      direct_index_allowed_at: null,
     },
     {
       id: 'usr_editor',
@@ -194,6 +198,9 @@ const USERS = {
       llm_budget_usd: 5,
       is_active: true,
       totp_enabled: true,
+      direct_index_allowed: false,
+      direct_index_allowed_by: null,
+      direct_index_allowed_at: null,
     },
     {
       id: 'usr_user',
@@ -210,6 +217,9 @@ const USERS = {
       llm_budget_usd: 1,
       is_active: true,
       totp_enabled: false,
+      direct_index_allowed: false,
+      direct_index_allowed_by: null,
+      direct_index_allowed_at: null,
     },
   ],
 };
@@ -269,6 +279,23 @@ const GATE: GateState = {
 let gateState: GateState = { ...GATE };
 let gatePuts: { min_quality: string; note: string | null }[] = [];
 
+type DirectIndexState = {
+  enabled: boolean;
+  effective: boolean;
+  suspended_reason: 'four_eyes' | null;
+  updated_at: string | null;
+  updated_by: string | null;
+};
+const DIRECT_INDEX: DirectIndexState = {
+  enabled: false,
+  effective: false,
+  suspended_reason: null,
+  updated_at: null,
+  updated_by: null,
+};
+let directIndexState: DirectIndexState = { ...DIRECT_INDEX };
+let directIndexPuts: { enabled: boolean; note?: string | null }[] = [];
+
 const RETENTION = {
   context_retention_days: 90,
   job_event_retention_days: 30,
@@ -302,6 +329,8 @@ test.beforeEach(async ({ page }) => {
   fourEyesState = { ...FOUR_EYES };
   gateState = { ...GATE };
   gatePuts = [];
+  directIndexState = { ...DIRECT_INDEX };
+  directIndexPuts = [];
   sessionState = { ...SESSION, user: { ...SESSION.user } };
   lastUserPatch = null;
   userPatchError = '';
@@ -480,6 +509,40 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify(gateState),
     });
   });
+  await page.route('**/v1/config/direct-index', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as {
+        enabled: boolean;
+        note?: string | null;
+      };
+      directIndexPuts.push(body);
+      directIndexState = {
+        enabled: body.enabled,
+        effective: body.enabled && !fourEyesState.enabled,
+        suspended_reason:
+          body.enabled && fourEyesState.enabled ? 'four_eyes' : null,
+        updated_at: '2026-12-12T10:00:00Z',
+        updated_by: 'Operator',
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(directIndexState),
+      });
+      return;
+    }
+    directIndexState = {
+      ...directIndexState,
+      effective: directIndexState.enabled && !fourEyesState.enabled,
+      suspended_reason:
+        directIndexState.enabled && fourEyesState.enabled ? 'four_eyes' : null,
+    };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(directIndexState),
+    });
+  });
   await page.route('**/v1/config/retention', (route) =>
     route.fulfill({
       status: 200,
@@ -633,6 +696,83 @@ test('the evidence gate defaults to B, warns before D and writes only on change'
 });
 
 
+test('direct indexing is off by default, warns and suspends under four eyes', async ({
+  page,
+}) => {
+  await page.goto('/admin/settings');
+  const panel = page
+    .locator('section.panel')
+    .filter({ has: page.getByRole('heading', { name: 'Direct indexing' }) });
+  const toggle = panel.getByLabel(
+    'Allow trusted accounts to index documents directly',
+  );
+  await expect(toggle).not.toBeChecked();
+  await expect(panel.getByText('Off (never enabled).')).toBeVisible();
+
+  await toggle.check();
+  await expect(panel.getByText(/without editorial review/)).toBeVisible();
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(directIndexPuts).toEqual([{ enabled: true }]);
+  await expect(panel.getByText('Set by Operator on')).toBeVisible();
+
+  // Four-eyes suspends the stored mode and the panel says so.
+  const fourEyes = page.getByLabel(
+    'Require a second reviewer for documents you submitted yourself',
+  );
+  await fourEyes.check();
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(panel.getByText(/Suspended while four-eyes review is on/)).toBeVisible();
+  expect(directIndexPuts).toHaveLength(1);
+
+  // A save that changes neither the value nor the note writes no direct-index audit row.
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(directIndexPuts).toHaveLength(1);
+
+  // Restore the default so later specs start from an off instance.
+  await toggle.uncheck();
+  await fourEyes.uncheck();
+  await page.getByRole('button', { name: 'Save policies and budgets' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  expect(directIndexPuts).toHaveLength(2);
+  expect(directIndexPuts[1]).toEqual({ enabled: false, note: undefined });
+});
+
+test('the direct indexing switch shows the account hints and the table badge', async ({
+  page,
+}) => {
+  await page.goto('/admin/users');
+  const edit = editPanel(page);
+  await edit.getByLabel('Email').selectOption('usr_user');
+  const toggle = edit.getByLabel('Allow this account to index documents directly');
+  await expect(toggle).toBeEnabled();
+  await expect(edit.getByText(/no TOTP/)).toBeVisible();
+  await expect(edit.getByText(/also needs documents:submit/)).toBeVisible();
+  await toggle.check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('User saved.')).toBeVisible();
+  expect(lastUserPatch?.body.direct_index_allowed).toBe(true);
+  await expect(page.getByText('Direct', { exact: true })).toBeVisible();
+
+  // A manager with users:manage but without config:manage may not change the flag.
+  sessionState = {
+    ...SESSION,
+    user: {
+      ...SESSION.user,
+      permissions: ['chat:use', 'claims:submit', 'search:use', 'users:manage'],
+    },
+  };
+  await page.goto('/admin/users');
+  const managerEdit = editPanel(page);
+  await managerEdit.getByLabel('Email').selectOption('usr_user');
+  await expect(
+    managerEdit.getByLabel('Allow this account to index documents directly'),
+  ).toBeDisabled();
+  await expect(managerEdit.getByText(/needs config:manage/)).toBeVisible();
+});
+
 test('the audit log lists operator events and passes axe', async ({ page }) => {
   await page.goto('/admin/audit');
   await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible();
@@ -701,6 +841,7 @@ test('the user editor keeps every role and edits one permission at a time', asyn
       max_file_bytes: 10000000,
       max_batch_files: 50,
       llm_budget_usd: 5,
+      direct_index_allowed: false,
     },
   });
   await expect(edit.getByRole('checkbox', { name: 'editor' })).toBeChecked();

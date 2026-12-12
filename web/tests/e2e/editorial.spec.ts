@@ -119,6 +119,22 @@ const DUPLICATE_TARGET = document({
   duplicate_of: null,
 });
 
+const DIRECT_DOC = document({
+  id: 'doc_7',
+  title: 'Directly approved report',
+  state: 'approved',
+  source_quality: 'A',
+  warnings: [],
+  approval_preselected: false,
+  approval: {
+    approved_at: '2026-12-12T09:00:00Z',
+    approved_by: 'usr_editor',
+    note: 'Direct indexing: licence confirmed by the submitter.',
+    method: 'direct',
+    peer_instance_id: null,
+  },
+});
+
 /** Routes for the duplicate pair; the returned list records DELETE calls. */
 async function mockDuplicateApi(page: Page): Promise<string[]> {
   const deleted: string[] = [];
@@ -435,6 +451,48 @@ async function mockApi(
   );
   return { approvals, patched, qualities, qualityCalls, deleteCalls, queueStates, restarts };
 }
+
+test('a directly approved document names its method and stays withdrawable', async ({ page }) => {
+  await mockApi(page, [DIRECT_DOC]);
+  let withdrawn = '';
+  await page.route(new RegExp('/v1/documents/doc_7/content$'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/markdown',
+      body: '# Directly approved report\n\nThe body.',
+    }),
+  );
+  await page.route(new RegExp('/v1/documents/doc_7$'), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(DIRECT_DOC),
+    }),
+  );
+  await page.route(new RegExp('/v1/documents/doc_7/withdraw$'), async (route) => {
+    withdrawn = route.request().postData() ?? '';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...DIRECT_DOC, state: 'withdrawn' }),
+    });
+  });
+
+  await page.goto('/editorial');
+  await expect(page.getByRole('button', { name: /Directly approved report/ })).toBeVisible();
+  await expect(page.locator('.meta-approved').first()).toHaveText('Direct');
+  await page.getByRole('button', { name: /Directly approved report/ }).click();
+  await expect(page.getByText('Directly approved by the submitter')).toBeVisible();
+  await expect(page.getByText('Direct indexing: licence confirmed by the submitter.')).toBeVisible();
+  await page.getByLabel('Reason').fill('Wrong file, editor withdraws it.');
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Document', exact: true })
+      .getByText('Withdrawn', { exact: true }),
+  ).toBeVisible();
+  expect(withdrawn).toContain('Wrong file');
+});
 
 test('an editor reviews, corrects and approves documents', async ({ page }) => {
   const calls = await mockApi(page);

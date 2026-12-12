@@ -164,24 +164,29 @@ async def record_failure(
     return document
 
 
+CORPUS_STATES = frozenset({"approved", "indexing", "indexed"})
+PENDING_STATES = frozenset({"received", "ready", "warning", "parsed"})
+
+
 async def batch_counts(session: AsyncSession, batch_id: str) -> BatchCounts:
     rows = (
-        (
-            await session.execute(
-                select(Document.state).where(
-                    Document.batch_id == batch_id, Document.deleted.is_(False)
-                )
+        await session.execute(
+            select(Document.state, Document.approval_method).where(
+                Document.batch_id == batch_id, Document.deleted.is_(False)
             )
         )
-        .scalars()
-        .all()
-    )
+    ).all()
     return BatchCounts(
         total=len(rows),
-        ready=sum(1 for state in rows if state in {"ready", "parsed"}),
-        warning=sum(1 for state in rows if state == "warning"),
-        duplicate=sum(1 for state in rows if state == "duplicate"),
-        failed=sum(1 for state in rows if state == "failed"),
+        ready=sum(1 for state, _method in rows if state in {"ready", "parsed"}),
+        warning=sum(1 for state, _method in rows if state == "warning"),
+        duplicate=sum(1 for state, _method in rows if state == "duplicate"),
+        failed=sum(1 for state, _method in rows if state == "failed"),
+        approved=sum(1 for state, _method in rows if state in CORPUS_STATES),
+        # The directly approved subset, not every approved document in the batch.
+        direct_indexed=sum(
+            1 for state, method in rows if state in CORPUS_STATES and method == "direct"
+        ),
     )
 
 
@@ -214,6 +219,7 @@ async def batch_to_api(
                 state=document.state,
                 warnings=info.warnings,
                 duplicate_of=document.duplicate_of,
+                direct_indexed=document.approval_method == "direct",
             )
         )
     counts = await batch_counts(session, batch.id)
@@ -232,9 +238,31 @@ async def batch_to_api(
 
 
 async def finalise_batch(session: AsyncSession, batch: DocumentBatch) -> None:
+    """Set the batch state from its files: failed wins, pending keeps it open.
+
+    Done means no file is pending and none failed; a duplicate or rejected file is
+    settled, not pending. Ready is the open state while a file still waits for the
+    editorial queue (PROTOCOL §8.7).
+    """
     counts = await batch_counts(session, batch.id)
+    states = set(
+        (
+            await session.execute(
+                select(Document.state).where(
+                    Document.batch_id == batch.id, Document.deleted.is_(False)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     batch.counts = counts.model_dump(mode="json")
-    batch.state = "ready" if counts.failed == 0 else "partial"
+    if counts.failed > 0:
+        batch.state = "partial"
+    elif states & PENDING_STATES:
+        batch.state = "ready"
+    else:
+        batch.state = "done"
     batch.updated_at = utcnow()
 
 

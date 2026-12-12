@@ -445,6 +445,8 @@ class SetupOrganizationConfigured(ApiModel):
     monthly_budget_usd: float | None = None
     # NULL means the instance never saved the setting, i.e. the default B applies.
     gate_min_quality: SourceGrade | None = None
+    # The stored mode, off unless the wizard or the console enabled it (D155).
+    direct_index_enabled: bool = False
 
 
 class SetupAssignedModels(ApiModel):
@@ -525,6 +527,8 @@ class SetupOrganizationRequest(RequestModel):
     monthly_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
     # Omitted keeps the instance at B and writes nothing; existing clients stay valid.
     gate_min_quality: SourceGrade | None = None
+    # Omitted keeps the mode off and writes nothing, so older clients stay valid.
+    direct_index_enabled: bool | None = None
 
 
 class SetupProviderRequest(RequestModel):
@@ -703,6 +707,29 @@ class GatePolicyRequest(RequestModel):
     min_quality: SourceGrade
     # Stored in the audit row only; the response never echoes it.
     note: str | None = Field(default=None, max_length=500)
+
+
+class DirectIndexPolicy(ApiModel):
+    """The stored direct indexing mode and its effective value (PROTOCOL §8.5, D155)."""
+
+    enabled: bool
+    effective: bool
+    suspended_reason: Literal["four_eyes"] | None = None
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class DirectIndexPolicyRequest(RequestModel):
+    enabled: bool
+    # Stored in the audit row only; the response never echoes it.
+    note: str | None = Field(default=None, max_length=500)
+
+
+class DirectIndexDecision(ApiModel):
+    """Whether a submission was approved at upload, and the first condition that stopped it."""
+
+    applied: bool
+    reason: str | None = None
 
 
 class BackupStatus(ApiModel):
@@ -1409,6 +1436,8 @@ class DocumentSubmitRequest(RequestModel):
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
     batch_id: str | None = None
     force: bool = False
+    # The submitter's explicit licence confirmation; direct indexing needs it (D155).
+    license_confirmed: bool = False
 
 
 class DocumentEstimate(ApiModel):
@@ -1424,6 +1453,8 @@ class DocumentSubmitResponse(ApiModel):
     job: Job
     estimate: DocumentEstimate
     duplicate_of: str | None = None
+    # A null decision on an older client is never interpreted as an approval (PROTOCOL §8.1).
+    direct_index: DirectIndexDecision | None = None
 
 
 class ApprovalRequest(RequestModel):
@@ -1580,6 +1611,9 @@ class BatchCounts(ApiModel):
     warning: int = 0
     duplicate: int = 0
     failed: int = 0
+    # The corpus cohort (approved, indexing, indexed) and its directly approved subset.
+    approved: int = 0
+    direct_indexed: int = 0
 
 
 class BatchFile(ApiModel):
@@ -1590,6 +1624,8 @@ class BatchFile(ApiModel):
     # Set for a file the batch recognises as a duplicate, so the UI can jump to the
     # document that already holds the content (PROTOCOL §8.9).
     duplicate_of: str | None = None
+    # True only for a file this batch approved directly under §8.5.
+    direct_indexed: bool = False
 
 
 class BatchInfo(ApiModel):
@@ -1628,6 +1664,8 @@ class BatchSubmitRequest(RequestModel):
     urls: list[str] = Field(default_factory=list, max_length=100)
     force: bool = False
     accept_estimate: bool = False
+    # One confirmation for the whole batch; per-file licence gaps still block that file.
+    license_confirmed: bool = False
 
 
 class BatchActionRequest(RequestModel):
@@ -1696,6 +1734,10 @@ class UserInfo(ApiModel):
     is_active: bool = True
     totp_enabled: bool = False
     llm_budget_usd: float = 15.0
+    # Not a permission: no role template contains it and no account starts enabled (D155).
+    direct_index_allowed: bool = False
+    direct_index_allowed_by: str | None = None
+    direct_index_allowed_at: datetime | None = None
 
 
 class UserCreateRequest(RequestModel):
@@ -1722,6 +1764,9 @@ class UserUpdateRequest(RequestModel):
     max_batch_files: int | None = None
     llm_budget_usd: float | None = Field(default=None, gt=0, le=1_000_000)
     is_active: bool | None = None
+    # A change needs config:manage in addition to the route's users:manage; an unchanged
+    # value is accepted from a delegated manager (PROTOCOL §8.5).
+    direct_index_allowed: bool | None = None
 
 
 class InstanceBudgetStatus(ApiModel):

@@ -8,6 +8,7 @@
     deleteDocument,
     estimateBatch,
     getBatch,
+    getInstance,
     rejectBatch,
     retryBatch,
     submitBatch,
@@ -15,7 +16,7 @@
     type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
-  import { t } from '$lib/i18n';
+  import { t, warningLabel } from '$lib/i18n';
 
   const tr = $derived($t);
   const STORAGE_KEY = 'fs-batch';
@@ -35,6 +36,8 @@
   let batch = $state<BatchInfo | null>(null);
   let selectedIds = $state<string[]>([]);
   let licenseConfirmed = $state(false);
+  let directIndexMode = $state(false);
+  let directLicenseConfirmed = $state(false);
   let redistribution = $state<'metadata_only' | 'excerpts_only' | 'full_text'>('metadata_only');
   let approvalQuality = $state<SourceGrade | ''>('');
   let rejectReason = $state('');
@@ -45,9 +48,25 @@
   let timer: ReturnType<typeof setInterval> | null = null;
 
   const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
-  const countKeys = ['total', 'ready', 'warning', 'duplicate', 'failed'] as const;
+  const countKeys = [
+    'total',
+    'ready',
+    'warning',
+    'duplicate',
+    'failed',
+    'approved',
+    'direct_indexed',
+  ] as const;
   const canSubmit = $derived(Boolean($session?.user.permissions.includes('documents:submit')));
   const canReview = $derived(Boolean($session?.user.permissions.includes('documents:review')));
+  const directEligible = $derived(
+    directIndexMode &&
+      Boolean($session?.user.direct_index_allowed) &&
+      Boolean($session?.totp_enabled),
+  );
+  const queuedCount = $derived(
+    (batch?.counts.ready ?? 0) + (batch?.counts.warning ?? 0),
+  );
   const selectable = $derived(
     (batch?.files ?? []).filter((file) => ['ready', 'warning', 'parsed'].includes(file.state)),
   );
@@ -56,6 +75,7 @@
   );
 
   onMount(async () => {
+    await loadDirectIndex();
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
@@ -68,6 +88,16 @@
   });
 
   onDestroy(() => stopPolling());
+
+  async function loadDirectIndex(): Promise<void> {
+    try {
+      const info = await getInstance();
+      directIndexMode = Boolean(info.features?.direct_index);
+    } catch {
+      // The upload itself still works; only the direct notice stays hidden.
+      directIndexMode = false;
+    }
+  }
 
   function urls(): string[] {
     return urlsText
@@ -155,6 +185,7 @@
             : undefined,
         },
         acceptEstimate: acceptOverBudget,
+        licenseConfirmed: directLicenseConfirmed,
       });
       batch = result.batch;
       localStorage.setItem(STORAGE_KEY, batch.id);
@@ -163,6 +194,7 @@
       metadataFile = null;
       urlsText = '';
       estimate = null;
+      directLicenseConfirmed = false;
       notice = tr('batch.submitted');
       startPolling();
       await loadBatch(batch.id);
@@ -370,6 +402,15 @@
       {/each}
     </div>
 
+    {#if (batch.counts.direct_indexed ?? 0) > 0 || queuedCount > 0}
+      <p class="direct-summary" role="status">
+        {tr('batch.direct_summary', {
+          direct: batch.counts.direct_indexed ?? 0,
+          queued: queuedCount,
+        })}
+      </p>
+    {/if}
+
     {#if (batch.warnings ?? []).length > 0}
       <ul class="warnings">
         {#each batch.warnings ?? [] as warning}
@@ -397,8 +438,22 @@
                 />
               {/if}
             </td>
-            <td>{file.filename}</td>
-            <td><span class={`badge state-${file.state}`}>{stateLabel(file.state)}</span></td>
+            <td>
+              {file.filename}
+              {#if (file.warnings ?? []).length > 0}
+                <span class="file-warnings">
+                  {(file.warnings ?? [])
+                    .map((warning) => warningLabel(tr, warning.code))
+                    .join(', ')}
+                </span>
+              {/if}
+            </td>
+            <td>
+              <span class={`badge state-${file.state}`}>{stateLabel(file.state)}</span>
+              {#if file.direct_indexed}
+                <span class="badge state-direct">{tr('batch.direct_badge')}</span>
+              {/if}
+            </td>
             <td class="right">
               {#if file.state === 'failed'}
                 <button
@@ -477,6 +532,23 @@
   </section>
 {:else}
   <form class="panel" onsubmit={(event) => { event.preventDefault(); submit(); }}>
+    {#if directIndexMode}
+      {#if directEligible}
+        <div class="direct-notice" role="status">
+          <strong>{tr('batch.direct_available')}</strong>
+          <p class="meta">{tr('batch.direct_available_hint')}</p>
+          <label class="check">
+            <input type="checkbox" bind:checked={directLicenseConfirmed} />
+            <span>{tr('batch.direct_license')}</span>
+          </label>
+          <p class="meta">{tr('batch.direct_license_hint')}</p>
+        </div>
+      {:else if $session?.user.direct_index_allowed && !$session?.totp_enabled}
+        <p class="notice" role="status">{tr('batch.direct_totp')}</p>
+      {:else}
+        <p class="notice" role="status">{tr('batch.direct_unavailable')}</p>
+      {/if}
+    {/if}
     <div
       class="drop"
       class:dragging
@@ -713,6 +785,34 @@
   }
   .badge.state-failed {
     color: var(--fs-false);
+  }
+  .badge.state-direct {
+    background: color-mix(in srgb, var(--fs-true) 18%, transparent);
+    color: var(--fs-true);
+    margin-left: 0.3rem;
+    font-weight: 600;
+  }
+  .file-warnings {
+    display: block;
+    color: var(--fs-false);
+    font-size: 0.78rem;
+    margin-top: 0.15rem;
+  }
+  .direct-notice {
+    display: grid;
+    gap: 0.4rem;
+    background: color-mix(in srgb, var(--fs-true) 10%, var(--fs-bg));
+    border: 1px solid color-mix(in srgb, var(--fs-true) 30%, transparent);
+    border-radius: 0.6rem;
+    padding: 0.75rem 0.9rem;
+  }
+  .direct-notice p {
+    margin: 0;
+  }
+  .direct-summary {
+    color: var(--fs-true);
+    font-weight: 600;
+    margin: 0;
   }
   .review {
     display: grid;

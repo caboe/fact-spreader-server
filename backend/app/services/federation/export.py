@@ -103,7 +103,12 @@ async def build_bundle(
 
 
 def _method(document: Document) -> Literal["editor", "peer_adoption"]:
-    return "peer_adoption" if document.approval_method == "peer_adoption" else "editor"
+    # The federation protocol has only these two values. A local direct approval travels
+    # as "editor" until a later protocol version adds "direct" (D155, PROTOCOL §17.5);
+    # the local document and its audit keep the direct method.
+    if document.approval_method == "peer_adoption":
+        return "peer_adoption"
+    return "editor"
 
 
 def _export_source_quality_basis(basis: dict[str, Any] | None) -> dict[str, Any]:

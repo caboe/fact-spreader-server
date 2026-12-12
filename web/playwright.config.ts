@@ -9,6 +9,9 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: process.env.FS_WEB_URL ?? 'http://127.0.0.1:5173',
+    // The bundled edge uses Caddy's internal TLS. A live acceptance run against
+    // https://localhost:8443 opts in explicitly instead of weakening the default run.
+    ignoreHTTPSErrors: process.env.FS_WEB_IGNORE_HTTPS === '1',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

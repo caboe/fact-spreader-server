@@ -4,9 +4,8 @@ description: What Fact Spreader does, what a check returns, and where to start r
 ---
 
 Fact Spreader checks the factual core of a claim. It verifies the claim against a curated
-corpus of editorially approved documents, audits what the claim leaves out, and returns a
-verdict with citations. It is built for the case where a statement is formally true but
-misleading.
+corpus of approved documents, audits what the claim leaves out, and returns a verdict with
+citations. It is built for the case where a statement is formally true but misleading.
 
 A report opens with the overall verdict and the explanation that decided it:
 
@@ -44,7 +43,9 @@ has approved and indexed. Fact Spreader does not search the open web for evidenc
   confounders a claim omits, and the report names what is missing instead of stopping at
   the literal wording.
 - **Only approved documents count.** Claim text, research queries and uploaded files never
-  enter the corpus. An editor approves every citable document first.
+  enter the corpus. A document becomes citable only after approval: usually an editor's,
+  and for a trusted account also a direct approval under an administrator's explicit
+  policy.
 - **The substance is stable.** Verdicts, evidence, citations and warnings do not change
   with the chosen persona or response language. Only the narrative does.
 

@@ -29,7 +29,14 @@ export type IndexingStatusResponse = components['schemas']['IndexingStatusRespon
 export type IndexingStatusItem = components['schemas']['IndexingStatusItem'];
 
 export interface SessionInfo {
-  user: { id: string; email: string; display_name: string; permissions: string[] };
+  user: {
+    id: string;
+    email: string;
+    display_name: string;
+    permissions: string[];
+    // The account side of direct indexing; the instance side is features.direct_index.
+    direct_index_allowed: boolean;
+  };
   csrf_token: string;
   totp_setup_required: boolean;
   totp_enabled: boolean;
@@ -332,6 +339,7 @@ export type RetentionStatus = components['schemas']['RetentionStatus'];
 export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type GatePolicy = components['schemas']['GatePolicy'];
+export type DirectIndexPolicy = components['schemas']['DirectIndexPolicy'];
 export type BackupStatus = components['schemas']['BackupStatus'];
 export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
 export type InstanceBudgetStatus = components['schemas']['InstanceBudgetStatus'];
@@ -474,6 +482,21 @@ export async function setFourEyes(enabled: boolean): Promise<FourEyesStatus> {
 /** The instance's minimum source grade for a verdict, and who last set it. */
 export async function getGatePolicy(): Promise<GatePolicy> {
   return request('/v1/config/gate');
+}
+
+export async function getDirectIndex(): Promise<DirectIndexPolicy> {
+  return request('/v1/config/direct-index');
+}
+
+/** A same-value write is a no-op and writes no audit row (PROTOCOL §8.5). */
+export async function setDirectIndex(
+  enabled: boolean,
+  note?: string,
+): Promise<DirectIndexPolicy> {
+  return request('/v1/config/direct-index', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled, note: note || undefined }),
+  });
 }
 
 /** Setting the current value again is a no-op on the server and writes no audit row. */
@@ -897,6 +920,8 @@ export interface BatchUploadInput {
   metadata?: SubmissionMetadata;
   acceptEstimate?: boolean;
   force?: boolean;
+  /** One confirmation for the whole batch; direct indexing needs it (D155). */
+  licenseConfirmed?: boolean;
 }
 
 export async function estimateBatch(input: {
@@ -920,6 +945,7 @@ export async function submitBatch(input: BatchUploadInput): Promise<{ batch: Bat
       urls: input.urls ?? [],
       accept_estimate: input.acceptEstimate ?? false,
       force: input.force ?? false,
+      license_confirmed: input.licenseConfirmed ?? false,
     }),
   );
   for (const file of input.files ?? []) form.append('files', file);
@@ -1163,6 +1189,8 @@ export async function setupOrganization(body: {
   monthly_budget_usd?: number;
   /** Wizard choice: B (the default) or D; A and C are chosen in the console. */
   gate_min_quality?: SourceGrade;
+  /** Omitted keeps the mode off; per-account enablement happens under Admin → Users. */
+  direct_index_enabled?: boolean;
 }): Promise<SetupStatus> {
   return request('/api/setup/organization', { method: 'POST', body: JSON.stringify(body) });
 }

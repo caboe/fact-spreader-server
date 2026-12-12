@@ -80,6 +80,38 @@ withheld for that account's browser sessions until the user enrols. The form sho
 when the effective preview contains such a right for a plain account. The account can
 still sign in and use its other rights.
 
+## Direct indexing
+
+**Direct indexing** is a per-account enablement, not a permission. It does not appear in
+the permission catalog or in any role template, and the first administrator does not start
+with it. The switch is in the account editor; it also needs the instance mode under
+**Admin → Settings** to be on. Both are off by default and every change is audited with
+the acting administrator and the time.
+
+Turning the switch on needs `config:manage` in addition to `users:manage`; an account
+manager without `config:manage` sees the switch disabled. An unchanged value is accepted
+from that manager, so they can still edit a display name or a limit on an enabled account.
+The table marks an enabled account with a **Direct** badge and the editor shows who
+granted the flag and when.
+
+To be usable, the account also needs:
+
+- **`documents:submit`** to upload anything at all. A flag without that right is inert.
+- **TOTP**. Direct indexing is refused for an account without an active second factor,
+  including when it uses an API key or device token. The editor shows a hint when either
+  is missing.
+
+The check is account-level, not per credential. An API key or device token belonging to an
+enabled, TOTP-protected account can direct-index without sending a TOTP code; a key
+belonging to an account without TOTP cannot. This keeps scripted uploads possible, but it
+also means a leaked key of an enabled account can direct-index without an interactive
+prompt. Keep keys scoped and revoke them when a device or script is retired.
+
+Revoking the flag, resetting TOTP or turning the instance mode off stops new direct
+approvals immediately. Documents that are already approved or queued keep their index
+jobs. The editorial consequences, the warning allowlist and the editorial withdrawal rule
+are described in [The editorial queue](../editorial/#direct-indexing).
+
 ## The last administrator
 
 The instance needs at least one active administrator. A save that would remove the last
