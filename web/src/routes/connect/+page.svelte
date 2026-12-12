@@ -188,7 +188,6 @@
 
 <style>
   .intro {
-    max-width: 60rem;
     color: var(--fs-muted);
   }
   .panel,
@@ -200,7 +199,6 @@
     margin-bottom: 1rem;
     display: grid;
     gap: 0.7rem;
-    max-width: 64rem;
   }
   .panel h2,
   .token h2 {

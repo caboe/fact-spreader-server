@@ -1,5 +1,58 @@
 # Changelog
 
+## [Unreleased]
+
+The web application follows the v1.0 design requirements: a light, editorial design system
+with a shared application shell, self-hosted fonts and a redesigned editorial queue. The
+slice is presentation only; no endpoint, request body, permission, schema or migration
+changes.
+
+### Added
+
+- The design system tokens from `docs/Fact-Spreader_Design-Requirements.md`: primitive and
+  semantic colors, the page grid and workspace width, type, radius, shadow and motion
+  tokens, and global button, field, badge and panel styles. The retired `--fs-*` tokens
+  remain as aliases for the pages that have not migrated yet.
+- A shared application shell: sticky header with the logo mark and wordmark, desktop and
+  mobile navigation, account menu, skip link and the page canvas.
+- Noto Sans and Noto Serif Display as self-hosted latin variable WOFF2 fonts under
+  `web/static/fonts/`, with the SIL Open Font Licence, plus DejaVu Serif Bold as a
+  latin-subset WOFF2 for the header wordmark (D153).
+- A shared confirmation dialog built on the native `<dialog>` element and a toast live
+  region, used by the editorial queue.
+
+### Changed
+
+- Ordinary pages render their content in an always centered 72 rem column
+  (`--content-max`) and fill it: the old page-level width caps on headings, forms and
+  panels were removed (D150, D154). The editorial queue stays the full-width
+  twelve-column workspace inside the bounded page.
+- The editorial queue is rebuilt on the twelve-column page grid: statistics strip, indexing
+  progress, view tabs, filter rail, document list and detail review workspace. Every
+  existing behaviour is preserved: count-card filters, paging and `Showing X of Y`,
+  all-matching selection with dry-run confirmation, batch approve, quality and delete,
+  duplicate handling, reparse, reject, withdraw and restart indexing.
+- The header shows the Check-RGB logo mark (Haken, RGB Tief; it replaced Concept 07 at the
+  human's request on 2026-12-12, D152) next to the "Fact Spreader" wordmark set in
+  DejaVu Serif Bold (D153), 34 px on
+  mobile and 42 px from 48 rem (raised at the human's request, D151), with its original
+  colors and proportions. The PWA and
+  favicon icons and the manifest colors are regenerated from the mark (`pnpm gen:icons`).
+- The account and editorial end-to-end specs and the screenshot helper follow the new
+  shell; a design acceptance spec checks the logo, the navigation and filter toggles, the
+  dialog, the toast live region and the required widths.
+- The handbook editorial-queue page describes the new control placement and its screenshot
+  is regenerated. The design documentation (`AGENTS.md`, `DECISIONS.md` D146–D149, this
+  entry and `docs/DESIGN_REPORT.md`) is part of this change, not a follow-up.
+
+### Removed
+
+- The dark theme: the theme switcher, the `data-theme` attribute, the
+  `prefers-color-scheme` branch and `web/src/lib/theme.ts` are removed. The application is
+  light-only (`DECISIONS.md` D147).
+- The editorial page's `window.confirm` prompts and inline success/error paragraphs; the
+  shared confirmation dialog and toast live region replace them.
+
 ## [0.8.0] - 2026-12-10
 
 The editorial queue can act on every document matching the current filter, not only the

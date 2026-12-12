@@ -123,7 +123,6 @@
     display: grid;
     gap: 0.75rem;
     margin: 1rem 0;
-    max-width: 55rem;
   }
   .message {
     background: var(--fs-surface);
@@ -148,7 +147,6 @@
   .composer {
     display: grid;
     gap: 0.5rem;
-    max-width: 55rem;
   }
   .field {
     display: grid;

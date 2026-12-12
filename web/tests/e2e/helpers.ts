@@ -25,15 +25,16 @@ export async function capture(
   name: string,
   base = '../docs/screenshots/phase-7',
 ): Promise<void> {
-  const variants: { suffix: string; width: number; height: number; dark: boolean }[] = [
-    { suffix: 'light', width: 1280, height: 900, dark: false },
-    { suffix: 'dark', width: 1280, height: 900, dark: true },
-    { suffix: 'narrow', width: 360, height: 800, dark: false },
-    { suffix: 'wide', width: 1440, height: 900, dark: false },
+  // The application has one light theme (DECISIONS.md D147), so captures no longer
+  // produce a dark variant.
+  const variants: { suffix: string; width: number; height: number }[] = [
+    { suffix: 'light', width: 1280, height: 900 },
+    { suffix: 'narrow', width: 360, height: 800 },
+    { suffix: 'wide', width: 1440, height: 900 },
   ];
   for (const variant of variants) {
     await page.setViewportSize({ width: variant.width, height: variant.height });
-    await page.emulateMedia({ colorScheme: variant.dark ? 'dark' : 'light' });
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.screenshot({ path: `${base}/${name}-${variant.suffix}.png`, fullPage: true });
   }
 }

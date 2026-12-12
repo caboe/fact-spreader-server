@@ -212,7 +212,7 @@ test('a duplicate batch file links to the original and can be deleted', async ({
   expect(deleted[0]).toContain('/v1/documents/doc_dup');
 });
 
-test('the batch screen has wide, dark and narrow captures', async ({ page }) => {
+test('the batch screen has wide and narrow captures', async ({ page }) => {
   await mockApi(page);
   await page.goto('/submit');
   await page.setInputFiles('#batch-files', [

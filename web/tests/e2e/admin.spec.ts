@@ -666,7 +666,7 @@ test('a last-admin rejection is shown next to the save button', async ({ page })
 });
 
 
-test('the admin screens have wide, dark and narrow captures', async ({ page }) => {
+test('the admin screens have wide and narrow captures', async ({ page }) => {
   const screens: [string, string][] = [
     ['/admin', 'admin-overview'],
     ['/admin/providers', 'admin-providers'],

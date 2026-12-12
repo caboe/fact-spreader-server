@@ -257,7 +257,6 @@
     color: var(--fs-muted);
   }
   .panel {
-    max-width: 52rem;
     background: var(--fs-surface);
     border-radius: var(--fs-radius);
     box-shadow: var(--fs-shadow-soft);

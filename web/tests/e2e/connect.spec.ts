@@ -72,7 +72,7 @@ test('the connect screen creates, shows and revokes a device token', async ({ pa
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
-test('the connect screen has wide, dark and narrow captures', async ({ page }) => {
+test('the connect screen has wide and narrow captures', async ({ page }) => {
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
   );

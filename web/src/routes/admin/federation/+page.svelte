@@ -466,7 +466,6 @@
 
 <style>
   .intro {
-    max-width: 60ch;
     margin: 0;
   }
   .panel {

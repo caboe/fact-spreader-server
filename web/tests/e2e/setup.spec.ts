@@ -369,7 +369,7 @@ test('the token-gated TOTP step stays reachable before the first admin can sign 
   await expect(page.getByLabel('Authenticator code')).toBeVisible();
 });
 
-test('the setup screen has wide, dark and narrow captures', async ({ page }) => {
+test('the setup screen has wide and narrow captures', async ({ page }) => {
   const state = await mockSetup(page, true);
   state.status.started = true;
   state.status.steps.admin = true;

@@ -452,7 +452,7 @@ test('an editor reviews, corrects and approves documents', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Figure description saved.' })).toBeVisible();
 
   await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
-  const detailQuality = page.locator('.detail').getByLabel('Source quality');
+  const detailQuality = page.locator('.approval-quality');
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
   await detailQuality.selectOption('B');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -486,10 +486,10 @@ test('an editor selects all documents and applies a mixed source quality', async
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
 
   await page.getByLabel('Select all on this page').check();
-  await expect(page.locator('.list-head select')).toHaveValue('mixed');
-  await expect(page.locator('.list-head select')).toContainText('Mixed');
+  await expect(page.locator('.quality-select')).toHaveValue('mixed');
+  await expect(page.locator('.quality-select')).toContainText('Mixed');
 
-  await page.locator('.list-head select').selectOption('B');
+  await page.locator('.quality-select').selectOption('B');
   await page.getByRole('button', { name: 'Apply quality' }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Source quality updated: 2 changed, 0 skipped.' }),
@@ -497,7 +497,7 @@ test('an editor selects all documents and applies a mixed source quality', async
   expect(calls.qualities).toHaveLength(1);
   expect(calls.qualities[0]).toContain('"source_quality":"B"');
 
-  await page.locator('.list li select').first().selectOption('A');
+  await page.locator('.row-quality').first().selectOption('A');
   await expect(page.getByText('Source quality updated.', { exact: true })).toBeVisible();
   expect(calls.qualities.at(-1)).toContain('"source_quality":"A"');
 });
@@ -533,10 +533,10 @@ test('an editor selects every matching document and changes the quality by filte
   // Approving the whole matched set is not offered; approval stays page-scoped.
   await expect(page.getByRole('button', { name: /Approve selected/ })).toBeDisabled();
   await expect(page.getByText('Approval applies to the page selection only.')).toBeVisible();
-  const rowCheckboxes = page.locator('.list li input[type="checkbox"]');
+  const rowCheckboxes = page.locator('.doc-list input[type="checkbox"]');
   await expect(rowCheckboxes.first()).toBeChecked();
   await expect(rowCheckboxes.first()).toBeDisabled();
-  await expect(page.locator('.list-head input[type="checkbox"]')).toBeChecked();
+  await expect(page.locator('.select-row input[type="checkbox"]')).toBeChecked();
   await expect(page.locator('.selected-count')).toHaveText('5 selected');
 
   const axe = await new AxeBuilder({ page }).analyze();
@@ -545,19 +545,17 @@ test('an editor selects every matching document and changes the quality by filte
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 
-  const dialogs: string[] = [];
-  page.on('dialog', async (dialog) => {
-    dialogs.push(dialog.message());
-    await dialog.accept();
-  });
-  await page.locator('.list-head select').selectOption('B');
+  await page.locator('.quality-select').selectOption('B');
   await page.getByRole('button', { name: 'Apply quality' }).click();
+  const qualityDialog = page.locator('dialog.confirm-dialog');
+  await expect(qualityDialog).toBeVisible();
+  await expect(qualityDialog).toContainText('3');
+  await expect(qualityDialog).toContainText('5');
+  await expect(qualityDialog).toContainText('2');
+  await qualityDialog.getByRole('button', { name: 'Apply quality' }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Source quality updated: 3 changed, 2 skipped.' }),
   ).toBeVisible();
-  expect(dialogs[0]).toContain('3');
-  expect(dialogs[0]).toContain('5');
-  expect(dialogs[0]).toContain('2');
 
   expect(calls.qualityCalls).toHaveLength(2);
   const dryRun = calls.qualityCalls[0] as Record<string, unknown>;
@@ -573,7 +571,7 @@ test('an editor selects every matching document and changes the quality by filte
   await expect(
     page.getByRole('status').filter({ hasText: 'All 5 matching documents are selected.' }),
   ).toHaveCount(0);
-  await expect(page.locator('.list-head input[type="checkbox"]')).not.toBeChecked();
+  await expect(page.locator('.select-row input[type="checkbox"]')).not.toBeChecked();
   await expect(page.locator('.selected-count')).toHaveText('0 selected');
 });
 
@@ -589,17 +587,15 @@ test('an editor deletes all matching documents after a dry run', async ({ page }
   await page.getByRole('button', { name: 'Select all 4 matching documents.' }).click();
   await expect(page.locator('.selected-count')).toHaveText('4 selected');
 
-  const dialogs: string[] = [];
-  page.on('dialog', async (dialog) => {
-    dialogs.push(dialog.message());
-    await dialog.accept();
-  });
   await page.getByRole('button', { name: /Delete selected/ }).click();
+  const deleteDialog = page.locator('dialog.confirm-dialog');
+  await expect(deleteDialog).toBeVisible();
+  await expect(deleteDialog).toContainText('This cannot be undone');
+  await expect(deleteDialog).toContainText('3 documents have entered the corpus');
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: '1 documents deleted, 3 skipped.' }),
   ).toBeVisible();
-  expect(dialogs[0]).toContain('This cannot be undone');
-  expect(dialogs[0]).toContain('3 documents have entered the corpus');
 
   expect(calls.deleteCalls).toHaveLength(2);
   const dryRun = calls.deleteCalls[0] as Record<string, unknown>;
@@ -620,7 +616,7 @@ test('the queue shows no all-matching controls when every match is loaded', asyn
   await page.getByLabel('Select all on this page').check();
   await expect(page.getByText(/on this page are selected/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /matching documents/ })).toHaveCount(0);
-  await expect(page.locator('.list-head input[type="checkbox"]')).toBeChecked();
+  await expect(page.locator('.select-row input[type="checkbox"]')).toBeChecked();
 });
 
 test('the count cards filter the queue and the indexing progress is visible', async ({ page }) => {
@@ -631,13 +627,13 @@ test('the count cards filter the queue and the indexing progress is visible', as
   await expect(page.getByText('Stalled report')).toBeVisible();
   await expect(page.getByText(/Failed documents: 1/)).toBeVisible();
 
-  const warnings = page.locator('.count-card').filter({ hasText: 'Warnings' });
+  const warnings = page.locator('.stat').filter({ hasText: 'Warnings' });
   await warnings.click();
   await expect(page.getByLabel('Show')).toHaveValue('warning');
   await expect(warnings).toHaveAttribute('aria-pressed', 'true');
   expect(calls.queueStates).toContain('warning');
 
-  const ready = page.locator('.count-card').filter({ hasText: 'Ready' });
+  const ready = page.locator('.stat').filter({ hasText: 'Ready' });
   await ready.click();
   await expect(page.getByLabel('Show')).toHaveValue('ready');
   await expect(ready).toHaveAttribute('aria-pressed', 'true');
@@ -712,7 +708,7 @@ test('an editor approves all selected documents with one source quality', async 
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
   await page.getByLabel('Select all on this page').check();
   await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
-  const batchQuality = page.locator('.approve-controls').getByLabel('Source quality');
+  const batchQuality = page.locator('.batch-quality-select');
   await batchQuality.selectOption('B');
   await page.getByRole('button', { name: /Approve selected/ }).click();
   await expect(page.getByRole('status').filter({ hasText: '2 documents approved.' })).toBeVisible();
@@ -755,16 +751,14 @@ test('a duplicate links to its original and can be deleted', async ({ page }) =>
   await expect(page.locator('.detail')).toContainText('Approved');
 
   await page.getByRole('button', { name: /Housing costs and inflation \(copy\)/ }).click();
-  const dialogs: string[] = [];
-  page.on('dialog', async (dialog) => {
-    dialogs.push(dialog.message());
-    await dialog.accept();
-  });
   await page.getByRole('button', { name: 'Delete this duplicate' }).click();
+  const duplicateDialog = page.locator('dialog.confirm-dialog');
+  await expect(duplicateDialog).toBeVisible();
+  await expect(duplicateDialog).toContainText('Housing costs and inflation (copy)');
+  await duplicateDialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Document deleted.' }),
   ).toBeVisible();
-  expect(dialogs[0]).toContain('Housing costs and inflation (copy)');
   expect(deleted).toHaveLength(1);
   expect(deleted[0]).toContain('/v1/documents/doc_6');
 });
@@ -779,7 +773,7 @@ test('a document deep link opens the suspected duplicate target', async ({ page 
   await expect(page.locator('.detail')).toContainText('Approved');
 });
 
-test('the editorial queue has wide, dark and narrow captures', async ({ page }) => {
+test('the editorial queue has wide and narrow captures', async ({ page }) => {
   await mockApi(page);
   await page.goto('/editorial');
   await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
@@ -808,6 +802,7 @@ test('live: the editor approves and withdraws a queued document', async ({ page 
   await expect(entry).toBeVisible();
   await entry.click();
   await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
+  await page.locator('.approval-quality').selectOption('B');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Approved. Indexing started.' })).toBeVisible();
 

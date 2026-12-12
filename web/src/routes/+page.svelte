@@ -220,13 +220,11 @@
 
 <style>
   .intro {
-    max-width: 48rem;
     margin-bottom: 1.25rem;
   }
   .checker {
     display: grid;
     gap: 1rem;
-    max-width: 48rem;
     background: var(--fs-surface);
     border-radius: var(--fs-radius);
     box-shadow: var(--fs-shadow);
@@ -308,7 +306,6 @@
   }
   .progress {
     margin-top: 1.5rem;
-    max-width: 48rem;
   }
   progress {
     width: 100%;

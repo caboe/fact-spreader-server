@@ -84,7 +84,6 @@
     box-shadow: var(--fs-shadow-soft);
     padding: 1.2rem 1.35rem;
     margin-bottom: 1rem;
-    max-width: 46rem;
   }
   .warn {
     box-shadow: inset 4px 0 0 var(--fs-misleading), var(--fs-shadow-soft);

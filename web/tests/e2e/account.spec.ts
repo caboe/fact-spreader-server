@@ -49,7 +49,7 @@ test('the login form exposes the TOTP field for password-manager autofill', asyn
   await expect(field).toHaveAttribute('id', 'totp');
 });
 
-test('the account menu holds language, theme and sign-out when signed in', async ({ page }) => {
+test('the account menu holds language and sign-out when signed in', async ({ page }) => {
   let signedOut = false;
   await page.route('**/api/auth/session', (route) =>
     route.fulfill(
@@ -81,11 +81,9 @@ test('the account menu holds language, theme and sign-out when signed in', async
   const menu = page.locator('#account-menu');
   await expect(menu).toBeVisible();
   await expect(menu.getByLabel('Language')).toBeVisible();
-  await expect(menu.getByRole('group', { name: 'Theme' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Sign out' })).toBeVisible();
-
-  await menu.getByRole('button', { name: 'Dark' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // The light design has no theme switch (DECISIONS.md D147).
+  await expect(menu.getByRole('group', { name: 'Theme' })).toHaveCount(0);
 
   await menu.getByLabel('Language').selectOption('de');
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible();

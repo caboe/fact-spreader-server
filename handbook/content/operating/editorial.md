@@ -15,16 +15,24 @@ and because that permission is privileged your account also needs an active seco
 and **Corpus gaps**. This page covers the queue; the other two tabs record findings about
 the corpus and are not part of the review workflow.
 
-The top of the queue shows the counts, the indexing progress and the filters:
+On narrow screens the page stacks in one column: the statistics strip, the indexing
+progress, the three tabs and the review workspace, with the search and filter panel between
+the tabs and the workspace. From 1024 px it uses a twelve-column grid: the tabs move into
+the left rail level with the indexing progress, the search and filter panel sits below
+them, and the review workspace takes the right side.
 
-![The top of the editorial queue: the Queue, Contradictions and Corpus gaps tabs, the count cards, indexing progress at 100 percent and the filter row](../assets/editorial-overview.png)
+![The top of the editorial queue: the statistics strip, indexing progress at 100 percent, the Queue, Contradictions and Corpus gaps tabs and the search and filter panel](../assets/editorial-overview.png)
 
 ## What the queue shows
 
-The count cards above the list show `Ready`, `Warnings`, `Duplicates`, `Approved` and
-`Indexed` for the instance. **Indexing progress** shows how much of the approved cohort
-the indexer has finished. Documents that are indexing now and documents whose indexing was
-aborted are listed below the progress bar; an aborted job can be restarted from there.
+The statistics strip shows `Ready`, `Warnings`, `Duplicates`, `Approved` and `Indexed`
+for the instance; each value is also a shortcut for the matching **Show** filter.
+**Indexing progress** is its own section: it shows how much of the approved cohort the
+indexer has finished, with the percentage and, while indexing is still running, the
+running and waiting counts. Documents that are indexing now and documents whose indexing
+was aborted are listed under the progress bar, and an aborted job can be restarted from
+there. When indexing has failed for documents, the section counts them and offers **Show
+failed**.
 
 The filters narrow the list:
 
@@ -37,25 +45,32 @@ The filters narrow the list:
 | **Language** | en, de, fr or es |
 | **Origin** | `Local and imported`, `Local only` or `Imported only` |
 
-When more documents match the filters than the page shows, the header says **Showing X of
-Y matching documents**. A page holds at most 200 documents and there is no next-page
-control, so a set larger than that is handled with the all-matching selection below or by
-narrowing the filters.
+Below 640 px the filter panel is collapsed behind the **Search and filters** toggle; from
+640 px it is always visible, and from 1024 px it is the left rail of the page. **Reset**
+clears the search text and every filter and returns the list to the pending view.
+
+The document list heading shows **Documents (n)** for the rows on the page and the matching
+result count on the right. When more documents match the filters than the page shows, a
+line below the heading says **Showing X of Y matching documents**. A page holds at most 200
+documents and there is no next-page control, so a set larger than that is handled with the
+all-matching selection below or by narrowing the filters.
 
 ## Review one document
 
 Select a document to open its details: metadata, warnings, figures and the document text.
-**Warnings** never block a decision, but read them first. A document without warnings is
-marked **Preselected**: that means it is a candidate for approval, not that it has been
-approved.
+The **Review actions** section at the bottom of the document panel gathers the decision and
+batch controls. **Warnings** never block a decision, but read them first. A document
+without warnings is marked **Preselected**: that means it is a candidate for approval, not
+that it has been approved.
 
 To approve a submission, tick **I confirm the licence permits this use.**, choose the
-**Redistribution** setting and a required **Source quality**, then **Approve**. Approval
-enqueues indexing; the document becomes citable when its state reaches `indexed`.
-**Approve selected** applies the same licence confirmation, redistribution setting and
-grade to the documents selected on the page; it stays disabled until a grade is chosen.
-If four-eyes review is enabled, you cannot approve a document you submitted yourself;
-another editor has to review it.
+**Redistribution** setting in the metadata and a required **Source quality**, then
+**Approve**. Approval enqueues indexing; the document becomes citable when its state
+reaches `indexed`. **Approve selected** applies the same licence confirmation, the
+redistribution setting and the **Source quality for the selection** to the documents
+selected on the page; it stays disabled until a grade is chosen. If four-eyes review is
+enabled, you cannot approve a document you submitted yourself; another editor has to
+review it.
 
 **Reject** a submission that should not enter the corpus; the reason is recorded.
 **Withdraw** a document that is already approved, indexing or indexed: it is removed from
@@ -65,8 +80,9 @@ starts unapproved. If indexing failed, **Restart indexing** queues the document 
 
 ## Page selection and all-matching selection
 
-The checkbox above the list is **Select all on this page**. It selects only the documents
-loaded on the current page, never the rest of the filtered set.
+The checkbox **Select all on this page** in the **Review actions** selects only the documents
+loaded on the current page, never the rest of the filtered set; the selected count sits
+next to it.
 
 When the whole page is selected and more documents match the filters, a banner appears:
 **All N documents on this page are selected.** It offers **Select all N matching
@@ -84,7 +100,7 @@ The two modes act on different sets:
 
 Approval deliberately stays page-scoped, because it needs one licence confirmation, one
 redistribution choice and one source grade per document. In all-matching mode the page
-says **Approval applies to the page selection only.** and the approve controls are
+says **Approval applies to the page selection only.** and **Approve selected** is
 disabled; clear the selection and select the page rows to approve them.
 
 Changing a filter, reloading the list or choosing **Clear selection** clears the selection.
@@ -93,12 +109,13 @@ A selection is never carried across pages or filter changes.
 ## Changing source quality
 
 You can change the source grade of a document that is `approved`, `indexing` or
-`indexed`. Use the grade dropdown on a row, the grade control above the list for a page
-selection, or the same control in all-matching mode.
+`indexed`. Use the grade dropdown on a row, the **Source quality override** with **Apply
+quality** in the **Review actions** for a page selection, or the same override in all-matching
+mode.
 
-- **Page selection:** the quality control is available when every selected document is
+- **Page selection:** the override can be applied when every selected document is
   approved, indexing or indexed. A mixed selection that contains a document in another
-  state disables it and the page explains why.
+  state leaves **Apply quality** disabled and the page explains why.
 - **All matching:** choosing a grade and applying it first previews the selection. If none
   of the matching documents can be changed, the page says so and nothing happens.
   Otherwise a confirmation names the exact numbers: how many of the matching documents are
@@ -116,7 +133,8 @@ duplicate. `approved`, `indexing`, `indexed` and `withdrawn` documents cannot be
 deleted, because they are or were citable; withdraw them instead. The page describes this
 limit next to the delete controls.
 
-- **One document:** **Delete document** in the detail pane of an eligible submission.
+- **One document:** **Delete document** in the **Review actions** of an eligible submission,
+  or **Delete this duplicate** in the duplicate notice.
 - **Page selection:** **Delete selected** deletes the selected documents that may be
   deleted and leaves the corpus documents in the selection alone. The confirmation counts
   only the deletable documents.
@@ -124,6 +142,9 @@ limit next to the delete controls.
   the matching documents can be deleted, how many are skipped because they have entered
   the corpus, and then asks you to confirm the deletion. If none can be deleted, the page
   says so and nothing happens.
+
+Each deletion asks for confirmation in an in-app dialog that names the document or the
+number of deletable documents; cancelling changes nothing.
 
 Deletion is soft and cannot be undone from the page: the row disappears from the queue and
 the batch, its content hash stops matching new submissions, and the stored original and

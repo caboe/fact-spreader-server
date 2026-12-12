@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" role="img" aria-labelledby="logo-title logo-description">
+  <title id="logo-title">Fact Spreader – Haken, RGB Tief</title>
+  <desc id="logo-description">Ein dezent ausgegrauter Haken mit RGB-Punkten: Rot #A91F35 links, Grün #087443 am Knick und Blau #173F8A rechts.</desc>
+  <path d="M160 455L430 775L850 240" stroke="#626D74" stroke-width="176" stroke-linejoin="round"/>
+  <circle cx="160" cy="455" r="132" fill="#A91F35"/>
+  <circle cx="430" cy="775" r="132" fill="#087443"/>
+  <circle cx="850" cy="240" r="132" fill="#173F8A"/>
+</svg>

@@ -225,9 +225,6 @@
 {/if}
 
 <style>
-  .intro {
-    max-width: 52rem;
-  }
   .intro h1 {
     margin-bottom: 0.4rem;
   }

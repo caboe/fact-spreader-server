@@ -34,11 +34,13 @@
   import { session } from '$lib/session';
   import { t, warningLabel } from '$lib/i18n';
   import { safeHttpUrl } from '$lib/urls';
+  import { confirmAction, notify } from '$lib/ui';
 
   const tr = $derived($t);
   type Tab = 'queue' | 'contradictions' | 'gaps';
 
   let tab = $state<Tab>('queue');
+  let filtersOpen = $state(false);
   let queue = $state<DocumentInfo[]>([]);
   /** Filter-scoped match count from the queue response, independent of the page limit. */
   let queueTotal = $state(0);
@@ -69,8 +71,6 @@
   let figureDraft = $state<Record<string, string>>({});
   let contradictions = $state<EditorContradiction[]>([]);
   let gaps = $state<EditorGap[]>([]);
-  let error = $state('');
-  let notice = $state('');
   let busy = $state('');
 
   let licenseConfirmed = $state(false);
@@ -157,6 +157,10 @@
   );
   const failedCount = $derived(counts.failed ?? 0);
 
+  function fail(cause: unknown, fallbackKey = 'common.error'): void {
+    notify(cause instanceof ApiError ? cause.message : tr(fallbackKey), 'danger');
+  }
+
   onMount(async () => {
     await Promise.all([loadQueue(), loadContradictions(), loadGaps(), loadPeers()]);
     await loadIndexing();
@@ -219,9 +223,9 @@
 
   async function openIndexDocument(item: IndexingStatusItem): Promise<void> {
     try {
-      await selectDocument(await getDocument(item.document_id));
+      await selectDocument(await getDocument(item.document_id), { scroll: true });
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     }
   }
 
@@ -239,16 +243,14 @@
 
   async function restartIndex(item: IndexingStatusItem): Promise<void> {
     busy = `restart:${item.document_id}`;
-    error = '';
-    notice = '';
     try {
       const updated = await restartDocumentIndex(item.document_id);
       if (detail?.id === updated.id) detail = updated;
-      notice = tr('editorial.restart_ok');
+      notify(tr('editorial.restart_ok'), 'success');
       await loadQueue();
       await loadProgress();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -262,7 +264,6 @@
   }
 
   async function loadQueue(): Promise<void> {
-    error = '';
     try {
       const result = await listReviewQueue({ ...filters, limit: 200 });
       queue = result.data;
@@ -276,8 +277,20 @@
       updateQueueScrollHints();
       if (!detail && queue.length > 0) await selectDocument(queue[0]!);
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     }
+  }
+
+  function resetFilters(): void {
+    filters = {
+      state: '',
+      q: '',
+      source_quality: '',
+      publisher: '',
+      language: '',
+      origin: '',
+    };
+    void loadQueue();
   }
 
   async function loadContradictions(): Promise<void> {
@@ -296,7 +309,16 @@
     }
   }
 
-  async function selectDocument(document: DocumentInfo): Promise<void> {
+  /** The review workspace is stacked below the list below 64 rem, so switching documents must bring the panel into view. */
+  function revealDetail(): void {
+    if (!window.matchMedia('(max-width: 63.999rem)').matches) return;
+    scrollDetailIntoView();
+  }
+
+  async function selectDocument(
+    document: DocumentInfo,
+    options: { scroll?: boolean } = {},
+  ): Promise<void> {
     detail = document;
     content = '';
     duplicateTarget = null;
@@ -317,18 +339,18 @@
       detail = fresh;
       content = text;
       if (fresh.duplicate_of) await loadDuplicateTarget(fresh.duplicate_of);
+      if (options.scroll) revealDetail();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     }
   }
 
   /** Open a document by id, e.g. the target of a batch's "open duplicate" link. */
   async function openDocumentById(id: string): Promise<void> {
     try {
-      await selectDocument(await getDocument(id));
-      scrollDetailIntoView();
+      await selectDocument(await getDocument(id), { scroll: true });
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     }
   }
 
@@ -343,10 +365,7 @@
 
   async function openDuplicate(): Promise<void> {
     if (!duplicateTarget) return;
-    error = '';
-    notice = '';
-    await selectDocument(duplicateTarget);
-    scrollDetailIntoView();
+    await selectDocument(duplicateTarget, { scroll: true });
   }
 
   function updateQueueScrollHints(): void {
@@ -364,20 +383,24 @@
 
   async function removeDocument(): Promise<void> {
     if (!detail || !canDelete) return;
-    if (!window.confirm(tr('editorial.delete_confirm', { title: detail.title }))) return;
+    const confirmed = await confirmAction({
+      title: tr('editorial.delete_title'),
+      message: tr('editorial.delete_confirm', { title: detail.title }),
+      confirmLabel: tr('common.delete'),
+      danger: true,
+    });
+    if (!confirmed) return;
     busy = 'delete';
-    error = '';
-    notice = '';
     try {
       await deleteDocument(detail.id);
       detail = null;
       content = '';
       duplicateTarget = null;
       duplicateTargetMissing = false;
-      notice = tr('editorial.deleted_ok');
+      notify(tr('editorial.deleted_ok'), 'success');
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -449,16 +472,14 @@
   async function approve(): Promise<void> {
     if (!detail) return;
     if (!licenseConfirmed) {
-      error = tr('editorial.license_required');
+      notify(tr('editorial.license_required'), 'danger');
       return;
     }
     if (!approvalQuality) {
-      error = tr('editorial.quality_required');
+      notify(tr('editorial.quality_required'), 'danger');
       return;
     }
     busy = 'approve';
-    error = '';
-    notice = '';
     try {
       detail = await approveDocument(detail.id, {
         license_confirmed: true,
@@ -466,11 +487,11 @@
         source_quality: approvalQuality,
         note: note || undefined,
       });
-      notice = tr('editorial.approved_ok');
+      notify(tr('editorial.approved_ok'), 'success');
       approvalQuality = '';
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -478,16 +499,14 @@
 
   async function approveSelected(): Promise<void> {
     if (!licenseConfirmed) {
-      error = tr('editorial.license_required');
+      notify(tr('editorial.license_required'), 'danger');
       return;
     }
     if (!batchQuality) {
-      error = tr('editorial.quality_required');
+      notify(tr('editorial.quality_required'), 'danger');
       return;
     }
     busy = 'batch';
-    error = '';
-    notice = '';
     try {
       let approved = 0;
       for (const id of selectedIds) {
@@ -495,13 +514,13 @@
           await approveOne(id, batchQuality);
           approved += 1;
         } catch (cause) {
-          error = cause instanceof ApiError ? cause.message : tr('common.error');
+          fail(cause);
         }
       }
       selectedIds = [];
       batchQuality = '';
       syncHeaderQuality();
-      notice = tr('editorial.approved_count', { count: approved });
+      notify(tr('editorial.approved_count', { count: approved }), 'success');
       await loadQueue();
     } finally {
       busy = '';
@@ -514,16 +533,14 @@
       await deleteAllMatching();
       return;
     }
-    if (
-      !window.confirm(
-        tr('editorial.delete_selected_confirm', { count: deletableSelected.length }),
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirmAction({
+      title: tr('editorial.delete_selected_title'),
+      message: tr('editorial.delete_selected_confirm', { count: deletableSelected.length }),
+      confirmLabel: tr('common.delete'),
+      danger: true,
+    });
+    if (!confirmed) return;
     busy = 'delete-bulk';
-    error = '';
-    notice = '';
     try {
       const targets = deletableSelected.map((document) => document.id);
       const skipped = selectedIds.length - targets.length;
@@ -535,7 +552,7 @@
           deleted += 1;
         } catch (cause) {
           failed.push(id);
-          error = cause instanceof ApiError ? cause.message : tr('common.error');
+          fail(cause);
         }
       }
       if (detail !== null && targets.includes(detail.id) && !failed.includes(detail.id)) {
@@ -549,7 +566,7 @@
       selectedIds = selectedIds.filter((id) => !targets.includes(id) || failed.includes(id));
       syncHeaderQuality();
       if (deleted > 0) {
-        notice = tr('editorial.deleted_count', { count: deleted, skipped });
+        notify(tr('editorial.deleted_count', { count: deleted, skipped }), 'success');
       }
       await loadQueue();
     } finally {
@@ -565,8 +582,6 @@
       return;
     }
     busy = 'quality-bulk';
-    error = '';
-    notice = '';
     try {
       const result = await bulkUpdateDocumentQuality({
         document_ids: selectedIds,
@@ -575,12 +590,12 @@
       });
       const updated = result.results.filter((item) => !item.error).length;
       const skipped = result.results.filter((item) => item.error).length;
-      notice = tr('editorial.quality_updated', { count: updated, skipped });
+      notify(tr('editorial.quality_updated', { count: updated, skipped }), 'success');
       selectedIds = [];
       syncHeaderQuality();
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -605,8 +620,6 @@
   async function applyQualityToMatching(quality: SourceGrade): Promise<void> {
     const selection = matchingFilters();
     busy = 'quality-bulk';
-    error = '';
-    notice = '';
     try {
       const preview = await bulkUpdateDocumentQuality({
         filters: selection,
@@ -615,36 +628,38 @@
         dry_run: true,
       });
       if (preview.eligible === 0) {
-        notice = tr('editorial.quality_all_none', { matched: preview.matched });
+        notify(tr('editorial.quality_all_none', { matched: preview.matched }));
         return;
       }
-      if (
-        !window.confirm(
-          tr('editorial.quality_all_confirm', {
-            quality,
-            eligible: preview.eligible,
-            matched: preview.matched,
-            skipped: preview.skipped,
-          }),
-        )
-      ) {
-        return;
-      }
+      const confirmed = await confirmAction({
+        title: tr('editorial.quality_all_title'),
+        message: tr('editorial.quality_all_confirm', {
+          quality,
+          eligible: preview.eligible,
+          matched: preview.matched,
+          skipped: preview.skipped,
+        }),
+        confirmLabel: tr('editorial.quality_apply'),
+      });
+      if (!confirmed) return;
       const result = await bulkUpdateDocumentQuality({
         filters: selection,
         source_quality: quality,
         note: 'Editorial quality change',
         expected_count: preview.eligible,
       });
-      notice = tr('editorial.quality_updated', {
-        count: result.changed,
-        skipped: result.skipped,
-      });
+      notify(
+        tr('editorial.quality_updated', {
+          count: result.changed,
+          skipped: result.skipped,
+        }),
+        'success',
+      );
       allMatching = false;
       selectedIds = [];
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -653,36 +668,39 @@
   async function deleteAllMatching(): Promise<void> {
     const selection = matchingFilters();
     busy = 'delete-bulk';
-    error = '';
-    notice = '';
     try {
       const preview = await bulkDeleteDocuments({ filters: selection, dry_run: true });
       if (preview.eligible === 0) {
-        notice = tr('editorial.delete_all_none', {
-          matched: preview.matched,
-          skipped: preview.skipped,
-        });
-        return;
-      }
-      if (
-        !window.confirm(
-          tr('editorial.delete_all_confirm', {
-            eligible: preview.eligible,
+        notify(
+          tr('editorial.delete_all_none', {
             matched: preview.matched,
             skipped: preview.skipped,
           }),
-        )
-      ) {
+        );
         return;
       }
+      const confirmed = await confirmAction({
+        title: tr('editorial.delete_selected_title'),
+        message: tr('editorial.delete_all_confirm', {
+          eligible: preview.eligible,
+          matched: preview.matched,
+          skipped: preview.skipped,
+        }),
+        confirmLabel: tr('common.delete'),
+        danger: true,
+      });
+      if (!confirmed) return;
       const result = await bulkDeleteDocuments({
         filters: selection,
         expected_count: preview.eligible,
       });
-      notice = tr('editorial.deleted_count', {
-        count: result.deleted,
-        skipped: result.skipped,
-      });
+      notify(
+        tr('editorial.deleted_count', {
+          count: result.deleted,
+          skipped: result.skipped,
+        }),
+        'success',
+      );
       allMatching = false;
       selectedIds = [];
       detail = null;
@@ -691,7 +709,7 @@
       duplicateTargetMissing = false;
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -699,8 +717,6 @@
 
   async function saveRowQuality(document: DocumentInfo, grade: SourceGrade): Promise<void> {
     busy = document.id;
-    error = '';
-    notice = '';
     try {
       const updated = await updateDocumentQuality(document.id, {
         source_quality: grade,
@@ -709,9 +725,9 @@
       queue = queue.map((item) => (item.id === updated.id ? updated : item));
       if (detail?.id === updated.id) detail = updated;
       syncHeaderQuality();
-      notice = tr('editorial.quality_saved');
+      notify(tr('editorial.quality_saved'), 'success');
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
       await loadQueue();
     } finally {
       busy = '';
@@ -721,15 +737,13 @@
   async function reparse(): Promise<void> {
     if (!detail) return;
     busy = 'reparse';
-    error = '';
-    notice = '';
     try {
       detail = await reparseDocument(detail.id);
       content = await getDocumentContent(detail.id);
-      notice = tr('editorial.reparsed_ok');
+      notify(tr('editorial.reparsed_ok'), 'success');
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -738,13 +752,12 @@
   async function reject(): Promise<void> {
     if (!detail || !rejectReason.trim()) return;
     busy = 'reject';
-    error = '';
     try {
       detail = await rejectDocument(detail.id, rejectReason.trim());
-      notice = tr('editorial.rejected_ok');
+      notify(tr('editorial.rejected_ok'), 'success');
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -753,13 +766,12 @@
   async function withdraw(): Promise<void> {
     if (!detail || !withdrawReason.trim()) return;
     busy = 'withdraw';
-    error = '';
     try {
       detail = await withdrawDocument(detail.id, withdrawReason.trim());
-      notice = tr('editorial.withdrawn_ok');
+      notify(tr('editorial.withdrawn_ok'), 'success');
       await loadQueue();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -768,12 +780,11 @@
   async function saveFigure(figureId: string): Promise<void> {
     if (!detail) return;
     busy = figureId;
-    error = '';
     try {
       detail = await updateFigure(detail.id, figureId, figureDraft[figureId] ?? '');
-      notice = tr('editorial.figure_saved');
+      notify(tr('editorial.figure_saved'), 'success');
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -788,7 +799,7 @@
       await updateContradiction(entry.id, state);
       await loadContradictions();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -800,7 +811,7 @@
       await updateGap(entry.id, state);
       await loadGaps();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -810,13 +821,16 @@
     busy = entry.id;
     try {
       const result = await recheckGap(entry.id, 5);
-      notice = tr('editorial.recheck_sent', {
-        count: result.jobs.length,
-        skipped: result.skipped_budget,
-      });
+      notify(
+        tr('editorial.recheck_sent', {
+          count: result.jobs.length,
+          skipped: result.skipped_budget,
+        }),
+        'success',
+      );
       await loadGaps();
     } catch (cause) {
-      error = cause instanceof ApiError ? cause.message : tr('common.error');
+      fail(cause);
     } finally {
       busy = '';
     }
@@ -827,71 +841,57 @@
     const label = tr(key);
     return label === key ? state : label;
   }
+
+  function resultCount(count: number): string {
+    return count === 1
+      ? tr('editorial.result_one', { count })
+      : tr('editorial.result_many', { count });
+  }
 </script>
 
 <svelte:head><title>{tr('editorial.title')} · Fact Spreader</title></svelte:head>
 
-<h1>{tr('editorial.title')}</h1>
-<p class="intro">{tr('editorial.intro')}</p>
-
-{#if canReview && blockedPeers.length > 0}
-  <p class="notice" role="status">
-    {tr('editorial.peer_blocked_alert', {
-      peers: blockedPeers.map((peer) => peer.name || peer.instance_id).join(', '),
-    })}
-  </p>
-{/if}
-
 {#if !$session}
   <!-- The sign-in overlay covers this page; a signed-out visitor has no editorial role to
        report, so the queue area stays neutral instead of claiming a missing permission. -->
-  <p class="notice">{tr('common.loading')}</p>
+  <p class="notice-banner">{tr('common.loading')}</p>
 {:else if !canReview}
-  <p class="notice" role="alert">{tr('editorial.forbidden')}</p>
+  <p class="notice-banner" role="alert">{tr('editorial.forbidden')}</p>
 {:else}
-  <div class="tabs" role="tablist" aria-label={tr('editorial.title')}>
-    <button type="button" role="tab" aria-selected={tab === 'queue'} onclick={() => (tab = 'queue')}
-      >{tr('editorial.tab_queue')}</button
-    >
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'contradictions'}
-      onclick={() => (tab = 'contradictions')}
-      >{tr('editorial.tab_contradictions')} <span class="count">{contradictions.length}</span></button
-    >
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'gaps'}
-      onclick={() => (tab = 'gaps')}
-      >{tr('editorial.tab_gaps')} <span class="count">{gaps.length}</span></button
-    >
-  </div>
+  {#if blockedPeers.length > 0}
+    <p class="notice-banner" role="status">
+      {tr('editorial.peer_blocked_alert', {
+        peers: blockedPeers.map((peer) => peer.name || peer.instance_id).join(', '),
+      })}
+    </p>
+  {/if}
 
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if notice}<p class="ok" role="status">{notice}</p>{/if}
+  <div class="editorial-grid">
+    <header class="intro">
+      <h1 class="page-title">{tr('editorial.title')}</h1>
+      <p class="intro-text">{tr('editorial.intro')}</p>
+    </header>
 
-  {#if tab === 'queue'}
-    <section class="counts" aria-label={tr('editorial.counts')}>
+    <section class="stats" aria-label={tr('editorial.counts')}>
       {#each ['ready', 'warnings', 'duplicates', 'approved', 'indexed'] as key}
         <button
           type="button"
-          class="count-card"
+          class="stat"
           aria-pressed={filters.state === COUNT_FILTERS[key]}
+          title={tr(`editorial.count_${key}`)}
           onclick={() => applyCountFilter(key)}
         >
-          <span class="count-value">{counts[key] ?? 0}</span>
-          <span>{tr(`editorial.count_${key}`)}</span>
+          <span class="stat-value">{counts[key] ?? 0}</span>
+          <span class="stat-label section-label">{tr(`editorial.count_${key}`)}</span>
         </button>
       {/each}
     </section>
 
     {#if approvedCohort > 0 || abortedIndexing.length > 0 || failedCount > 0}
-      <section class="index-progress" aria-label={tr('editorial.progress_title')}>
+      <section class="progress" aria-label={tr('editorial.progress_title')}>
         {#if approvedCohort > 0}
           <div class="progress-head">
-            <span>{tr('editorial.progress_title')}</span>
+            <span class="section-label">{tr('editorial.progress_title')}</span>
             <strong>{progressPercent}%</strong>
           </div>
           <progress
@@ -916,11 +916,11 @@
         {/if}
         {#if activeIndexing.length > 0}
           <div class="indexing-now">
-            <span class="muted small">{tr('editorial.indexing_now')}</span>
+            <span class="section-label">{tr('editorial.indexing_now')}</span>
             <ul class="indexing-list">
               {#each activeIndexing as item}
                 <li>
-                  <button type="button" class="link-button" onclick={() => openIndexDocument(item)}
+                  <button type="button" class="btn-link" onclick={() => openIndexDocument(item)}
                     >{item.title}</button
                   >
                 </li>
@@ -930,27 +930,27 @@
         {/if}
         {#if abortedIndexing.length > 0}
           <div class="aborted">
-            <span class="muted small"
+            <span class="section-label"
               >{tr('editorial.aborted_title')} ({abortedIndexing.length})</span
             >
             <ul class="indexing-list">
               {#each abortedIndexing as item}
                 <li class="aborted-item">
                   <div class="aborted-copy">
-                    <button type="button" class="link-button" onclick={() => openIndexDocument(item)}
+                    <button type="button" class="btn-link" onclick={() => openIndexDocument(item)}
                       >{item.title}</button
                     >
-                    <span class="muted small"
+                    <span class="helper"
                       >{indexJobReason(item)}{#if item.job_id}
-                        · {tr('editorial.index_attempts', { count: item.attempts })}{/if}</span
+                        · {tr('editorial.index_attempts', { count: item.attempts })} {/if}</span
                     >
                     {#if indexJobError(item)}
-                      <span class="warn small">{indexJobError(item)}</span>
+                      <span class="warn helper">{indexJobError(item)}</span>
                     {/if}
                   </div>
                   <button
                     type="button"
-                    class="ghost restart-button"
+                    class="btn btn-secondary"
                     disabled={busy === `restart:${item.document_id}`}
                     onclick={() => restartIndex(item)}
                     >{busy === `restart:${item.document_id}`
@@ -963,11 +963,11 @@
           </div>
         {/if}
         {#if failedCount > 0}
-          <p class="warn small">
+          <p class="warn helper">
             {tr('editorial.progress_failed', { count: failedCount })}
             <button
               type="button"
-              class="link-button"
+              class="btn-link"
               onclick={() => {
                 filters.state = 'failed';
                 loadQueue();
@@ -978,626 +978,799 @@
       </section>
     {/if}
 
-    <form
-      class="filters"
-      onsubmit={(event) => {
-        event.preventDefault();
-        loadQueue();
-      }}
-    >
-      <label class="search">
-        <span>{tr('editorial.search')}</span>
-        <input type="search" bind:value={filters.q} placeholder={tr('editorial.search_placeholder')} />
-      </label>
-      <label>
-        <span>{tr('editorial.filter')}</span>
-        <select bind:value={filters.state} onchange={loadQueue}>
-          <option value="">{tr('editorial.filter_pending')}</option>
-          <option value="all">{tr('editorial.filter_all')}</option>
-          <option value="ready">{tr('editorial.filter_ready')}</option>
-          <option value="warning">{tr('editorial.filter_warnings')}</option>
-          <option value="duplicate">{tr('editorial.filter_duplicates')}</option>
-          <option value="approved">{tr('editorial.filter_approved')}</option>
-          <option value="indexing">{tr('editorial.filter_indexing')}</option>
-          <option value="indexed">{tr('editorial.filter_indexed')}</option>
-          <option value="failed">{tr('editorial.filter_failed')}</option>
-          <option value="rejected">{tr('editorial.filter_rejected')}</option>
-          <option value="withdrawn">{tr('editorial.filter_withdrawn')}</option>
-        </select>
-      </label>
-      <label>
-        <span>{tr('editorial.source_quality')}</span>
-        <select bind:value={filters.source_quality} onchange={loadQueue}>
-          <option value="">{tr('editorial.filter_any')}</option>
-          {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-        </select>
-      </label>
-      <label>
-        <span>{tr('editorial.publisher')}</span>
-        <input type="text" bind:value={filters.publisher} />
-      </label>
-      <label>
-        <span>{tr('editorial.language')}</span>
-        <select bind:value={filters.language} onchange={loadQueue}>
-          <option value="">{tr('editorial.filter_any')}</option>
-          {#each ['en', 'de', 'fr', 'es'] as code}<option value={code}>{code}</option>{/each}
-        </select>
-      </label>
-      <label>
-        <span>{tr('editorial.origin')}</span>
-        <select bind:value={filters.origin} onchange={loadQueue}>
-          <option value="">{tr('editorial.origin_all')}</option>
-          <option value="local">{tr('editorial.origin_local')}</option>
-          <option value="imported">{tr('editorial.origin_imported')}</option>
-        </select>
-      </label>
-      <button type="submit" class="ghost">{tr('editorial.search')}</button>
-    </form>
+    <div class="tabs-rail">
+      <div class="tab-group" role="tablist" aria-label={tr('editorial.title')}>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          aria-selected={tab === 'queue'}
+          onclick={() => (tab = 'queue')}
+        >
+          {tr('editorial.tab_queue')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          aria-selected={tab === 'contradictions'}
+          onclick={() => (tab = 'contradictions')}
+        >
+          {tr('editorial.tab_contradictions')}
+          <span class="tab-count">{contradictions.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          aria-selected={tab === 'gaps'}
+          onclick={() => (tab = 'gaps')}
+        >
+          {tr('editorial.tab_gaps')}
+          <span class="tab-count">{gaps.length}</span>
+        </button>
+      </div>
+    </div>
 
-    <div class="split">
-      <section class="list" aria-label={tr('editorial.queue')}>
-        <div class="approve-controls">
-          <label class="confirm">
-            <input type="checkbox" bind:checked={licenseConfirmed} />
-            <span>{tr('editorial.license_confirm')}</span>
-          </label>
-          <label class="redistribution">
-            <span>{tr('editorial.redistribution')}</span>
-            <select bind:value={redistribution}>
-              <option value="metadata_only">{tr('editorial.redistribution_metadata')}</option>
-              <option value="excerpts_only">{tr('editorial.redistribution_excerpts')}</option>
-              <option value="full_text">{tr('editorial.redistribution_full_text')}</option>
+    <div class="filter-rail">
+      <button
+        type="button"
+        class="btn btn-secondary filters-toggle"
+        aria-expanded={filtersOpen}
+        aria-controls="editorial-filters"
+        onclick={() => (filtersOpen = !filtersOpen)}
+      >
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M3 5h14M6 10h8M8.5 15h3"></path>
+        </svg>
+        {tr('editorial.filters_toggle')}
+      </button>
+      <form
+        id="editorial-filters"
+        class="filters"
+        class:open={filtersOpen}
+        aria-label={tr('editorial.filters_heading')}
+        onsubmit={(event) => {
+          event.preventDefault();
+          loadQueue();
+        }}
+      >
+        <div class="filters-head">
+          <h2 class="section-label">{tr('editorial.search')}</h2>
+          <button type="button" class="reset-filter" onclick={resetFilters}>
+            {tr('editorial.reset')}
+          </button>
+        </div>
+        <label class="search-field">
+          <span class="visually-hidden">{tr('editorial.search')}</span>
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="8.5" cy="8.5" r="5.5"></circle>
+              <path d="M13 13l4 4"></path>
+            </svg>
+          </span>
+          <input
+            class="search-input"
+            type="search"
+            bind:value={filters.q}
+            placeholder={tr('editorial.search_placeholder')}
+          />
+        </label>
+        <h2 class="section-label filters-heading">{tr('editorial.filters_heading')}</h2>
+        <div class="filter-fields">
+          <label class="field">
+            <span class="field-label">{tr('editorial.filter')}</span>
+            <select class="control" bind:value={filters.state} onchange={loadQueue}>
+              <option value="">{tr('editorial.filter_pending')}</option>
+              <option value="all">{tr('editorial.filter_all')}</option>
+              <option value="ready">{tr('editorial.filter_ready')}</option>
+              <option value="warning">{tr('editorial.filter_warnings')}</option>
+              <option value="duplicate">{tr('editorial.filter_duplicates')}</option>
+              <option value="approved">{tr('editorial.filter_approved')}</option>
+              <option value="indexing">{tr('editorial.filter_indexing')}</option>
+              <option value="indexed">{tr('editorial.filter_indexed')}</option>
+              <option value="failed">{tr('editorial.filter_failed')}</option>
+              <option value="rejected">{tr('editorial.filter_rejected')}</option>
+              <option value="withdrawn">{tr('editorial.filter_withdrawn')}</option>
             </select>
           </label>
-          <label class="approval-quality">
-            <span>{tr('editorial.source_quality')}</span>
-            <select bind:value={batchQuality}>
-              <option value="">{tr('editorial.quality_choose')}</option>
+          <label class="field">
+            <span class="field-label">{tr('editorial.source_quality')}</span>
+            <select class="control" bind:value={filters.source_quality} onchange={loadQueue}>
+              <option value="">{tr('editorial.filter_any')}</option>
               {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
             </select>
           </label>
-          <button
-            type="button"
-            onclick={approveSelected}
-            disabled={allMatching || !approvableSelected || !batchQuality || busy === 'batch'}
-            >{tr('editorial.approve_selected')} <span class="badge">{selectedIds.length}</span></button
-          >
-        </div>
-        {#if allMatching}
-          <p class="muted small">{tr('editorial.approve_page_only')}</p>
-        {/if}
-        <div class="list-head">
-          <label class="select-all">
-            <input
-              type="checkbox"
-              checked={allMatching || allVisibleSelected}
-              onchange={toggleAll}
-            />
-            <span>{tr('editorial.select_all')}</span>
+          <label class="field">
+            <span class="field-label">{tr('editorial.publisher')}</span>
+            <input class="control" type="text" bind:value={filters.publisher} />
           </label>
-          <span class="selected-count badge">{selectionCount} {tr('editorial.selected')}</span>
-          <button
-            type="button"
-            class="danger"
-            onclick={deleteSelected}
-            disabled={!canDeleteSelected}
-            >{tr('editorial.delete_selected')}
-            <span class="badge">{allMatching ? selectionCount : deletableSelected.length}</span
-            ></button
-          >
-          <div class="bulk-quality">
-            <label>
-              <span>{tr('editorial.source_quality')}</span>
-              <select bind:value={headerQuality} disabled={selectionCount === 0}>
-                <option value="">—</option>
-                {#if headerQuality === 'mixed'}
-                  <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
-                {/if}
-                {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-              </select>
-            </label>
-            <button
-              type="button"
-              class="ghost"
-              onclick={applyHeaderQuality}
-              disabled={!canApplyQuality || busy === 'quality-bulk'}
-              >{tr('editorial.quality_apply')}</button
-            >
-          </div>
+          <label class="field">
+            <span class="field-label">{tr('editorial.language')}</span>
+            <select class="control" bind:value={filters.language} onchange={loadQueue}>
+              <option value="">{tr('editorial.filter_any')}</option>
+              {#each ['en', 'de', 'fr', 'es'] as code}<option value={code}>{code}</option>{/each}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">{tr('editorial.origin')}</span>
+            <select class="control" bind:value={filters.origin} onchange={loadQueue}>
+              <option value="">{tr('editorial.origin_all')}</option>
+              <option value="local">{tr('editorial.origin_local')}</option>
+              <option value="imported">{tr('editorial.origin_imported')}</option>
+            </select>
+          </label>
         </div>
-        {#if hasMore}
-          <p class="muted small queue-total">
-            {tr('editorial.showing_of_total', { shown: queue.length, total: queueTotal })}
-          </p>
-        {/if}
-        {#if allMatching}
-          <div class="selection-banner" role="status">
-            <span>{tr('editorial.all_matching_selected', { count: queueTotal })}</span>
-            <button type="button" class="ghost restart-button" onclick={clearSelection}
-              >{tr('editorial.clear_selection')}</button
-            >
-          </div>
-        {:else if pageSelectionBanner}
-          <div class="selection-banner" role="status">
-            <span>{tr('editorial.all_page_selected', { count: queue.length })}</span>
-            <button type="button" class="ghost restart-button" onclick={selectAllMatching}
-              >{tr('editorial.select_all_matching', { count: queueTotal })}</button
-            >
-          </div>
-        {/if}
-        {#if selectedIds.length > 0 && !qualityEligible}
-          <p class="muted small">{tr('editorial.quality_only_approved')}</p>
-        {/if}
-        {#if selectedIds.length > 0 && deletableSelected.length === 0}
-          <p class="muted small">{tr('editorial.delete_selected_hint')}</p>
-        {/if}
-        <div class="queue-wrap">
-        <div
-          class="queue-scroll"
-          bind:this={queueScrollEl}
-          onscroll={updateQueueScrollHints}
-        >
-        {#if queue.length === 0}
-          <p class="muted">{tr('editorial.empty')}</p>
-        {/if}
-        <ul>
-          {#each queue as document}
-            <li class:active={detail?.id === document.id}>
-              <input
-                type="checkbox"
-                checked={allMatching || selectedIds.includes(document.id)}
-                disabled={allMatching}
-                aria-label={`${tr('editorial.select')} ${document.title}`}
-                onchange={() => toggle(document)}
-              />
-              <button type="button" class="entry" onclick={() => selectDocument(document)}>
-                <span class="title">{document.title}</span>
-                <span class="meta"
-                  >{document.publisher} · {stateLabel(document.state)}
-                  {#if (document.warnings?.length ?? 0) > 0}
-                    · <span class="warn">{document.warnings?.length} {tr('editorial.warnings')}</span>
-                  {/if}
-                  {#if document.via_instance_id}
-                    · <span class="imported"
-                      >{tr('editorial.imported_from', { peer: peerLabel(document) })}</span
+        <button type="submit" class="btn btn-primary search-submit">{tr('editorial.search')}</button>
+      </form>
+    </div>
+
+    <section class="review" aria-label={tr('editorial.queue')}>
+      {#if tab === 'queue'}
+        <div class="review-grid">
+          <section class="documents" aria-label={tr('editorial.queue')}>
+            <div class="documents-head">
+              <h2 class="section-label">{tr('editorial.documents_count', { count: queue.length })}</h2>
+              <span class="results-count">{resultCount(queueTotal)}</span>
+            </div>
+            {#if hasMore}
+              <p class="helper queue-total">
+                {tr('editorial.showing_of_total', { shown: queue.length, total: queueTotal })}
+              </p>
+            {/if}
+            <div class="queue-wrap">
+              <div class="queue-scroll" bind:this={queueScrollEl} onscroll={updateQueueScrollHints}>
+                {#if queue.length === 0}
+                  <p class="empty-state">{tr('editorial.empty')}</p>
+                {/if}
+                <ul class="doc-list">
+                  {#each queue as document (document.id)}
+                    <li
+                      class="doc-card"
+                      class:selected={detail?.id === document.id}
+                      class:checked={!allMatching && selectedIds.includes(document.id)}
                     >
+                      <label class="row-select">
+                        <input
+                          type="checkbox"
+                          checked={allMatching || selectedIds.includes(document.id)}
+                          disabled={allMatching}
+                          aria-label={`${tr('editorial.select')} ${document.title}`}
+                          onchange={() => toggle(document)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="doc-entry"
+                        onclick={() => selectDocument(document, { scroll: true })}
+                      >
+                        <span class="doc-title">{document.title}</span>
+                        <span class="doc-meta">
+                          {document.publisher} · {stateLabel(document.state)}
+                          {#if (document.warnings?.length ?? 0) > 0}
+                            · <span class="meta-warn"
+                              >{document.warnings?.length} {tr('editorial.warnings')}</span
+                            >
+                          {/if}
+                          {#if document.via_instance_id}
+                            · <span class="meta-accent"
+                              >{tr('editorial.imported_from', { peer: peerLabel(document) })}</span
+                            >
+                          {/if}
+                          {#if document.approval_preselected}
+                            · <span class="meta-accent">{tr('editorial.preselected')}</span>
+                          {/if}
+                        </span>
+                      </button>
+                      {#if ['approved', 'indexing', 'indexed'].includes(document.state)}
+                        <select
+                          class="control row-quality"
+                          value={document.source_quality}
+                          aria-label={`${tr('editorial.source_quality')} ${document.title}`}
+                          disabled={busy === document.id}
+                          onchange={(event) => saveRowQuality(document, event.currentTarget.value as SourceGrade)}
+                        >
+                          {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                        </select>
+                      {:else}
+                        <span class="quality-badge" title={tr('editorial.quality_at_approval')}
+                          >{document.source_quality}</span
+                        >
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+              <span class="queue-fade top" class:hidden={queueAtTop} aria-hidden="true"></span>
+              <span class="queue-fade bottom" class:hidden={queueAtBottom} aria-hidden="true"></span>
+            </div>
+          </section>
+
+          <section id="editorial-detail" class="detail" aria-label={tr('editorial.detail')}>
+            {#if !detail}
+              <p class="detail-empty">{tr('editorial.select_hint')}</p>
+            {:else}
+              <header class="detail-head">
+                <div class="detail-badges">
+                  {#if detail.duplicate_of}
+                    <span class="status-badge" data-tone="accent">{tr('editorial.duplicate_title')}</span>
                   {/if}
-                  {#if document.approval_preselected}
-                    · <span class="preselect">{tr('editorial.preselected')}</span>
+                  <span class="detail-version">{tr('editorial.version')} {detail.version}</span>
+                </div>
+                <h2 class="detail-title">{detail.title}</h2>
+                <p class="detail-meta">{detail.publisher} · {stateLabel(detail.state)}</p>
+              </header>
+
+              {#if detail.duplicate_of}
+                <div class="duplicate">
+                  <h3 class="section-label">{tr('editorial.duplicate_title')}</h3>
+                  <p class="duplicate-hint">{tr('editorial.duplicate_hint')}</p>
+                  {#if duplicateTarget}
+                    <p class="duplicate-target">
+                      {duplicateTarget.title}
+                      <span class="detail-meta"
+                        >{duplicateTarget.publisher} · {stateLabel(duplicateTarget.state)}</span
+                      >
+                    </p>
+                  {:else if duplicateTargetMissing}
+                    <p class="detail-meta">
+                      {tr('editorial.duplicate_missing', { id: detail.duplicate_of })}
+                    </p>
+                  {:else}
+                    <p class="detail-meta">{detail.duplicate_of}</p>
                   {/if}
-                </span>
-              </button>
-              {#if ['approved', 'indexing', 'indexed'].includes(document.state)}
-                <select
-                  class="row-quality"
-                  value={document.source_quality}
-                  aria-label={`${tr('editorial.source_quality')} ${document.title}`}
-                  disabled={busy === document.id}
-                  onchange={(event) => saveRowQuality(document, event.currentTarget.value as SourceGrade)}
-                >
-                  {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-                </select>
-              {:else}
-                <span class="quality-readonly" title={tr('editorial.quality_at_approval')}
-                  >{document.source_quality}</span
-                >
+                  <div class="duplicate-actions">
+                    {#if duplicateTarget}
+                      <button type="button" class="btn btn-secondary" onclick={openDuplicate}
+                        >{tr('editorial.duplicate_open')} →</button
+                      >
+                    {/if}
+                    {#if canDelete}
+                      <button
+                        type="button"
+                        class="btn btn-danger-outline"
+                        onclick={removeDocument}
+                        disabled={busy === 'delete'}
+                        >{tr('editorial.delete_duplicate')}</button
+                      >
+                    {/if}
+                  </div>
+                </div>
+              {/if}
+
+              <dl class="meta-grid">
+                <div class="meta-row">
+                  <dt>{tr('editorial.language')}</dt>
+                  <dd>{detail.language}</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.license')}</dt>
+                  <dd>{detail.license ?? '—'}</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.source_url')}</dt>
+                  <dd>
+                    {#if safeHttpUrl(detail.url)}
+                      <a href={safeHttpUrl(detail.url) ?? undefined} rel="noreferrer noopener" target="_blank"
+                        >{detail.url}</a
+                      >
+                    {:else}
+                      —
+                    {/if}
+                  </dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.redistribution')}</dt>
+                  <dd>
+                    <label class="meta-select">
+                      <span class="visually-hidden">{tr('editorial.redistribution')}</span>
+                      <select class="control" bind:value={redistribution}>
+                        <option value="metadata_only">{tr('editorial.redistribution_metadata')}</option>
+                        <option value="excerpts_only">{tr('editorial.redistribution_excerpts')}</option>
+                        <option value="full_text">{tr('editorial.redistribution_full_text')}</option>
+                      </select>
+                    </label>
+                  </dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.source_quality')}</dt>
+                  <dd>{detail.source_quality}</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.submitted_by')}</dt>
+                  <dd>{detail.submitted_by ?? '—'}</dd>
+                </div>
+                <div class="meta-row">
+                  <dt>{tr('editorial.state')}</dt>
+                  <dd>{stateLabel(detail.state)}</dd>
+                </div>
+                {#if detail.via_instance_id}
+                  <div class="meta-row">
+                    <dt>{tr('editorial.origin')}</dt>
+                    <dd>{peerLabel(detail)} · <code>{detail.origin_instance_id}</code></dd>
+                  </div>
+                  <div class="meta-row">
+                    <dt>{tr('editorial.declared_grade')}</dt>
+                    <dd>
+                      {basisValue(detail, 'declared_grade')} · {tr('editorial.effective_grade')}:
+                      {detail.source_quality}
+                    </dd>
+                  </div>
+                  <div class="meta-row">
+                    <dt>{tr('editorial.peer_approved')}</dt>
+                    <dd>
+                      {detail.peer_approved_at
+                        ? new Date(detail.peer_approved_at).toLocaleString()
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div class="meta-row">
+                    <dt>{tr('editorial.peer_policy')}</dt>
+                    <dd>{peerMode(detail) ? tr(`federation.mode_${peerMode(detail)}`) : '—'}</dd>
+                  </div>
+                {/if}
+                {#if detail.extraction}
+                  <div class="meta-row">
+                    <dt>{tr('editorial.extraction')}</dt>
+                    <dd>
+                      {detail.extraction.engine}
+                      {#if detail.extraction.version} {detail.extraction.version}{/if}
+                      {#if detail.extraction.fallback} · {tr('editorial.extraction_fallback')}{/if}
+                      {#if (detail.extraction.recovered_blocks ?? 0) > 0}
+                        · {detail.extraction.recovered_blocks}
+                        {tr('editorial.extraction_recovered')}
+                      {/if}
+                    </dd>
+                  </div>
+                {/if}
+              </dl>
+
+              {#if (detail.warnings?.length ?? 0) > 0}
+                <div class="warnings" role="status">
+                  <h3 class="section-label">{tr('editorial.warnings')}</h3>
+                  <ul>
+                    {#each detail.warnings ?? [] as warning}
+                      <li><strong>{warningLabel(tr, warning.code)}</strong> {warning.message}</li>
+                    {/each}
+                  </ul>
+                </div>
+              {/if}
+
+              {#if (detail.figures?.length ?? 0) > 0}
+                <div class="figures">
+                  <h3 class="section-label">{tr('editorial.figures')}</h3>
+                  {#each detail.figures ?? [] as figure}
+                    <div class="figure">
+                      <p class="detail-meta">
+                        {tr('editorial.figure')} {figure.number ?? figure.id}
+                        {#if figure.editor_checked}
+                          · <span class="meta-accent">{tr('editorial.figure_checked')}</span>
+                        {/if}
+                      </p>
+                      {#if figure.caption}<p class="figure-caption">{figure.caption}</p>{/if}
+                      <label class="field">
+                        <span class="field-label">{tr('editorial.figure_description')}</span>
+                        <textarea class="control" rows="3" bind:value={figureDraft[figure.id]}></textarea>
+                      </label>
+                      <button
+                        type="button"
+                        class="btn btn-secondary"
+                        onclick={() => saveFigure(figure.id)}
+                        disabled={busy === figure.id}
+                        >{tr('editorial.save_figure')}</button
+                      >
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+
+              {#if detail.peer_summary}
+                <div class="peer-summary">
+                  <h3 class="section-label">{tr('editorial.peer_summary')}</h3>
+                  <p>{detail.peer_summary.text}</p>
+                  <p class="helper">{tr('editorial.peer_summary_hint')}</p>
+                </div>
+              {/if}
+
+              <div class="content-block">
+                <h3 class="section-label">{tr('editorial.content')}</h3>
+                <pre>{content || '…'}</pre>
+              </div>
+
+              <section class="review-actions" aria-label={tr('editorial.detail_actions')}>
+                <h2 class="section-label">{tr('editorial.detail_actions')}</h2>
+
+                <label class="check license-check">
+                  <input type="checkbox" bind:checked={licenseConfirmed} />
+                  <span>{tr('editorial.license_confirm')}</span>
+                </label>
+
+                {#if ['ready', 'warning', 'parsed'].includes(detail.state)}
+                  <div class="action-panel">
+                    <label class="field">
+                      <span class="field-label">{tr('editorial.source_quality')}</span>
+                      <select class="control approval-quality" bind:value={approvalQuality} required>
+                        <option value="">{tr('editorial.quality_choose')}</option>
+                        {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span class="field-label">{tr('editorial.note')}</span>
+                      <input class="control" type="text" bind:value={note} />
+                    </label>
+                    <button
+                      type="button"
+                      class="btn btn-primary action-wide"
+                      onclick={approve}
+                      disabled={busy === 'approve' || !licenseConfirmed || !approvalQuality}
+                    >
+                      {tr('editorial.approve')}
+                    </button>
+                  </div>
+                  <div class="action-panel">
+                    <label class="field">
+                      <span class="field-label">{tr('editorial.reason')}</span>
+                      <input class="control" type="text" bind:value={rejectReason} />
+                    </label>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline action-wide"
+                      onclick={reject}
+                      disabled={busy === 'reject' || !rejectReason.trim()}
+                      >{tr('editorial.reject')}</button
+                    >
+                  </div>
+                {:else if ['approved', 'indexing', 'indexed'].includes(detail.state)}
+                  <div class="action-panel">
+                    <label class="field">
+                      <span class="field-label">{tr('editorial.reason')}</span>
+                      <input class="control" type="text" bind:value={withdrawReason} />
+                    </label>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline action-wide"
+                      onclick={withdraw}
+                      disabled={busy === 'withdraw' || !withdrawReason.trim()}
+                      >{tr('editorial.withdraw')}</button
+                    >
+                  </div>
+                {/if}
+
+                {#if ['ready', 'warning', 'parsed', 'withdrawn'].includes(detail.state)}
+                  <button
+                    type="button"
+                    class="btn btn-secondary action-wide"
+                    onclick={reparse}
+                    disabled={busy === 'reparse'}
+                  >
+                    {tr('editorial.reparse')}
+                  </button>
+                {/if}
+
+                <div class="selection-panel">
+                  {#if allMatching}
+                    <div class="selection-banner" role="status">
+                      <span>{tr('editorial.all_matching_selected', { count: queueTotal })}</span>
+                      <button type="button" class="btn btn-secondary" onclick={clearSelection}
+                        >{tr('editorial.clear_selection')}</button
+                      >
+                    </div>
+                  {:else if pageSelectionBanner}
+                    <div class="selection-banner" role="status">
+                      <span>{tr('editorial.all_page_selected', { count: queue.length })}</span>
+                      <button type="button" class="btn btn-secondary" onclick={selectAllMatching}
+                        >{tr('editorial.select_all_matching', { count: queueTotal })}</button
+                      >
+                    </div>
+                  {/if}
+                  {#if allMatching}
+                    <p class="helper">{tr('editorial.approve_page_only')}</p>
+                  {/if}
+                  {#if selectedIds.length > 0 && !qualityEligible}
+                    <p class="helper">{tr('editorial.quality_only_approved')}</p>
+                  {/if}
+                  {#if selectedIds.length > 0 && deletableSelected.length === 0}
+                    <p class="helper">{tr('editorial.delete_selected_hint')}</p>
+                  {/if}
+
+                  <div class="select-row">
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        checked={allMatching || allVisibleSelected}
+                        onchange={toggleAll}
+                      />
+                      <span>{tr('editorial.select_all')}</span>
+                    </label>
+                    <span class="selected-count">{selectionCount} {tr('editorial.selected')}</span>
+                  </div>
+
+                  <div class="quality-row">
+                    <span class="field-label quality-label">{tr('editorial.quality_override')}</span>
+                    <select
+                      class="control quality-select"
+                      aria-label={tr('editorial.quality_override')}
+                      bind:value={headerQuality}
+                      disabled={selectionCount === 0}
+                    >
+                      <option value="">—</option>
+                      {#if headerQuality === 'mixed'}
+                        <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
+                      {/if}
+                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                    </select>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onclick={applyHeaderQuality}
+                      disabled={!canApplyQuality || busy === 'quality-bulk'}
+                      >{tr('editorial.quality_apply')}</button
+                    >
+                  </div>
+
+                  <label class="field">
+                    <span class="field-label">{tr('editorial.batch_quality')}</span>
+                    <select class="control batch-quality-select" bind:value={batchQuality}>
+                      <option value="">{tr('editorial.quality_choose')}</option>
+                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                    </select>
+                  </label>
+
+                  <div class="bulk-actions">
+                    <button
+                      type="button"
+                      class="btn btn-primary action-wide approve-selected"
+                      onclick={approveSelected}
+                      disabled={allMatching || !approvableSelected || !batchQuality || busy === 'batch'}
+                    >
+                      {tr('editorial.approve_selected')}
+                      <span class="count-badge">{selectedIds.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger action-wide delete-selected"
+                      onclick={deleteSelected}
+                      disabled={!canDeleteSelected}
+                    >
+                      {tr('editorial.delete_selected')}
+                      <span class="count-badge"
+                        >{allMatching ? selectionCount : deletableSelected.length}</span
+                      >
+                    </button>
+                  </div>
+                </div>
+
+                {#if canDelete && detail.state !== 'duplicate'}
+                  <div class="danger-zone">
+                    <p class="helper">{tr('editorial.delete_hint')}</p>
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline action-wide"
+                      onclick={removeDocument}
+                      disabled={busy === 'delete'}
+                    >
+                      {tr('editorial.delete_document')}
+                    </button>
+                  </div>
+                {/if}
+              </section>
+            {/if}
+          </section>
+        </div>
+      {:else if tab === 'contradictions'}
+        <p class="helper">{tr('editorial.contradictions_hint')}</p>
+        {#if contradictions.length === 0}<p class="helper">{tr('editorial.contradictions_empty')}</p>{/if}
+        <ul class="records">
+          {#each contradictions as entry}
+            <li class="panel">
+              <p class="record-statement">{entry.statement_text}</p>
+              <p class="detail-meta">
+                {stateLabel(entry.state)} · {entry.detected_at} · {tr('editorial.supporting')}:
+                {entry.supporting.length} · {tr('editorial.refuting')}: {entry.refuting.length}
+              </p>
+              {#if entry.result_ids.length > 0}
+                <p class="detail-meta">{tr('editorial.results')}: {entry.result_ids.join(', ')}</p>
+              {/if}
+              {#if entry.state === 'open'}
+                <div class="record-actions">
+                  <button type="button" class="btn btn-secondary" onclick={() => setContradictionState(entry, 'acknowledged')}
+                    >{tr('editorial.acknowledge')}</button
+                  >
+                  <button type="button" class="btn btn-secondary" onclick={() => setContradictionState(entry, 'resolved')}
+                    >{tr('editorial.resolve')}</button
+                  >
+                </div>
               {/if}
             </li>
           {/each}
         </ul>
-        </div>
-        <span class="queue-fade top" class:hidden={queueAtTop} aria-hidden="true"></span>
-        <span class="queue-fade bottom" class:hidden={queueAtBottom} aria-hidden="true"></span>
-        </div>
-      </section>
-      <section id="editorial-detail" class="detail" aria-label={tr('editorial.detail')}>
-        {#if !detail}
-          <p class="muted">{tr('editorial.select_hint')}</p>
-        {:else}
-          <header>
-            <h2>{detail.title}</h2>
-            <p class="meta">
-              {detail.publisher} · {stateLabel(detail.state)} · {tr('editorial.version')} {detail.version}
-            </p>
-          </header>
-
-          {#if detail.duplicate_of}
-            <div class="duplicate">
-              <h3>{tr('editorial.duplicate_title')}</h3>
-              <p class="meta">{tr('editorial.duplicate_hint')}</p>
-              {#if duplicateTarget}
-                <p>
-                  {duplicateTarget.title} · {duplicateTarget.publisher} ·
-                  {stateLabel(duplicateTarget.state)}
-                </p>
-              {:else if duplicateTargetMissing}
-                <p class="muted">
-                  {tr('editorial.duplicate_missing', { id: detail.duplicate_of })}
-                </p>
-              {:else}
-                <p class="muted">{detail.duplicate_of}</p>
-              {/if}
-              <div class="duplicate-actions">
-                {#if duplicateTarget}
-                  <button type="button" class="ghost" onclick={openDuplicate}
-                    >{tr('editorial.duplicate_open')}</button
+      {:else}
+        <p class="helper">{tr('editorial.gaps_hint')}</p>
+        {#if gaps.length === 0}<p class="helper">{tr('editorial.gaps_empty')}</p>{/if}
+        <ul class="records">
+          {#each gaps as entry}
+            <li class="panel">
+              <p class="record-statement">{entry.query}</p>
+              <p class="detail-meta">
+                {stateLabel(entry.state)} · {entry.language} · {tr('editorial.frequency')}: {entry.frequency}
+                · {tr('editorial.last_seen')}: {entry.last_seen}
+              </p>
+              <p class="detail-meta">{tr('editorial.topics')}: {entry.topics.join(', ') || '—'}</p>
+              {#if entry.state === 'open'}
+                <div class="record-actions">
+                  <button type="button" class="btn btn-secondary" onclick={() => recheck(entry)} disabled={busy === entry.id}
+                    >{tr('editorial.recheck')}</button
                   >
-                {/if}
-                {#if canDelete}
-                  <button
-                    type="button"
-                    class="danger"
-                    onclick={removeDocument}
-                    disabled={busy === 'delete'}
-                    >{tr('editorial.delete_duplicate')}</button
+                  <button type="button" class="btn btn-secondary" onclick={() => setGapState(entry, 'linked')}
+                    >{tr('editorial.link')}</button
                   >
-                {/if}
-              </div>
-            </div>
-          {/if}
-
-          <dl>
-            <dt>{tr('editorial.language')}</dt><dd>{detail.language}</dd>
-            <dt>{tr('editorial.license')}</dt><dd>{detail.license ?? '—'}</dd>
-            <dt>{tr('editorial.source_url')}</dt>
-            <dd>
-              {#if safeHttpUrl(detail.url)}
-                <a href={safeHttpUrl(detail.url) ?? undefined} rel="noreferrer noopener" target="_blank"
-                  >{detail.url}</a
-                >
-              {:else}
-                —
-              {/if}
-            </dd>
-            <dt>{tr('editorial.source_quality')}</dt><dd>{detail.source_quality}</dd>
-            <dt>{tr('editorial.submitted_by')}</dt><dd>{detail.submitted_by ?? '—'}</dd>
-            <dt>{tr('editorial.state')}</dt><dd>{stateLabel(detail.state)}</dd>
-            {#if detail.via_instance_id}
-              <dt>{tr('editorial.origin')}</dt>
-              <dd>{peerLabel(detail)} · <code>{detail.origin_instance_id}</code></dd>
-              <dt>{tr('editorial.declared_grade')}</dt>
-              <dd>
-                {basisValue(detail, 'declared_grade')} · {tr('editorial.effective_grade')}:
-                {detail.source_quality}
-              </dd>
-              <dt>{tr('editorial.peer_approved')}</dt>
-              <dd>
-                {detail.peer_approved_at
-                  ? new Date(detail.peer_approved_at).toLocaleString()
-                  : '—'}
-              </dd>
-              <dt>{tr('editorial.peer_policy')}</dt>
-              <dd>{peerMode(detail) ? tr(`federation.mode_${peerMode(detail)}`) : '—'}</dd>
-            {/if}
-            {#if detail.extraction}
-              <dt>{tr('editorial.extraction')}</dt>
-              <dd>
-                {detail.extraction.engine}
-                {#if detail.extraction.version} {detail.extraction.version}{/if}
-                {#if detail.extraction.fallback} · {tr('editorial.extraction_fallback')}{/if}
-                {#if (detail.extraction.recovered_blocks ?? 0) > 0}
-                  · {detail.extraction.recovered_blocks}
-                  {tr('editorial.extraction_recovered')}
-                {/if}
-              </dd>
-            {/if}
-          </dl>
-
-          {#if (detail.warnings?.length ?? 0) > 0}
-            <div class="warnings" role="status">
-              <h3>{tr('editorial.warnings')}</h3>
-              <ul>
-                {#each detail.warnings ?? [] as warning}
-                  <li><strong>{warningLabel(tr, warning.code)}</strong> {warning.message}</li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
-
-          {#if (detail.figures?.length ?? 0) > 0}
-            <div class="figures">
-              <h3>{tr('editorial.figures')}</h3>
-              {#each detail.figures ?? [] as figure}
-                <div class="figure">
-                  <p class="meta">
-                    {tr('editorial.figure')} {figure.number ?? figure.id}
-                    {#if figure.editor_checked}
-                      · <span class="preselect">{tr('editorial.figure_checked')}</span>
-                    {/if}
-                  </p>
-                  {#if figure.caption}<p>{figure.caption}</p>{/if}
-                  <label>
-                    <span>{tr('editorial.figure_description')}</span>
-                    <textarea rows="3" bind:value={figureDraft[figure.id]}></textarea>
-                  </label>
-                  <button
-                    type="button"
-                    class="ghost"
-                    onclick={() => saveFigure(figure.id)}
-                    disabled={busy === figure.id}
-                    >{tr('editorial.save_figure')}</button
+                  <button type="button" class="btn btn-secondary" onclick={() => setGapState(entry, 'dismissed')}
+                    >{tr('editorial.dismiss')}</button
                   >
                 </div>
-              {/each}
-            </div>
-          {/if}
-
-          {#if detail.peer_summary}
-            <div class="peer-summary">
-              <h3>{tr('editorial.peer_summary')}</h3>
-              <p>{detail.peer_summary.text}</p>
-              <p class="hint">{tr('editorial.peer_summary_hint')}</p>
-            </div>
-          {/if}
-
-          <div class="content-block">
-            <h3>{tr('editorial.content')}</h3>
-            <pre>{content || '…'}</pre>
-          </div>
-
-          {#if ['ready', 'warning', 'parsed', 'withdrawn'].includes(detail.state)}
-            <div class="actions">
-              <button
-                type="button"
-                class="ghost"
-                onclick={reparse}
-                disabled={busy === 'reparse'}
-              >
-                {tr('editorial.reparse')}
-              </button>
-            </div>
-          {/if}
-
-          {#if ['ready', 'warning', 'parsed'].includes(detail.state)}
-            <div class="actions">
-              <label>
-                <span>{tr('editorial.source_quality')}</span>
-                <select bind:value={approvalQuality} required>
-                  <option value="">{tr('editorial.quality_choose')}</option>
-                  {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-                </select>
-              </label>
-              <label>
-                <span>{tr('editorial.note')}</span>
-                <input type="text" bind:value={note} />
-              </label>
-              <button
-                type="button"
-                onclick={approve}
-                disabled={busy === 'approve' || !licenseConfirmed || !approvalQuality}
-              >
-                {tr('editorial.approve')}
-              </button>
-            </div>
-            <div class="actions">
-              <label>
-                <span>{tr('editorial.reason')}</span>
-                <input type="text" bind:value={rejectReason} />
-              </label>
-              <button
-                type="button"
-                class="danger"
-                onclick={reject}
-                disabled={busy === 'reject' || !rejectReason.trim()}>{tr('editorial.reject')}</button
-              >
-            </div>
-          {:else if ['approved', 'indexing', 'indexed'].includes(detail.state)}
-            <div class="actions">
-              <label>
-                <span>{tr('editorial.reason')}</span>
-                <input type="text" bind:value={withdrawReason} />
-              </label>
-              <button
-                type="button"
-                class="danger"
-                onclick={withdraw}
-                disabled={busy === 'withdraw' || !withdrawReason.trim()}
-                >{tr('editorial.withdraw')}</button
-              >
-            </div>
-          {/if}
-
-          {#if canDelete && detail.state !== 'duplicate'}
-            <div class="actions danger-zone">
-              <p class="muted small">{tr('editorial.delete_hint')}</p>
-              <button
-                type="button"
-                class="danger"
-                onclick={removeDocument}
-                disabled={busy === 'delete'}
-              >
-                {tr('editorial.delete_document')}
-              </button>
-            </div>
-          {/if}
-        {/if}
-      </section>
-    </div>
-  {:else if tab === 'contradictions'}
-    <p class="muted">{tr('editorial.contradictions_hint')}</p>
-    {#if contradictions.length === 0}<p class="muted">{tr('editorial.contradictions_empty')}</p>{/if}
-    <ul class="records">
-      {#each contradictions as entry}
-        <li>
-          <p class="statement">{entry.statement_text}</p>
-          <p class="meta">
-            {stateLabel(entry.state)} · {entry.detected_at} · {tr('editorial.supporting')}:
-            {entry.supporting.length} · {tr('editorial.refuting')}: {entry.refuting.length}
-          </p>
-          {#if entry.result_ids.length > 0}
-            <p class="meta">{tr('editorial.results')}: {entry.result_ids.join(', ')}</p>
-          {/if}
-          {#if entry.state === 'open'}
-            <div class="buttons">
-              <button type="button" class="ghost" onclick={() => setContradictionState(entry, 'acknowledged')}
-                >{tr('editorial.acknowledge')}</button
-              >
-              <button type="button" class="ghost" onclick={() => setContradictionState(entry, 'resolved')}
-                >{tr('editorial.resolve')}</button
-              >
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="muted">{tr('editorial.gaps_hint')}</p>
-    {#if gaps.length === 0}<p class="muted">{tr('editorial.gaps_empty')}</p>{/if}
-    <ul class="records">
-      {#each gaps as entry}
-        <li>
-          <p class="statement">{entry.query}</p>
-          <p class="meta">
-            {stateLabel(entry.state)} · {entry.language} · {tr('editorial.frequency')}: {entry.frequency}
-            · {tr('editorial.last_seen')}: {entry.last_seen}
-          </p>
-          <p class="meta">{tr('editorial.topics')}: {entry.topics.join(', ') || '—'}</p>
-          {#if entry.state === 'open'}
-            <div class="buttons">
-              <button type="button" class="ghost" onclick={() => recheck(entry)} disabled={busy === entry.id}
-                >{tr('editorial.recheck')}</button
-              >
-              <button type="button" class="ghost" onclick={() => setGapState(entry, 'linked')}
-                >{tr('editorial.link')}</button
-              >
-              <button type="button" class="ghost" onclick={() => setGapState(entry, 'dismissed')}
-                >{tr('editorial.dismiss')}</button
-              >
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  </div>
 {/if}
 
 <style>
-  .intro {
-    max-width: 60rem;
-    color: var(--fs-muted);
+  .editorial-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
   }
-  .tabs {
-    display: flex;
-    gap: 0.4rem;
-    margin: 1.2rem 0;
-    flex-wrap: wrap;
+  .page-title {
+    max-width: 10ch;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-display);
+    font-size: clamp(50px, 15vw, 76px);
+    font-weight: 400;
+    font-variation-settings: 'wdth' 75;
+    letter-spacing: -0.055em;
+    line-height: 0.94;
   }
-  .tabs button {
-    padding: 0.45rem 0.9rem;
-    border-radius: 999px;
-    border: none;
-    background: var(--fs-surface);
-    color: var(--fs-text);
-    box-shadow: var(--fs-shadow-soft);
+  .intro-text {
+    max-width: 35ch;
+    margin: 20px 0 0;
+    color: var(--text-secondary);
+    font-size: 1rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .notice-banner {
+    margin: 0 0 1.25rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface-raised);
+    font-size: 0.9rem;
+  }
+  /* ---------- Statistics ---------- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-self: start;
+    margin: 0;
+    border-block: 1px solid var(--border);
+  }
+  .stat {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    min-width: 0;
+    padding: 19px 8px 17px;
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: none;
+    color: var(--text);
     font: inherit;
+    text-align: center;
     cursor: pointer;
+    transition: background-color var(--motion-quick);
   }
-  .tabs button[aria-selected='true'] {
-    background: var(--fs-accent-soft);
-    color: var(--fs-accent);
-    font-weight: 700;
+  .stat:hover {
+    background: var(--surface-selected);
   }
-  .count {
+  .stat:nth-child(odd) {
+    border-left: 0;
+  }
+  .stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+  .stat:last-child {
+    grid-column: 1 / -1;
+    border-left: 0;
+  }
+  .stat[aria-pressed='true'] {
+    background: var(--surface-selected);
+  }
+  .stat[aria-pressed='true'] .stat-value {
+    color: var(--accent);
+  }
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 48px;
+    font-weight: 400;
+    font-variant-numeric: lining-nums;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .stat-label {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+  /* ---------- Tabs ---------- */
+  .tabs-rail {
+    align-self: start;
+    min-width: 0;
+  }
+  .tab-count {
+    color: var(--text-secondary);
     font-size: 0.8rem;
-    opacity: 0.8;
+    font-weight: 600;
   }
-  .counts {
+  /* ---------- Indexing progress ---------- */
+  .progress {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-    gap: 0.6rem;
-    margin-bottom: 1rem;
-  }
-  .count-card {
-    appearance: none;
-    border: none;
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
-    padding: 0.7rem 0.9rem;
-    display: grid;
-    gap: 0.15rem;
-    font: inherit;
-    font-size: 0.85rem;
-    color: var(--fs-muted);
-    text-align: left;
-    cursor: pointer;
-  }
-  .count-card:hover {
-    box-shadow: var(--fs-shadow);
-  }
-  .count-card[aria-pressed='true'] {
-    background: var(--fs-accent-soft);
-    color: var(--fs-accent);
-    outline: 2px solid var(--fs-accent);
-    outline-offset: 1px;
-  }
-  .count-card[aria-pressed='true'] .count-value {
-    color: var(--fs-accent);
-  }
-  .count-value {
-    font-size: 1.3rem;
-    font-weight: 700;
-    color: var(--fs-text);
-  }
-  .index-progress {
-    display: grid;
-    gap: 0.35rem;
-    margin-bottom: 1rem;
-    padding: 0.75rem 1rem;
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
+    gap: 8px;
+    min-width: 0;
+    align-self: start;
   }
   .progress-head {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
-    color: var(--fs-muted);
-    font-size: 0.85rem;
+    gap: 12px;
   }
   .progress-head strong {
-    color: var(--fs-text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
-  .index-progress progress {
-    appearance: none;
+  .progress progress {
     width: 100%;
-    height: 0.55rem;
-    border: none;
-    border-radius: 999px;
+    height: 5px;
+    border: 0;
+    border-radius: 4px;
     overflow: hidden;
-    background: var(--fs-bg);
+    background: var(--progress-track);
   }
-  .index-progress progress::-webkit-progress-bar {
-    background: var(--fs-bg);
+  .progress progress::-webkit-progress-bar {
+    background: var(--progress-track);
   }
-  .index-progress progress::-webkit-progress-value {
-    background: var(--fs-accent);
+  .progress progress::-webkit-progress-value {
+    background: var(--accent);
   }
-  .index-progress progress::-moz-progress-bar {
-    background: var(--fs-accent);
+  .progress progress::-moz-progress-bar {
+    background: var(--accent);
   }
   .progress-summary {
     margin: 0;
-    color: var(--fs-muted);
-    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
   }
-  .indexing-now {
-    display: grid;
-    gap: 0.2rem;
-  }
-  .indexing-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.15rem;
-    font-size: 0.8rem;
-  }
+  .indexing-now,
   .aborted {
     display: grid;
-    gap: 0.35rem;
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--fs-border);
+    gap: 4px;
+    padding-top: 6px;
+  }
+  .aborted {
+    border-top: 1px solid var(--border);
+  }
+  .indexing-list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.84rem;
   }
   .aborted .indexing-list {
     max-height: 14rem;
@@ -1606,137 +1779,155 @@
   .aborted-item {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
     align-items: flex-start;
     justify-content: space-between;
+    gap: 8px 12px;
+    padding: 4px 0;
   }
   .aborted-copy {
     display: grid;
-    gap: 0.1rem;
+    gap: 2px;
     min-width: 0;
   }
-  .restart-button {
-    padding: 0.35rem 0.7rem;
-    border: none;
-    border-radius: 0.4rem;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
+  .aborted-item .btn {
+    min-height: 36px;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.8rem;
   }
-  .link-button {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--fs-accent);
-    font: inherit;
-    text-align: left;
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
-    cursor: pointer;
+  /* ---------- Filters ---------- */
+  .filter-rail {
+    min-width: 0;
+    align-self: start;
+  }
+  .filters-toggle {
+    width: 100%;
+    justify-content: center;
+    gap: 8px;
   }
   .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.55rem 0.7rem;
-    align-items: end;
-    margin-bottom: 0.9rem;
+    display: none;
+    gap: 18px;
+    margin: 0;
   }
-  .filters label {
+  .filters.open {
     display: grid;
-    gap: 0.25rem;
-    flex: 1 1 9rem;
-    min-width: 8rem;
-    font-size: 0.78rem;
-    color: var(--fs-muted);
   }
-  .filters label.search {
-    flex: 2 1 16rem;
+  .filters-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
   }
-  .filters input,
-  .filters select,
-  .list-head select,
-  .approve-controls select,
-  .actions select,
-  .row-quality {
-    padding: 0.42rem 0.55rem;
+  .reset-filter {
+    padding: 4px 2px;
+    border: 0;
+    background: none;
+    color: var(--accent);
     font: inherit;
-    border-radius: 0.4rem;
-    border: 1px solid var(--fs-border);
-    background: var(--fs-surface);
-    color: var(--fs-text);
-  }
-  .filters input,
-  .filters select {
-    box-sizing: border-box;
-    width: 100%;
-    height: 2.4rem;
-    padding: 0 0.55rem;
-    font-size: 0.9rem;
-  }
-  .filters input[type='search'] {
-    min-width: 0;
-  }
-  .filters button {
-    height: 2.4rem;
-    padding: 0 1rem;
-    border: none;
-    border-radius: 0.5rem;
-    font: inherit;
+    font-size: 0.8rem;
     font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
     cursor: pointer;
   }
-  .split {
+  .search-field {
+    position: relative;
+    display: block;
+    min-height: 46px;
+  }
+  .search-icon {
+    position: absolute;
+    top: 50%;
+    left: 13px;
     display: grid;
-    grid-template-columns: minmax(24rem, 32rem) minmax(0, 1fr);
-    gap: 1rem;
+    place-items: center;
+    color: var(--text-secondary);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 0.75rem 0 2.4rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface-raised);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+  .search-input:hover {
+    border-color: var(--border-strong);
+  }
+  .filters-heading {
+    margin-top: 2px;
+  }
+  .filter-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .search-submit {
+    width: 100%;
+  }
+  /* ---------- Review workspace ---------- */
+  .review {
+    min-width: 0;
+  }
+  .review-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
     align-items: start;
   }
-  @media (max-width: 900px) {
-    .split {
-      grid-template-columns: 1fr;
-    }
+  .documents {
+    min-width: 0;
   }
-  .list,
-  .detail {
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
-    padding: 1rem;
-  }
-  .list {
+  .documents-head {
     display: flex;
-    flex-direction: column;
-    /* The document list scrolls inside its own box instead of growing the page. */
-    max-height: min(78vh, 64rem);
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 58px;
+  }
+  .results-count {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+  }
+  .queue-total {
+    margin: 0 0 8px;
+  }
+  .helper {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
   .queue-wrap {
     position: relative;
     display: flex;
     flex-direction: column;
-    flex: 1 1 auto;
     min-height: 0;
   }
   .queue-scroll {
-    flex: 1 1 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    min-height: 0;
-    padding-right: 0.25rem;
-    /* A visible scrollbar, so the box reads as scrollable at a glance. */
+    max-height: min(62vh, 52rem);
+    padding-right: 2px;
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--fs-border) 65%, transparent) transparent;
+    scrollbar-color: color-mix(in srgb, var(--border) 65%, transparent) transparent;
   }
   .queue-scroll::-webkit-scrollbar {
-    width: 0.45rem;
+    width: 6px;
   }
   .queue-scroll::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: color-mix(in srgb, var(--fs-border) 65%, transparent);
+    background: color-mix(in srgb, var(--border) 65%, transparent);
   }
   .queue-scroll::-webkit-scrollbar-track {
     background: transparent;
   }
-  /* Fades at the edge that still has content beyond it. */
   .queue-fade {
     position: absolute;
     left: 0;
@@ -1747,375 +1938,543 @@
   }
   .queue-fade.top {
     top: 0;
-    background: linear-gradient(to bottom, var(--fs-surface), transparent);
+    background: linear-gradient(to bottom, var(--surface), transparent);
   }
   .queue-fade.bottom {
     bottom: 0;
-    background: linear-gradient(to top, var(--fs-surface), transparent);
+    background: linear-gradient(to top, var(--surface), transparent);
   }
   .queue-fade.hidden {
     opacity: 0;
   }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.5rem;
-    padding: 0.05rem 0.4rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, currentColor 18%, transparent);
-    font-size: 0.78em;
-    font-weight: 700;
-    line-height: 1.4;
-    white-space: nowrap;
-  }
-  .list-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.6rem;
-    align-items: center;
-    padding-bottom: 0.55rem;
-    margin-bottom: 0.55rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--fs-border) 45%, transparent);
-  }
-  .select-all {
-    display: inline-flex;
-    gap: 0.4rem;
-    align-items: center;
-    font-size: 0.83rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .queue-total {
-    margin: 0 0 0.4rem;
-  }
-  .selection-banner {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.75rem;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem 0.7rem;
-    margin-bottom: 0.55rem;
-    border-radius: 0.6rem;
-    background: var(--fs-accent-soft);
-    font-size: 0.83rem;
-  }
-  .selected-count {
-    color: var(--fs-muted);
-    font-size: 0.78rem;
-  }
-  .bulk-quality {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    margin-left: auto;
-  }
-  .bulk-quality label {
-    display: inline-flex;
-    gap: 0.4rem;
-    align-items: center;
-    font-size: 0.78rem;
-    color: var(--fs-muted);
-  }
-  .bulk-quality select {
-    min-width: 5.5rem;
-    height: 2.4rem;
-  }
-  .bulk-quality button {
-    height: 2.4rem;
-  }
-  .approve-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.6rem;
-    align-items: center;
-    padding-bottom: 0.6rem;
-    margin-bottom: 0.4rem;
-  }
-  .approve-controls .confirm,
-  .approve-controls .redistribution {
-    margin-bottom: 0;
-    min-height: 2.4rem;
-  }
-  .approve-controls .redistribution {
-    justify-content: flex-start;
-  }
-  .approval-quality {
-    display: inline-flex;
-    gap: 0.4rem;
-    align-items: center;
-    min-height: 2.4rem;
-    font-size: 0.78rem;
-    color: var(--fs-muted);
-  }
-  .approve-controls .approval-quality select {
-    min-width: 7rem;
-    height: 2.4rem;
-  }
-  .approve-controls button,
-  .list-head button {
-    height: 2.4rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .list ul,
-  .records {
-    list-style: none;
-    padding: 0;
+  .empty-state {
     margin: 0;
+    padding: 24px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-small);
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+  }
+  .doc-list {
     display: grid;
-    gap: 0.5rem;
-  }
-  .list li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.5rem;
-    align-items: center;
-    border-radius: 0.6rem;
-    padding: 0.5rem;
-  }
-  .list li.active {
-    background: var(--fs-accent-soft);
-  }
-  .entry {
-    background: none;
-    border: none;
+    gap: 10px;
+    margin: 0;
     padding: 0;
-    min-width: 0;
-    text-align: left;
-    font: inherit;
-    color: var(--fs-text);
-    cursor: pointer;
-    display: grid;
-    gap: 0.2rem;
+    list-style: none;
   }
-  .title,
-  .meta {
+  .doc-card {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 16px 12px;
+    border: 1px solid var(--border);
+    border-left: 3px solid transparent;
+    border-radius: 3px;
+    background: var(--surface-raised);
+    transition:
+      background-color var(--motion-quick),
+      border-color var(--motion-quick);
+  }
+  .doc-card:hover {
+    border-color: var(--border-strong);
+  }
+  .doc-card.checked {
+    border-color: var(--border-strong);
+  }
+  .doc-card.selected {
+    border-color: var(--border-strong);
+    border-left-color: var(--accent);
+    background: var(--surface-selected);
+  }
+  .row-select {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .doc-entry {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .doc-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
     overflow-wrap: anywhere;
+  }
+  .doc-meta {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .meta-warn {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .meta-accent {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .quality-badge {
+    min-width: 24px;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
   }
   .row-quality {
     width: 4.1rem;
-  }
-  .quality-readonly {
-    min-width: 2.2rem;
-    text-align: right;
-    color: var(--fs-muted);
-    font-size: 0.82rem;
-    font-weight: 600;
-  }
-  .small {
-    font-size: 0.8rem;
-    margin: 0 0 0.4rem;
-  }
-  .title {
-    font-weight: 600;
-  }
-  .meta {
-    color: var(--fs-muted);
+    min-height: 40px;
+    padding: 4px 22px 4px 8px;
     font-size: 0.82rem;
   }
-  .warn {
-    color: var(--fs-false);
+  /* ---------- Detail panel ---------- */
+  .detail {
+    min-width: 0;
+    padding: 22px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface-raised);
+    box-shadow: var(--panel-shadow);
   }
-  .preselect {
-    color: var(--fs-accent);
-    font-weight: 600;
-  }
-  .imported {
-    color: var(--fs-accent);
-    font-weight: 600;
-  }
-  .peer-summary {
-    background: var(--fs-accent-soft);
-    border-radius: 0.6rem;
-    padding: 0.6rem 0.8rem;
-    margin: 0.8rem 0;
-  }
-  .peer-summary h3 {
-    margin: 0 0 0.3rem;
-    font-size: 0.95rem;
-  }
-  .peer-summary p {
-    margin: 0.2rem 0;
-  }
-  .detail header h2 {
-    margin: 0 0 0.2rem;
-  }
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.3rem 1rem;
+  .detail-empty {
+    margin: 0;
+    color: var(--text-secondary);
     font-size: 0.9rem;
   }
-  dt {
-    color: var(--fs-muted);
+  .detail-head {
+    display: grid;
+    gap: 8px;
   }
-  dd {
+  .detail-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .detail-version {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+  }
+  .detail-title {
     margin: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-display);
+    font-size: clamp(27px, 7vw, 38px);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
   }
-  .warnings {
-    background: var(--fs-warning-soft, #fdf6e3);
-    border-radius: 0.6rem;
-    padding: 0.6rem 0.8rem;
-    margin: 0.8rem 0;
-    color: var(--fs-text);
+  .detail-meta {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
   .duplicate {
-    background: var(--fs-accent-soft);
-    border-radius: 0.6rem;
-    padding: 0.6rem 0.8rem;
-    margin: 0.8rem 0;
     display: grid;
-    gap: 0.35rem;
-    justify-items: start;
+    gap: 10px;
+    margin-top: 22px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
   }
-  .duplicate h3 {
+  .duplicate-hint {
     margin: 0;
-    font-size: 0.95rem;
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+    line-height: 1.55;
   }
-  .duplicate p {
+  .duplicate-target {
+    display: grid;
+    gap: 2px;
     margin: 0;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
   }
   .duplicate-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 10px;
+    justify-content: space-between;
   }
-  .danger-zone {
-    border-top: 1px solid var(--fs-border);
-    padding-top: 0.8rem;
+  .meta-grid {
+    display: grid;
+    gap: 0;
+    margin: 22px 0 0;
+    padding: 0;
   }
-  .figures,
-  .content-block {
-    margin-top: 1rem;
+  .meta-row {
+    display: grid;
+    grid-template-columns: minmax(96px, 0.38fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  .meta-row:first-child {
+    border-top: 0;
+  }
+  dt {
+    color: var(--text-secondary);
+    font-size: 0.81rem;
+    line-height: 1.45;
+  }
+  dd {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  dd code {
+    font-family: var(--fs-mono);
+    font-size: 0.82em;
+  }
+  .meta-select {
+    display: block;
+    max-width: 16rem;
+  }
+  .meta-select .control {
+    min-height: 44px;
+    padding-block: 6px;
+  }
+  .warnings {
+    display: grid;
+    gap: 6px;
+    margin-top: 22px;
+    padding: 18px;
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius-small);
+    background: var(--danger-soft);
+    color: var(--text);
+  }
+  .warnings h3 {
+    color: var(--danger);
+  }
+  .warnings ul {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+  .figures {
+    display: grid;
+    gap: 12px;
+    margin-top: 22px;
   }
   .figure {
     display: grid;
-    gap: 0.4rem;
-    background: var(--fs-bg);
-    border-radius: 0.6rem;
-    padding: 0.7rem;
-    margin-bottom: 0.6rem;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
   }
-  .figure textarea {
-    width: 100%;
-    font: inherit;
-    padding: 0.5rem;
-    border-radius: 0.4rem;
-    border: 1px solid var(--fs-border);
-    background: var(--fs-surface);
-    color: var(--fs-text);
+  .figure-caption {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+  .peer-summary {
+    display: grid;
+    gap: 6px;
+    margin-top: 22px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+  }
+  .peer-summary p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.55;
+  }
+  .content-block {
+    margin-top: 22px;
+  }
+  .content-block h3 {
+    margin-bottom: 8px;
   }
   .content-block pre {
-    max-height: 24rem;
+    max-height: 26rem;
+    margin: 0;
+    padding: 14px;
     overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    font-family: var(--fs-mono);
+    font-size: 0.82rem;
+    line-height: 1.55;
     white-space: pre-wrap;
-    background: var(--fs-bg);
-    border-radius: 0.6rem;
-    padding: 0.8rem;
-    font-size: 0.85rem;
+    overflow-wrap: anywhere;
   }
-  .actions {
+  .review-actions {
     display: grid;
-    gap: 0.4rem;
-    margin-top: 0.9rem;
+    gap: 14px;
+    margin-top: 26px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
   }
-  .actions input,
-  .actions select,
-  .redistribution select {
+  .license-check {
+    align-items: flex-start;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .license-check input {
+    margin-top: 2px;
+  }
+  .action-panel {
+    display: grid;
+    gap: 10px;
+  }
+  .action-wide {
     width: 100%;
-    padding: 0.5rem;
-    font: inherit;
-    border-radius: 0.4rem;
-    border: 1px solid var(--fs-border);
-    background: var(--fs-surface);
-    color: var(--fs-text);
   }
-  button {
-    font: inherit;
+  .selection-panel {
+    display: grid;
+    gap: 12px;
+    padding-top: 4px;
   }
-  .actions button,
-  .duplicate-actions button,
-  .list-head button,
-  .approve-controls button {
-    justify-self: start;
-    box-sizing: border-box;
-    height: 2.4rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0 0.9rem;
-    border-radius: 0.5rem;
-    border: none;
-    background: var(--fs-accent);
-    color: var(--fs-accent-contrast);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  button.ghost {
-    background: var(--fs-accent-soft);
-    color: var(--fs-accent);
-  }
-  button.danger {
-    background: var(--fs-false);
-    color: #fff;
-  }
-  .confirm,
-  .redistribution {
+  .selection-banner {
     display: flex;
-    gap: 0.45rem;
-    align-items: center;
-    font-size: 0.85rem;
-    margin-bottom: 0.5rem;
-  }
-  .redistribution {
-    justify-content: space-between;
-  }
-  .redistribution select {
-    width: auto;
-  }
-  .records li {
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
-    padding: 0.9rem 1rem;
-  }
-  .statement {
-    font-weight: 600;
-    margin: 0 0 0.25rem;
-  }
-  .buttons {
-    display: flex;
-    gap: 0.5rem;
     flex-wrap: wrap;
-    margin-top: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface-selected);
+    font-size: 0.84rem;
   }
-  .buttons button {
-    padding: 0.4rem 0.8rem;
-    border-radius: 0.5rem;
-    border: none;
+  .selection-banner .btn {
+    min-height: 36px;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.8rem;
+  }
+  .select-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+  }
+  .selected-count {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+  }
+  .quality-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: end;
+  }
+  .quality-label {
+    grid-column: 1 / -1;
+  }
+  .quality-row .btn {
+    white-space: nowrap;
+  }
+  .bulk-actions {
+    display: grid;
+    gap: 10px;
+  }
+  .bulk-actions .count-badge {
+    background: var(--counter-surface);
+  }
+  .danger-zone {
+    display: grid;
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .record-statement {
+    margin: 0 0 6px;
+    font-size: 0.95rem;
     font-weight: 600;
-    cursor: pointer;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
-  .error {
-    color: var(--fs-false);
+  .records {
+    display: grid;
+    gap: 12px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
   }
-  .ok {
-    color: var(--fs-true);
+  .records .panel {
+    display: grid;
+    gap: 6px;
+    padding: 18px;
   }
-  .muted {
-    color: var(--fs-muted);
+  .record-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
   }
-  .notice {
-    background: var(--fs-surface);
-    border-radius: var(--fs-radius);
-    box-shadow: var(--fs-shadow-soft);
-    padding: 1rem;
+  .warn {
+    color: var(--danger);
+  }
+  /* ---------- Responsive: tablet and up ---------- */
+  @media (min-width: 40rem) {
+    .stats {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .stat {
+      border-top: 0 !important;
+    }
+    .stat:nth-child(odd) {
+      border-left: 1px solid var(--border);
+    }
+    .stat:first-child {
+      border-left: 0;
+    }
+    .stat:last-child {
+      grid-column: auto;
+      border-left: 1px solid var(--border);
+    }
+    .stat-value {
+      font-size: 56px;
+    }
+    .filter-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .filters {
+      display: grid;
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-panel);
+      background: var(--surface-raised);
+      box-shadow: var(--panel-shadow);
+    }
+    .filters-toggle {
+      display: none;
+    }
+    .filter-fields .field:first-child,
+    .search-submit {
+      grid-column: 1 / -1;
+    }
+    .detail {
+      padding: 26px 22px;
+    }
+  }
+  /* ---------- Responsive: 48 rem and up until the desktop rail ---------- */
+  @media (min-width: 48rem) {
+    .page-title {
+      font-size: 76px;
+    }
+    .filter-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .filter-fields .field:first-child {
+      grid-column: auto;
+    }
+    .doc-title {
+      font-size: 18px;
+    }
+  }
+  @media (min-width: 48rem) and (max-width: 63.999rem) {
+    .review-grid {
+      grid-template-columns: 0.86fr 1.14fr;
+    }
+    .queue-scroll {
+      max-height: min(58vh, 40rem);
+    }
+  }
+  /* ---------- Responsive: desktop page grid ---------- */
+  @media (min-width: 64rem) {
+    .editorial-grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      row-gap: 30px;
+      grid-auto-rows: max-content;
+    }
+    .intro {
+      grid-column: 1 / 4;
+      grid-row: 1;
+    }
+    .stats {
+      grid-column: 4 / 13;
+      grid-row: 1;
+    }
+    .tabs-rail {
+      grid-column: 1 / 4;
+      grid-row: 2;
+    }
+    .progress {
+      grid-column: 4 / 13;
+      grid-row: 2;
+    }
+    .filter-rail {
+      grid-column: 1 / 4;
+      grid-row: 3;
+    }
+    .review {
+      grid-column: 4 / 13;
+      grid-row: 3;
+    }
+    .page-title {
+      font-size: clamp(64px, 6.2vw, 96px);
+    }
+    .filters {
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .filter-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .filter-fields .field:first-child {
+      grid-column: auto;
+    }
+    .search-submit {
+      grid-column: auto;
+    }
+    .review-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .detail {
+      padding: 28px 26px;
+    }
+  }
+  /* ---------- Responsive: two-column review ---------- */
+  @media (min-width: 80rem) {
+    .editorial-grid {
+      column-gap: 32px;
+    }
+    .review-grid {
+      grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.35fr);
+    }
+    .queue-scroll {
+      max-height: min(72vh, 64rem);
+    }
+    .detail {
+      padding: 30px 34px;
+    }
+  }
+  @media (min-width: 100rem) {
+    .review-grid {
+      grid-template-columns: minmax(330px, 0.8fr) minmax(0, 1.4fr);
+    }
   }
 </style>

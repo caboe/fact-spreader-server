@@ -2816,3 +2816,214 @@ links. The contract is covered by `backend/tests/integration/test_api.py`
 `test_a_filtered_bulk_action_is_capped`,
 `test_a_bulk_selection_needs_exactly_one_selector`); the all-matching preview and
 confirmation are covered by `web/tests/e2e/editorial.spec.ts`.
+
+## D146 — The design requirements are binding, and the design rollout is in slices
+
+**What:** The 2026-12-11 design rollout (`docs/PLAN_DESIGN_ROLLOUT.md`) makes
+`docs/Fact-Spreader_Design-Requirements.md` (v1.0) binding for every new or changed web UI.
+The shared application shell and the editorial queue form the first slice and are rebuilt
+against the requirements; `docs/screenshots/design-reference/` holds the reference renders
+they are checked against. Check, Archive, Chat, Retrieval, Submit, Setup, Admin and Settings
+keep their present layouts and pick up the new tokens; they migrate in later slices under
+the same requirements. The retired `--fs-*` tokens remain as aliases of the semantic tokens
+so those pages keep rendering. The slice is presentation only: no endpoint, request body,
+permission, verdict or stored value changes.
+
+**Why:** The repository had no binding visual specification, so pages were styled
+individually and the retired tokens accumulated per-page overrides. A specification plus one
+reference render set gives later UI work a fixed target that review can measure against.
+Migrating every page at once would mix a visual rewrite with unrelated page behaviour in
+one change and lose the existing end-to-end regression net; a slice keeps the current
+Playwright specs meaningful and leaves every not-yet-migrated page working on the
+compatibility aliases. Recording the scope here stops a later agent from either treating
+the requirements as advice or re-laying-out a page the rollout has not reached.
+
+**Alternatives rejected:** treating the requirements as advisory (each page keeps its own
+look and there is no review baseline); redesigning every page in one sweep (a large
+untestable change that rewrites behaviour-bearing pages before their slice); removing the
+`--fs-*` tokens immediately (every not-yet-migrated page loses its colors and borders);
+calling the rollout complete after the first slice (the other pages would look migrated
+while ignoring the requirements).
+
+## D147 — Light is the only theme
+
+**What:** The 2026-12-11 design rollout (`docs/PLAN_DESIGN_ROLLOUT.md` §3) removes the
+dark theme. The theme switcher, the `data-theme` attribute, the `prefers-color-scheme`
+branch and `web/src/lib/theme.ts` are removed; the application always renders the light
+palette of `docs/Fact-Spreader_Design-Requirements.md` §4. The account end-to-end test and
+the screenshot helper no longer produce dark captures; the earlier phase-report screenshots
+stay as historical evidence of the retired implementation.
+
+**Why:** The requirements define one light, editorial palette and no dark values. A dark
+theme would therefore be undocumented colors that the acceptance criteria cannot verify,
+and it would double every visual check for a mode no requirement asks for. A switch whose
+two states map to the same palette is a control with no effect, which is worse than no
+switch at all.
+
+**Alternatives rejected:** inventing a dark palette from the light tokens (unverifiable
+contrast and outside the specification); keeping the switch and the `data-theme` plumbing
+(a control that changes nothing, and dead code every new component has to ignore);
+automatic dark mode only through `prefers-color-scheme` (still undocumented colors, the
+visitor cannot opt out, and the reference renders cannot show the result).
+
+## D148 — Noto Sans and Noto Serif Display are self-hosted as variable WOFF2
+
+**What:** The 2026-12-11 design rollout (`docs/PLAN_DESIGN_ROLLOUT.md` §3) ships Noto Sans
+(UI) and Noto Serif Display (editorial) as latin-subset variable WOFF2 files under
+`web/static/fonts/`, together with the SIL Open Font Licence and its copyright notice.
+`web/src/app.css` declares them as `--font-ui` and `--font-display`; the page loads no font
+from an external service.
+
+**Why:** The design must work offline and render the same on a developer Mac and in CI.
+Relying on a system install of either family makes the rendering depend on the machine, and
+the requirements say the base layout needs no external font or image dependency. Variable
+WOFF2 is one file per family and covers the weights the specification uses. The OFL allows
+redistribution and requires the licence text to travel with the files, so it is committed
+next to them.
+
+**Alternatives rejected:** Google Fonts CDN (a network dependency on every page load, and a
+third party that sees visitors; the UI must work without it); a system-font-only stack (the
+rendering differs per OS and Noto Serif Display is installed by default nowhere); npm font
+packages such as `@fontsource` (a build-time dependency and lockfile churn for two static
+files that never change).
+
+## D149 — The editorial queue uses the twelve-column page grid and the shared dialog and toast
+
+**What:** The 2026-12-11 design rollout (`docs/PLAN_DESIGN_ROLLOUT.md` §3) rebuilds
+`web/src/routes/editorial/+page.svelte` on the twelve-column page grid of the design
+requirements (§2.4): statistics strip, indexing progress, view tabs, filter rail and the
+review workspace with document list and detail panel. The shared native `<dialog>`
+confirmation replaces `window.confirm`, and one toast live region replaces the inline
+`ok`/`error` paragraphs. Every existing queue behaviour is preserved: count-card filters,
+paging and `Showing X of Y`, all-matching selection with its dry-run confirmations, batch
+approve, quality and delete, duplicate open/delete, reparse, reject, withdraw, restart
+indexing, figures, peer summary, and the warnings, contradictions and gaps tabs.
+Deviations from the reference render that real behaviour needs are recorded in
+`docs/DESIGN_REPORT.md`.
+
+**Why:** The queue is the specification's worked example: §2 defines the page width and the
+twelve-column grid, §7.4–§7.5 the document list, detail panel and metadata, and §7.7 the
+dialog and toast rules. A page-local layout would re-decide those rules at every breakpoint
+and drift from the shell the other pages are migrating to; using the shared components
+gives the next slice a tested dialog and live region instead of a third one-off. The
+redesign changes markup and interaction surfaces only, so the queue's behaviour contract
+and its integration tests stay untouched.
+
+**Alternatives rejected:** keeping the old card layout under the new palette (the structure
+the requirements exist to replace, and it keeps the responsive defects); restyling page by
+page without shared components (a confirmation dialog and a toast region per page, each
+with its own focus and live-region bugs); keeping `window.confirm` and the inline status
+paragraphs (no visible focus styling, no live region, no burgundy destructive styling);
+redesigning the queue and its API-backed behaviour together (out of scope; behaviour is
+preserved and this slice is presentation only).
+
+## D150 — Ordinary pages render their content in a centered 72 rem column
+
+**What:** The shared shell wraps every route except the editorial queue in a
+`.content-column` that is `max-width: var(--content-max)` (72 rem) and horizontally
+centered. The editorial queue keeps the full twelve-column workspace of the design
+requirements inside the bounded page. The exception is a short `FULL_WIDTH_ROUTES` list in
+`web/src/routes/+layout.svelte`; a page that needs the full workspace is added there and in
+`AGENTS.md` (D150).
+
+**Why:** The retired shell centered the main column at 72 rem. The redesign shell replaced
+it with the full bounded workspace, which made the not-yet-migrated pages hug the left edge
+on wide screens and stretch their forms on very wide ones. That contradicts the design
+requirements' contained-workspace principle (§1, §2.2) and looked wrong in the running
+application at 2560 px. The editorial queue is the one page that owns the twelve-column
+grid; it must not be squeezed into a reading column, so the shell makes the exception
+explicit in the route rather than in each page.
+
+**Alternatives rejected:** constraining every page to the reading column (it breaks the
+required twelve-column queue layout and the reference renders); leaving each page to
+center itself (every page re-decides the shell width and the next one drifts again);
+detecting the queue with a CSS `:has()` rule (hides the exception in style code instead of
+the route the layout already owns); centering each top-level child separately (the page
+loses one shared column and blocks no longer align).
+
+## D151 — The header brand is larger than the design requirements recommend
+
+**What:** At the human's request on 2026-12-12 the header brand was raised again: the
+then-current Concept 07 mark renders at 34 × 34 px on mobile and 42 × 42 px from 48 rem (was 28/32;
+D152 later replaced the mark and kept these sizes). The "Fact Spreader" wordmark is 22 px
+and 24 px from 1024 px (was 20 px). The 10 px gap, the mark's proportions, minimum clear
+space and original colors are unchanged. The sizes in
+`docs/Fact-Spreader_Design-Requirements.md` §5.2/§6, `AGENTS.md` and the changelog now
+state the raised values and reference this entry.
+
+**Why:** The requirements mark the header size as a *recommendation*. In the running dev
+preview the brand read too quiet next to the new mark, especially on the wide layouts the
+human was judging; the header brand is the primary orientation element of the shell. The
+human asked for a larger mark and title, so the implementation and the specification note
+move together (requirements §12: a later design decision is documented there first).
+
+**Alternatives rejected:** enlarging only the mark (the wordmark would look detached and
+small next to it); enlarging both but leaving the requirement text at 28/32 (the
+documentation and the values actually used would disagree); growing the header padding or
+minimum height (unnecessary: 34 px and 42 px fit the 68 px/72 px minimum heights, and the
+mobile header only grows when its content needs it).
+
+## D152 — The logo mark is replaced with "Check, RGB deep"
+
+**What:** On 2026-12-12 the human replaced the supplied logo source
+(`new_design/logo.svg`) with **Haken, RGB Tief**: a subdued gray check mark
+(`#626D74`) with three colored dots — red `#A91F35` at the left end, green `#087443`
+at the bend and blue `#173F8A` at the right end. The application asset is now
+`web/static/brand/Fact-Spreader_Logo_RGB-Haken.svg`; the old Concept 07 file is removed.
+Header size (34/42 px, D151), 10 px gap, proportions and the wordmark are unchanged. The
+PWA and favicon icons are regenerated from the new mark (`pnpm gen:icons`), and the
+requirements (§6, §12) and the design-reference README name the new source and colors.
+
+**Why:** The human chose a different mark and replaced the authoritative vector source.
+Keeping the old file name (which says "Beleg-Netzwerk" and "Concept 07") or the old asset
+would make the documentation disagree with what the application shows, and the
+requirements name the source file explicitly. The logo is brand artwork: its colors are
+preserved verbatim, like the previous mark, rather than routed through the UI palette.
+
+**Alternatives rejected:** keeping the old filename and replacing only its contents (every
+reference would keep describing the retired Evidence Network concept); recoloring the dots
+to the deep-blue palette (violates the preserve-the-original-colors rule in §6); keeping
+both SVGs and choosing one at build time (two "authoritative" sources and no single truth).
+
+## D153 — The header wordmark uses DejaVu Serif Bold
+
+**What:** At the human's request on 2026-12-12 the "Fact Spreader" wordmark in the header
+is set in DejaVu Serif Bold at 22 px (24 px from 1024 px), replacing Noto Sans 750. The
+font ships as a latin-subset WOFF2 under `web/static/fonts/dejavu-serif-bold-latin.woff2`
+(19 KB; subset from the DejaVu fonts 2.37 release, `DejaVuSerif-Bold.ttf`) with the
+DejaVu/Bitstream Vera licence next to it; `--font-brand` in
+`web/src/app.css` names it and the design acceptance spec proves with
+`document.fonts.check` that it loads. Requirements §5.1/§5.2 state the font and weight.
+
+**Why:** The human asked for the wordmark in DejaVu Serif Bold. Self-hosting keeps the
+offline and reproducible-rendering rule of D148 — DejaVu Serif is not installed by default
+on macOS or in CI — and the latin subset keeps the extra download at 19 KB. Only the
+wordmark changes; UI and editorial text keep Noto Sans / Noto Serif Display.
+
+**Alternatives rejected:** referencing a system install only (rendering depends on the
+machine and CI would silently fall back to Georgia); shipping the full 356 KB TTF for one
+fixed wordmark (the subset is 19 KB); substituting a Noto serif lookalike (the human named
+the typeface); routing the wordmark through `--font-display` (it would change page and
+document titles too).
+
+## D154 — Ordinary pages fill the centered content column
+
+**What:** On 2026-12-12, at the human's request, the ordinary pages' page-level width caps
+were removed so that their content fills the centered 72 rem content column of D150. This
+affects the heading, intro, form/panel and list containers of Check, Chat, Raw retrieval,
+Submit documents, Settings/API keys, Connect plugin, Setup and the admin console
+page-level containers. Auth cards (login, TOTP) and pages with an explicit reading measure
+(report/claim prose, helper text, narrow field groups) keep their narrower widths. Only
+`max-width` values changed; markup and behaviour are untouched.
+
+**Why:** The centered column is wider than most pages' old content caps (48–64 rem), so a
+page appeared centered while its content hugged the left side of the column and left a large
+empty right area — visible in the review of the Chat page. The shell introduced the
+mismatch, so the shell's pages must resolve it: headings, forms and panels align to the same
+column instead of several page-local widths.
+
+**Alternatives rejected:** shrinking the shared column to the narrowest page cap (the pages
+use many different caps, one width cannot fit them, and wide admin tables and the editorial
+queue need the space); fixing one page per slice (the mismatch is visible now and comes from
+the shell, not from the pages); centering each capped page block individually (headings and
+content would disagree and the page would look ragged).

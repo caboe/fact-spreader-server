@@ -204,7 +204,7 @@ test('settings save and reload and the moderation console reports a pass', async
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
-test('the curation screen has wide, dark and narrow captures', async ({ page }) => {
+test('the curation screen has wide and narrow captures', async ({ page }) => {
   await mockApi(page);
   await page.goto('/admin/curation');
   await expect(page.getByRole('heading', { name: 'Curation settings' })).toBeVisible();

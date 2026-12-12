@@ -78,7 +78,10 @@ The v1 planning gate was satisfied before code was written. The v2 federation pl
 (`docs/PHASE_V2_4_REPORT.md`); 0.2.0 is tagged `v0.2.0` and released on 2026-12-07. The
 operator accepted a local two-instance run as the 0.2.0 gate (one host, public HTTPS via two
 tunnels; D116, `docs/FEDERATION_LOCAL_ACCEPTANCE.md`); the two-host check remains the default
-gate for later releases. At every `[human]` check, stop and ask; do not continue on your own.
+gate for later releases. The design rollout is presentation-only and in slices: the shared
+shell and the editorial queue follow the binding v1.0 design requirements; the other pages
+keep their layouts until their own slice (`docs/PLAN_DESIGN_ROLLOUT.md`). At every
+`[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 
@@ -88,6 +91,7 @@ gate for later releases. At every `[human]` check, stop and ask; do not continue
 | `PURPOSE.md` | Requirements. Code cites it as `PURPOSE §3.1`. |
 | `PROTOCOL.md` | Normative wire formats, endpoints and error shapes. It **wins** over `IMPLEMENT.md` and over code comments. |
 | `PERSONAS.md` | Runtime input, not documentation: parsed for the personas and the Shared Invariants. Editing it changes behaviour. |
+| `docs/Fact-Spreader_Design-Requirements.md`, `docs/screenshots/design-reference/` | Binding v1.0 design requirements for the web interface and the six reference renders supplied with them. New or changed UI follows the requirements; the renders are the visual target, not evidence of the running app. |
 | `IMPLEMENT.md` | Approved v1 phase plan and "Done when" checks. Phases 1–9 are complete. |
 | `IMPLEMENT_V2.md` | The approved v2 federation phase plan. |
 | `DECISIONS.md` | One short entry per non-obvious decision: what, why, alternatives rejected. Decisions, not bug diaries. |
@@ -197,6 +201,38 @@ the bundled handbook.
 
 A new runtime dependency or a pinned image bump needs a `DECISIONS.md` entry.
 
+## Design
+
+The web interface follows `docs/Fact-Spreader_Design-Requirements.md` (v1.0). It is
+**binding for every new or changed UI**, and `docs/screenshots/design-reference/` holds the
+reference renders. Existing pages are migrated in slices: the shared shell and the
+editorial queue are done in this rollout; Check, Archive, Chat, Retrieval, Submit, Setup,
+Admin and Settings keep their layouts until their own slice (`docs/PLAN_DESIGN_ROLLOUT.md`,
+D146–D149).
+
+* **Semantic tokens only.** Components use the tokens in `web/src/app.css`; never a raw
+  color. The retired `--fs-*` variables are aliases for the not-yet-migrated pages (D146).
+* **Light theme only.** There is one light theme: no theme switcher, `data-theme` attribute
+  or `prefers-color-scheme` branch (D147).
+* **Self-hosted fonts.** Noto Sans and Noto Serif Display ship as latin variable WOFF2,
+  and the header wordmark's DejaVu Serif Bold as a latin-subset WOFF2, under
+  `web/static/fonts/`; never load a font from an external service (D148, D153).
+* **Logo.** The header shows
+  `web/static/brand/Fact-Spreader_Logo_RGB-Haken.svg` at 34 px on mobile and 42 px
+  from 48 rem, with its original colors and proportions; the wordmark is 22 px, 24 px from
+  1024 px (D151).
+* **Shared shell and components.** Use the shared shell and shared interaction components —
+  buttons, fields, tabs, panels, the native `<dialog>` confirmation and the toast live
+  region — not per-page one-offs (D149).
+* **Centered content.** Ordinary pages render in a centered 72 rem column
+  (`--content-max`) and their content fills it; the editorial queue uses the full
+  twelve-column workspace inside the bounded page (`--page-max`). A page that needs the
+  full workspace is listed in `FULL_WIDTH_ROUTES` in
+  `web/src/routes/+layout.svelte` (D150, D154).
+* **Accessibility and width.** Interactive targets are at least 44 × 44 px,
+  `:focus-visible` is always visible, and there is no horizontal overflow at 375, 768,
+  1024, 1440, 2560, 3840 and 11600 px.
+
 ## Setup and verification
 
 The scaffold exists. The commands below are real and are what Phase 1 was verified with;
@@ -235,6 +271,8 @@ budgeted.
 * **Language:** code, comments, prompts, API text, commit messages and all documents are
   English. The only German file is `docs/REDESIGN_NOTES_DE.md`. UI copy is translated
   (en, de, fr, es); backend-generated prose is data and is not translated by the UI.
+* **UI:** the design requirements are binding; use semantic tokens, the light theme, the
+  self-hosted fonts and the shared components as described in "Design" above.
 * **Python:** `from __future__ import annotations`, strict mypy, ruff. Do not silence a
   checker; fix the cause. Module docstrings say what the module is for and why it is
   shaped that way, with spec references.

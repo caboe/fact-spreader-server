@@ -528,7 +528,6 @@
 
 <style>
   .intro {
-    max-width: 60rem;
     color: var(--fs-muted);
   }
   .steps {
@@ -577,7 +576,6 @@
     padding: 1.2rem;
     display: grid;
     gap: 0.8rem;
-    max-width: 44rem;
   }
   .panel h2 {
     margin: 0;

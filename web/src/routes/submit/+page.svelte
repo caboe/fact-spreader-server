@@ -580,7 +580,6 @@
 
 <style>
   .intro {
-    max-width: 60rem;
     color: var(--fs-muted);
   }
   .panel {
@@ -590,7 +589,6 @@
     padding: 1.2rem;
     display: grid;
     gap: 0.9rem;
-    max-width: 64rem;
   }
   .panel-head {
     display: flex;

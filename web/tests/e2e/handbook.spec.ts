@@ -165,16 +165,19 @@ test('the handbook screens are captured', async ({ page }) => {
   await expect(page.getByText('Indexing progress', { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
+  // The editorial page title is deliberately narrow (max-width 10ch), so the clip takes
+  // its horizontal extent from the page grid, not from the heading.
   const top = await page.getByRole('heading', { level: 1 }).boundingBox();
+  const pageColumn = await page.locator('.editorial-grid').boundingBox();
   const filters = await page.locator('form.filters').boundingBox();
-  if (!top || !filters) throw new Error('no bounding box for the editorial queue');
+  if (!top || !pageColumn || !filters) throw new Error('no bounding box for the editorial queue');
   await page.screenshot({
     path: `${OUT}/editorial-overview.png`,
     animations: 'disabled',
     clip: {
-      x: top.x,
+      x: pageColumn.x,
       y: top.y,
-      width: top.width,
+      width: pageColumn.width,
       height: Math.round(filters.y + filters.height + 16 - top.y),
     },
   });

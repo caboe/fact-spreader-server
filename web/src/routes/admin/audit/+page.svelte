@@ -171,7 +171,6 @@
 
 <style>
   .intro {
-    max-width: 60rem;
     color: var(--fs-muted);
     margin-top: 0;
   }

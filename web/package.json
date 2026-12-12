@@ -9,6 +9,7 @@
     "preview": "vite preview --port 4173",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "gen:api": "openapi-typescript ../docs/openapi.json -o src/lib/openapi.d.ts",
+    "gen:icons": "node scripts/gen-icons.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
