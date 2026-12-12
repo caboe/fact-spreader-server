@@ -33,6 +33,10 @@ tests/eval/reference_corpus/
 # Local agent scratch (API keys captured from the CLI)
 .local/
 
+# Local design exploration, not part of the implementation
+docs/PLAN_CONFIGURABLE_GATE_MINIMUM.md
+new_design/
+
 # Local backups
 backups/
 
