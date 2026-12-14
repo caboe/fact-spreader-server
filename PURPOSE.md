@@ -242,6 +242,14 @@ the retrieval channel. It is resolved from a publisher list:
   the cap are stored in the basis. Exchanging publisher lists between instances is a v2
   candidate and is not implemented in v1.
 
+Claims can include framing or opinion layers in addition to factual cores.
+A check returns a pure fact analysis by default (`include_narratives = false`):
+only checkworthy factual statements get a verdict. When the caller sets
+`include_narratives = true`, narrative-layer statements are returned in a
+separate section with framing analysis (pattern, framing summary, missing
+context) and no verdict. Narrative statements never enter retrieval or the
+gate, and `layer` is a statement property, not a document domain tag.
+
 ### 3.2 Research mode
 
 A research query is not a claim and gets no verdict. `POST /v1/search` returns three

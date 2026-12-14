@@ -18,6 +18,7 @@ from app.contracts.enums import (
     ResultStatus,
     Stance,
     StatementKind,
+    StatementLayer,
     TurnType,
     Verdict,
 )
@@ -187,11 +188,26 @@ class WarningInfo(ApiModel):
     statement_id: str | None = None
 
 
+class NarrativeAnalysis(ApiModel):
+    """Framing analysis for a layer=narrative statement (docs/PLAN_NARRATIVE_STATEMENTS.md).
+
+    Never carries a verdict. ``pattern`` is an id from methodology/patterns.json when one
+    applies; ``framing_summary`` is always present for narrative statements (O4).
+    """
+
+    pattern: str | None = None
+    framing_summary: str = ""
+    missing_context: list[str] = Field(default_factory=list)
+    evidence: list[str] = Field(default_factory=list)
+
+
 class Statement(ApiModel):
     id: str
     text: str
     span: Span
     kind: StatementKind
+    layer: StatementLayer = StatementLayer.FACT
+    narrative: NarrativeAnalysis | None = None
     checkworthy: bool = True
     relevance: float = 0.0
     language: str = "en"
@@ -208,6 +224,30 @@ class Statement(ApiModel):
     relies_on_figure_description: bool = False
     warnings: list[WarningInfo] = Field(default_factory=list)
     clarification_question: str | None = None
+
+    @model_validator(mode="after")
+    def _layer_consistency(self) -> Statement:
+        if self.layer == StatementLayer.FACT:
+            if self.narrative is not None:
+                raise ValueError("layer=fact must not carry narrative analysis.")
+        else:
+            if self.narrative is None:
+                raise ValueError("layer=narrative must carry narrative analysis.")
+            if not self.narrative.framing_summary.strip():
+                raise ValueError("narrative framing_summary must not be empty.")
+            if self.verdict is not None:
+                raise ValueError("layer=narrative must not carry a verdict.")
+            if self.verdict_rationale is not None:
+                raise ValueError("layer=narrative must not carry a verdict rationale.")
+            if self.checkworthy:
+                raise ValueError("layer=narrative must not be checkworthy.")
+        if self.checkworthy and self.kind in {
+            StatementKind.OPINION,
+            StatementKind.RHETORIC,
+            StatementKind.NORMATIVE,
+        }:
+            raise ValueError("opinion, rhetoric and normative are never checkworthy.")
+        return self
 
 
 class Contradiction(ApiModel):
@@ -274,6 +314,7 @@ class FactCheckResult(ApiModel):
     input: InputInfo
     detected_language: str
     response_language: str
+    include_narratives: bool = False
     overall_verdict: Verdict | None = None
     overall_explanation: str | None = None
     statements: list[Statement] = Field(default_factory=list)
@@ -384,6 +425,7 @@ class CheckRequest(RequestModel):
     output_format: OutputFormat = OutputFormat.SUBSTANCE
     response_language: str | None = None
     include_passages: bool = True
+    include_narratives: bool = False
     domain_hint: list[str] = Field(default_factory=list)
 
 

@@ -432,6 +432,8 @@ result relying on an unchecked description carries `relies_on_figure_description
   "text": "Immigrants commit more crimes.",
   "span": {"start": 0, "end": 33, "text": "Immigrants commit more crimes.", "source": "input"},
   "kind": "fact",
+  "layer": "fact",
+  "narrative": null,
   "checkworthy": true,
   "relevance": 0.95,
   "language": "en",
@@ -470,6 +472,13 @@ result relying on an unchecked description carries `relies_on_figure_description
 - `kind` and `checkworthy` are set by extraction. A non-checkworthy statement has
   `verdict = null`, empty sections, and a `warnings` entry explaining why it was skipped
   (e.g. `not_checkworthy`).
+- `layer`: `fact` (default) or `narrative`. Narrative-layer statements are never
+  checkworthy (`checkworthy = false`, `verdict = null`, `verdict_rationale = null`) and
+  never enter retrieval or verification. They carry a `narrative` analysis object with
+  `pattern` (a `patterns.json` key or null), `framing_summary` (always present), and
+  `missing_context` / `evidence` lists. When `layer = fact`, `narrative` is null.
+  `domain_tags` stays a free-form document/statement tag list; it is not a narrative
+  marker.
 - `scope.time_scope` is either `null` or
   `{"from": "2015-01-01" | null, "to": "2023-12-31" | null, "raw": "since 2015"}`.
   `raw` preserves the claim's wording.
@@ -511,6 +520,7 @@ result relying on an unchecked description carries `relies_on_figure_description
   },
   "detected_language": "en",
   "response_language": "en",
+  "include_narratives": false,
   "overall_verdict": "true_but_misleading",
   "overall_explanation": "The core is supported, but the conclusion omits age, sex and reporting effects.",
   "statements": [{"…": "Statement"}],
@@ -572,6 +582,10 @@ result relying on an unchecked description carries `relies_on_figure_description
 - `turn_type` is the caller's classification when supplied; otherwise `new_claim`.
   `question` is normally served by research, but a check may return it when the input
   contains no checkable statement.
+- `include_narratives` echoes the request flag. When false, narrative-layer statements
+  are omitted from `statements` (they are still extracted and stored for the request
+  that asked for them). The overall verdict, gate and contradiction computation always
+  ignore narrative-layer statements.
 - `overall_verdict` is `null` only when `status` is `needs_clarification`, `refused` or
   `error`. For a completed result it is always one of the seven verdicts, including
   `not_checkable`.
@@ -940,6 +954,7 @@ Both lists are visible to `documents:review`; contradictions additionally to
   "output_format": "substance",
   "response_language": null,
   "include_passages": true,
+  "include_narratives": false,
   "domain_hint": []
 }
 ```
@@ -977,6 +992,10 @@ Both lists are visible to `documents:review`; contradictions additionally to
   their original language.
 - `include_passages`: when `false`, evidence passages are shortened to 300 chars and
   translations are omitted from the response (the gate still uses full passages).
+- `include_narratives`: when true, narrative-layer statements are extracted and
+  returned with framing analysis (no verdict, no retrieval). Default false gives a
+  pure fact analysis. This is a scope flag, not a style flag; `output_format` stays
+  style-only.
 - `domain_hint`: advisory domain tags; never a wall.
 
 **Response (sync, `200`).** `CheckResponse` plus headers:
@@ -1330,6 +1349,7 @@ Standard Chat Completions body. Semantics:
   "output_format": "substance",
   "response_language": null,
   "include_passages": true,
+  "include_narratives": false,
   "domain_hint": [],
   "fast": false,
   "summary": false

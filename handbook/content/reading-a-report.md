@@ -38,6 +38,10 @@ A statement can be `not_checkable` (for example an opinion or a normative claim)
 empirical premise inside it is checked separately. The report deliberately does not check
 what it cannot decide.
 
+Separately, a report may include a narrative section when narrative analysis was
+requested. It lists framing statements with their framing summary and the context they
+leave out. These statements carry no verdict and do not affect the overall verdict.
+
 ## Evidence
 
 Every evidence item is a passage from an approved document, shown with:

@@ -2511,6 +2511,11 @@
             "title": "Id",
             "type": "string"
           },
+          "include_narratives": {
+            "default": false,
+            "title": "Include Narratives",
+            "type": "boolean"
+          },
           "input": {
             "$ref": "#/components/schemas/InputInfo"
           },
@@ -5033,6 +5038,43 @@
           "backend"
         ],
         "title": "ModerationTestResult",
+        "type": "object"
+      },
+      "NarrativeAnalysis": {
+        "description": "Framing analysis for a layer=narrative statement (docs/PLAN_NARRATIVE_STATEMENTS.md).\n\nNever carries a verdict. ``pattern`` is an id from methodology/patterns.json when one\napplies; ``framing_summary`` is always present for narrative statements (O4).",
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "framing_summary": {
+            "default": "",
+            "title": "Framing Summary",
+            "type": "string"
+          },
+          "missing_context": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Context",
+            "type": "array"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern"
+          }
+        },
+        "title": "NarrativeAnalysis",
         "type": "object"
       },
       "OpsStatus": {
@@ -8702,6 +8744,20 @@
             "title": "Language",
             "type": "string"
           },
+          "layer": {
+            "$ref": "#/components/schemas/StatementLayer",
+            "default": "fact"
+          },
+          "narrative": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NarrativeAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "relevance": {
             "default": 0.0,
             "title": "Relevance",
@@ -8797,6 +8853,14 @@
           "normative"
         ],
         "title": "StatementKind",
+        "type": "string"
+      },
+      "StatementLayer": {
+        "enum": [
+          "fact",
+          "narrative"
+        ],
+        "title": "StatementLayer",
         "type": "string"
       },
       "SummaryCitation": {
@@ -23699,6 +23763,11 @@
                   "fast": {
                     "default": false,
                     "title": "Fast",
+                    "type": "boolean"
+                  },
+                  "include_narratives": {
+                    "default": false,
+                    "title": "Include Narratives",
                     "type": "boolean"
                   },
                   "include_passages": {

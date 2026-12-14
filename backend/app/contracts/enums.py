@@ -39,6 +39,11 @@ class StatementKind(StrEnum):
     NORMATIVE = "normative"
 
 
+class StatementLayer(StrEnum):
+    FACT = "fact"
+    NARRATIVE = "narrative"
+
+
 class ResultStatus(StrEnum):
     COMPLETE = "complete"
     NEEDS_CLARIFICATION = "needs_clarification"

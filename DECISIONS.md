@@ -3217,3 +3217,23 @@ integration tests passed (5 selected, 167 in the full suite) and no live model c
 (spend USD 0.00). The plan's built-stack live acceptance and the `[human]` visual/semantic
 acceptance belong to the main checkout and remain pending; see
 `docs/RETRIEVAL_GRAPH_REPORT.md` §5.
+
+## D-H — Statement layer separates narrative framing from fact analysis
+
+**What:** statements carry a `layer` (`fact` / `narrative`) with an optional
+`NarrativeAnalysis` (pattern, framing summary, missing context, evidence refs).
+Narrative statements are never checkworthy, never retrieved or verified, and never
+enter the overall verdict or gate. `CheckRequest.include_narratives` (default false)
+controls whether narrative-layer statements are returned; `output_format` stays a
+style flag, not a scope flag.
+
+**Why:** callers need a clean fact verdict without opinion framing, and an explicit
+opt-in framing analysis without a verdict. Domain tags (`domain_tags`) are a
+document/statement filter (`economics`, `politics`, …), not a claim-type marker;
+reusing them for "Narrative" would break Research filtering and methodology routing.
+
+**Rejected:** `domain_tags = ["Narrative"]` (overloads retrieval filtering and
+checklist routing); a new `StatementKind` value (bursts the fixed 5-value taxonomy and
+its `checkworthy` caps); a separate top-level `narratives` list (a second source of
+truth for statements); parsing rendered persona text for narrative markers (rendering
+is style output, not substance).

@@ -36,7 +36,10 @@ page stay outside the knowledge base.
 2. **Statement extraction.** Statements are extracted with their span, their kind (fact,
    opinion, rhetoric, implied conclusion, normative) and a checkworthiness judgement.
    Opinions and normative statements are marked `not_checkable`, but empirical premises
-   inside them are extracted separately.
+   inside them are extracted separately. A statement may also be a narrative layer
+   (framing or opinion without a checkable core). The default check returns fact
+   analysis only; asking for narrative analysis adds a separate section with the
+   framing, the missing context and no verdict.
 3. **Scope.** Subject, place, period, population and quoted source are identified. If a
    missing place or period would change the answer, the pipeline asks a clarification
    question instead of guessing. Answering it resumes the check.

@@ -2879,6 +2879,11 @@ export interface components {
             evidence?: components["schemas"]["Evidence"][];
             /** Id */
             id: string;
+            /**
+             * Include Narratives
+             * @default false
+             */
+            include_narratives: boolean;
             input: components["schemas"]["InputInfo"];
             /** Job Id */
             job_id: string;
@@ -3868,6 +3873,26 @@ export interface components {
              * @default false
              */
             flagged: boolean;
+        };
+        /**
+         * NarrativeAnalysis
+         * @description Framing analysis for a layer=narrative statement (docs/PLAN_NARRATIVE_STATEMENTS.md).
+         *
+         *     Never carries a verdict. ``pattern`` is an id from methodology/patterns.json when one
+         *     applies; ``framing_summary`` is always present for narrative statements (O4).
+         */
+        NarrativeAnalysis: {
+            /** Evidence */
+            evidence?: string[];
+            /**
+             * Framing Summary
+             * @default
+             */
+            framing_summary: string;
+            /** Missing Context */
+            missing_context?: string[];
+            /** Pattern */
+            pattern?: string | null;
         };
         /** OpsStatus */
         OpsStatus: {
@@ -5230,6 +5255,9 @@ export interface components {
              * @default en
              */
             language: string;
+            /** @default fact */
+            layer: components["schemas"]["StatementLayer"];
+            narrative?: components["schemas"]["NarrativeAnalysis"] | null;
             /**
              * Relevance
              * @default 0
@@ -5263,6 +5291,11 @@ export interface components {
          * @enum {string}
          */
         StatementKind: "fact" | "opinion" | "rhetoric" | "implied_conclusion" | "normative";
+        /**
+         * StatementLayer
+         * @enum {string}
+         */
+        StatementLayer: "fact" | "narrative";
         /** SummaryCitation */
         SummaryCitation: {
             /** Evidence Ids */
@@ -17443,6 +17476,11 @@ export interface operations {
                      * @default false
                      */
                     fast?: boolean;
+                    /**
+                     * Include Narratives
+                     * @default false
+                     */
+                    include_narratives?: boolean;
                     /**
                      * Include Passages
                      * @default true
