@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { CheckResponse } from '$lib/api';
   import { t, warningLabel } from '$lib/i18n';
+  import {
+    factStatements as selectFactStatements,
+    narrativeStatements as selectNarrativeStatements,
+  } from '$lib/statements';
   import { safeHttpUrl } from '$lib/urls';
   const tr = $derived($t);
 
@@ -48,12 +52,8 @@
   const narrativeText = $derived(plain(response.rendering?.text ?? ''));
   // Statements stored before the layer field exist default to fact (backend
   // Pydantic default); only layer === 'narrative' leaves the substance list.
-  const factStatements = $derived(
-    (result.statements ?? []).filter((statement) => (statement.layer ?? 'fact') === 'fact'),
-  );
-  const narrativeStatements = $derived(
-    (result.statements ?? []).filter((statement) => (statement.layer ?? 'fact') === 'narrative'),
-  );
+  const factStatements = $derived(selectFactStatements(result.statements));
+  const narrativeStatements = $derived(selectNarrativeStatements(result.statements));
 </script>
 
 <article class="report" aria-labelledby="verdict-heading">

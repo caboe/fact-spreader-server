@@ -47,6 +47,16 @@ produced by a model. Given the statements of one report:
 7, a text can carry `true_but_misleading` even when every individual statement is true: the
 frame, not a single sentence, is the problem.
 
+## Narrative statements
+
+Statements on the narrative layer, shown in a report's **Framing / Narrative** section, never
+carry a verdict. They are not part of the gate or the overall verdict and cannot change
+either. Instead of a verdict they carry a framing summary, an optional argument pattern and
+the context the statement leaves out. Asking for narrative analysis adds that section only;
+the fact statements and their verdicts stay the same. A narrative sentence that needs a
+truth value is not a narrative statement: it is checked as a fact statement, and any
+empirical premise inside it is a fact statement with its own verdict.
+
 ## The gate
 
 Every truth-bearing verdict (`true`, `true_but_misleading`, `partially_false`, `false`,

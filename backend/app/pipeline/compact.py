@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from app.contracts.api import CompactReport, FactCheckResult, KeyEvidence
+from app.contracts.enums import StatementLayer
 from app.services.templates import confounder_label, verdict_label
 
 
 def build_compact(result: FactCheckResult) -> CompactReport:
+    # The compact surface is fact-only (plan §4.5, O3): narrative-layer statements
+    # never contribute missing context, evidence or any other compact field, even
+    # when the request asked for them.
+    statements = [s for s in result.statements if s.layer is StatementLayer.FACT]
     missing: list[str] = []
-    for statement in result.statements:
+    for statement in statements:
         for item in statement.what_is_missing:
             label = (
                 confounder_label(item.confounder, result.response_language)
@@ -18,7 +23,7 @@ def build_compact(result: FactCheckResult) -> CompactReport:
             if label not in missing:
                 missing.append(label)
     if not missing:
-        for statement in result.statements:
+        for statement in statements:
             for statement_item in statement.what_is_unverifiable[:1]:
                 if statement_item.text not in missing:
                     missing.append(statement_item.text)
@@ -58,6 +63,8 @@ def build_compact(result: FactCheckResult) -> CompactReport:
 def _cited_ids(result: FactCheckResult) -> list[str]:
     seen: list[str] = []
     for statement in result.statements:
+        if statement.layer is not StatementLayer.FACT:
+            continue
         for link in statement.evidence_links:
             if link.evidence_id not in seen:
                 seen.append(link.evidence_id)

@@ -582,10 +582,12 @@ result relying on an unchecked description carries `relies_on_figure_description
 - `turn_type` is the caller's classification when supplied; otherwise `new_claim`.
   `question` is normally served by research, but a check may return it when the input
   contains no checkable statement.
-- `include_narratives` echoes the request flag. When false, narrative-layer statements
-  are omitted from `statements` (they are still extracted and stored for the request
-  that asked for them). The overall verdict, gate and contradiction computation always
-  ignore narrative-layer statements.
+- `include_narratives` is true when the result contains narrative-layer statements (the
+  request asked for them and extraction produced at least one). A stored result derives it
+  from the stored statement layers, so a reloaded report renders the same framing section
+  without a migration. When false, narrative-layer statements are omitted from `statements`.
+  The overall verdict, gate and contradiction computation always ignore narrative-layer
+  statements.
 - `overall_verdict` is `null` only when `status` is `needs_clarification`, `refused` or
   `error`. For a completed result it is always one of the seven verdicts, including
   `not_checkable`.
@@ -2718,3 +2720,12 @@ sync with a different major version (`422 unsupported_version`) and warns on a n
 it does not know. A change to the signature component list, the cursor semantics or the
 meaning of an existing content mode is breaking and requires `fcp-fed/2`; adding an optional
 field, a warning code or a new content mode value is additive.
+
+Federation carries approved documents only. A bundle has no `Statement`, `FactCheckResult`
+or narrative-layer analysis; those stay on the local check and archive APIs (§3.1, §4).
+The statement fields `layer` and `narrative` therefore never cross this boundary. The
+additive tolerance applies to the payloads that do cross it, in both directions: a receiver
+ignores unknown fields on a change row, bundle, document, content, approval or summary from a
+newer peer, and a payload that omits an optional field from an older peer is imported with
+the field's default (for example no peer summary and no warnings). `make federation-check`
+pins both directions.

@@ -25,7 +25,7 @@ from app.contracts.api import (
     PipelineInfo,
     WarningInfo,
 )
-from app.contracts.enums import JobState, ModerationAction, TurnType
+from app.contracts.enums import JobState, ModerationAction, StatementLayer, TurnType
 from app.core.config import Settings
 from app.core.ids import new_id, utcnow
 from app.db.models import Document, Instance, ModerationEvent, Result, UsageEvent
@@ -119,6 +119,15 @@ def result_to_row(
 
 
 def row_to_result(row: Result) -> FactCheckResult:
+    statements = row.statements or []
+    # The results table has no include_narratives column; the stored statements carry the
+    # layer, so derive the flag there. This keeps an archived report's echo and a later
+    # re-render consistent without a migration (old payloads have no narrative layer).
+    include_narratives = any(
+        isinstance(statement, dict)
+        and str(statement.get("layer") or "") == StatementLayer.NARRATIVE.value
+        for statement in statements
+    )
     return FactCheckResult(
         id=row.id,
         job_id=row.job_id,
@@ -130,9 +139,10 @@ def row_to_result(row: Result) -> FactCheckResult:
         input=row.input,
         detected_language=row.detected_language,
         response_language=row.response_language,
+        include_narratives=include_narratives,
         overall_verdict=row.overall_verdict,
         overall_explanation=row.overall_explanation,
-        statements=row.statements or [],
+        statements=statements,
         evidence=row.evidence or [],
         contradictions=row.contradictions or [],
         argument_issues=row.argument_issues or [],

@@ -3267,3 +3267,19 @@ per-statement call the extraction prompt already prices out); leaving
 `missing_context` purely to the LLM prompt (rejected: the pattern registry
 already names the confounders, so the runner filling them is deterministic
 and testable).
+
+## D-J — The archived narrative flag is derived from the stored statement layer
+
+**What:** `row_to_result` sets `FactCheckResult.include_narratives` to true when the stored
+statements contain a narrative-layer statement. Results stay in `results.statements` JSONB;
+there is no new column and no migration.
+
+**Why:** the flag selects whether the framing section is rendered, and the stored layers are
+what a reloaded report can prove. Deriving it keeps the archived API echo and a later
+re-render consistent, including after retention redacts job payloads. A request that asked
+for narratives but extracted none echoes false, because the result has no framing content.
+
+**Rejected:** adding a boolean column and migration (the statements JSONB already carries
+the layer and the plan keeps this change migration-free); a hidden copy in the pipeline
+JSONB (a second source of truth that can drift); reading the request payload from the job
+(redacted by retention).

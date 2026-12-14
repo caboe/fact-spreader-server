@@ -34,6 +34,7 @@ class FakeLLM:
         block: bool = False,
         unavailable: bool = False,
         narratives: list[str] | None = None,
+        extraction: list[ExtractedStatementOut] | None = None,
         judge_issues: list[str] | None = None,
         audit_sequence: list[bool] | None = None,
         verdict: str = "true_but_misleading",
@@ -42,6 +43,9 @@ class FakeLLM:
         self.block = block
         self.unavailable = unavailable
         self.narratives = list(narratives or ["The raw figure is supported [E1]."])
+        self.extraction = (
+            [item.model_copy(deep=True) for item in extraction] if extraction is not None else None
+        )
         self.judge_issues = list(judge_issues or [])
         self.audit_sequence = list(audit_sequence or [])
         self.verdict = verdict
@@ -49,6 +53,7 @@ class FakeLLM:
         self.verify_calls = 0
         self.calls: list[str] = []
         self.structured_messages: list[tuple[str, list[dict[str, str]]]] = []
+        self.text_messages: list[tuple[str, list[dict[str, str]]]] = []
 
     async def chat_text(
         self,
@@ -62,6 +67,7 @@ class FakeLLM:
         temperature: float = 0.4,
     ) -> tuple[str, LLMUsage]:
         self.calls.append(alias)
+        self.text_messages.append((purpose, messages))
         if self.unavailable:
             raise LLMError(503, "provider_unavailable", "fake provider outage")
         text = self.narratives.pop(0) if self.narratives else "The evidence is insufficient."
@@ -115,8 +121,10 @@ class FakeLLM:
             output = JudgeOutput(passed=not self.judge_issues, issues=self.judge_issues)
         elif alias == FS_EXTRACT:
             text = _input_text(messages)
-            output = ExtractionOutput(
-                statements=[
+            statements = (
+                [item.model_copy(deep=True) for item in self.extraction]
+                if self.extraction is not None
+                else [
                     ExtractedStatementOut(
                         text=text,
                         kind="fact",
@@ -134,6 +142,7 @@ class FakeLLM:
                     )
                 ]
             )
+            output = ExtractionOutput(statements=statements)
         elif alias == FS_VERIFY:
             audit_index = min(self.verify_calls, len(self.audit_sequence) - 1)
             audit_complete = self.audit_sequence[audit_index] if self.audit_sequence else False

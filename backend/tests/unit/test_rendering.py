@@ -257,3 +257,25 @@ def test_the_template_text_keeps_narratives_out_of_the_fact_blocks() -> None:
     assert "NARRATIVES (framing analysis; no verdict):" in text
     assert "Part-time share in Germany" in text
     assert "Germany works the least." in text
+
+
+@pytest.mark.asyncio
+async def test_the_render_prompt_sees_narratives_only_when_the_flag_is_on() -> None:
+    """The rendering model receives the narrative section in its substance when enabled
+    and receives nothing of it when the flag is off."""
+    narrative = "Verdict: True, but misleading. The raw figure is supported [E1]."
+    for include_narratives in (False, True):
+        fake = FakeLLM(narratives=[narrative])
+        result = _result_with_narrative(include_narratives=include_narratives)
+        await service(fake).render(result, persona_id="analyst", language="en")
+        render_prompts = [
+            messages for purpose, messages in fake.text_messages if purpose == "render"
+        ]
+        assert render_prompts
+        content = render_prompts[-1][1]["content"]
+        if include_narratives:
+            assert "NARRATIVES (framing analysis; no verdict):" in content
+            assert "Germany works the least." in content
+        else:
+            assert "NARRATIVES" not in content
+            assert "Germany works the least." not in content

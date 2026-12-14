@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+Claim checks separate measurable fact statements from narrative framing statements. The
+opt-in request field `include_narratives` (checkbox **Include narrative analysis**) adds a
+separate **Framing / Narrative** section with a framing summary, an optional argument pattern
+from `methodology/patterns.json` and missing context, but never a verdict. Narrative
+statements never enter the gate or change the overall verdict; the default check remains
+pure fact analysis and compact output stays fact-only. The change is additive: old stored
+statements parse with `layer = "fact"` and `narrative = null` without a migration, and
+federation bundles carry documents only, never statements.
+
 The Retrieval page presents the entities and relationships of the current raw-retrieval
 response as an interactive, read-only graph with an equivalent accessible list view. The
 panel is presentation only: it draws the already filtered response and adds no endpoint,
@@ -11,6 +20,17 @@ development dependency for the adapter unit suite.
 
 ### Added
 
+- A `Statement` layer (`fact` / `narrative`) with a structured `NarrativeAnalysis` (pattern,
+  framing summary, missing context, evidence ids) and the opt-in `include_narratives` flag
+  on checks and results. Narrative statements are stored without retrieval or verification
+  and never carry a verdict; an unknown pattern id is dropped in code and the known pattern's
+  related confounders are folded into missing context from the methodology registry.
+- The check form's **Include narrative analysis** checkbox and the separate **Framing /
+  Narrative** report section, with the neutral `▸` mark, pattern label and missing context;
+  the citation data stays fact-only. The checker supports English, German, French and Spanish
+  strings for the new labels.
+- Narrative eval labels for the working-time and crime-statistics cases, with pattern hit
+  rate, layer hit rate and token-subset missing-context coverage reported by the eval runner.
 - A read-only graph panel on `/retrieval`: it draws only the entities and relationships from
   the current `POST /v1/retrieval` response and issues no request of its own. The **Graph**
   and **List** views contain the same records and details; the list is the keyboard-operable
@@ -35,6 +55,8 @@ development dependency for the adapter unit suite.
 
 ### Changed
 
+- An archived check derives `include_narratives` from its stored statement layers, so a
+  reloaded report keeps its framing section and echo without a new column or migration.
 - The Retrieval page's graph-specific raw-JSON disclosure is replaced by the graph/list
   panel. **Response JSON**, the passage list, the relevance-cut summary and the filtered-out
   counts remain. The browser does not refetch records or add nodes from passages, the query

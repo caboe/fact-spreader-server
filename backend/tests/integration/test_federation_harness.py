@@ -700,6 +700,70 @@ async def test_two_instances_pull_and_queue_a_metadata_only_document(
         assert documents[0].content_hash
 
 
+async def test_a_bundle_from_a_newer_peer_with_unknown_fields_still_imports(
+    federation: FederationEnv,
+) -> None:
+    """Phase 4 tolerance: a newer peer may add fields to the change row and to a bundle
+    (document, content, approval, summary). The receiver must ignore them instead of
+    rejecting the document."""
+    peer = await _install_fake_peer(federation)
+    origin_id = new_id("doc")
+    text = "A report with fields from the future.\n\nSecond paragraph."
+    change = _fake_change(origin_id, content_hash=sha256_text(text))
+    change["future_change_field"] = {"ignored": True}
+    peer.pages[None] = {"data": [change], "next_cursor": "c1", "has_more": False}
+    summary = {
+        "text": "A future-shaped summary.",
+        "kind": "generated_summary",
+        "language": "en",
+        "model_id": "mdl_future",
+        "future_summary_field": "ignored",
+    }
+    bundle = _fake_bundle(origin_id, text, summary=summary)
+    bundle["future_bundle_field"] = "ignored"
+    bundle["document"]["future_document_field"] = "ignored"
+    bundle["content"]["future_content_field"] = "ignored"
+    bundle["approval"]["future_approval_field"] = "ignored"
+    peer.bundles[origin_id] = (200, bundle)
+
+    assert await _sync(federation.a, peer.instance_id) == 1
+    imported = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert imported is not None
+    assert imported.title == f"Fake {origin_id}"
+    assert imported.peer_summary is not None
+    assert imported.peer_summary["text"] == "A future-shaped summary."
+    assert "future_summary_field" not in imported.peer_summary
+
+
+async def test_a_bundle_from_an_older_peer_without_optional_fields_still_imports(
+    federation: FederationEnv,
+) -> None:
+    """Phase 4 tolerance, the other direction: an older peer omits fields that were
+    optional around it (summary, warnings, authors, url). Missing optional values take
+    their defaults and the document imports."""
+    peer = await _install_fake_peer(federation)
+    origin_id = new_id("doc")
+    text = "A report from an older peer.\n\nSecond paragraph."
+    peer.pages[None] = {
+        "data": [_fake_change(origin_id, content_hash=sha256_text(text))],
+        "next_cursor": "c1",
+        "has_more": False,
+    }
+    bundle = _fake_bundle(origin_id, text)
+    bundle.pop("summary")
+    bundle.pop("warnings")
+    bundle["document"].pop("authors")
+    bundle["document"].pop("url")
+    peer.bundles[origin_id] = (200, bundle)
+
+    assert await _sync(federation.a, peer.instance_id) == 1
+    imported = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert imported is not None
+    assert imported.peer_summary is None
+    assert imported.authors == []
+    assert imported.url is None
+
+
 async def test_unsigned_and_malformed_peer_requests_are_rejected(
     federation: FederationEnv,
 ) -> None:

@@ -4,7 +4,8 @@ description: The sections of a claim report, what the evidence shows, and what t
 ---
 
 A report has five parts: the overall verdict, the statements, the evidence, the warnings
-and, when a persona is selected, a narrative. This page explains what each part means.
+and, when a persona is selected, a narrative. A check requested with narrative analysis also
+carries a separate **Framing / Narrative** section. This page explains what each part means.
 
 ## The overall verdict
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -13,6 +14,7 @@ from app.contracts.enums import JobState
 from app.core.ids import new_id, sha256_text, utcnow
 from app.db.models import ChunkEmbedding, CorpusGap, Document, DocumentVersion, JobEvent
 from app.db.models import Job as JobRow
+from app.pipeline.extraction import ExtractedStatementOut
 from app.retrieval.lightrag import LightRAGError, RetrievalChunk, RetrievalResult
 from app.services.image_input import ImageExtraction
 from app.services.input_reader import FetchedDocument
@@ -416,6 +418,104 @@ async def test_worker_persists_the_job_state_and_the_result(
             if line.startswith("event: "):
                 replayed.append(line[7:])
     assert replayed.count("statement") == 1
+
+
+@pytest.mark.asyncio
+async def test_a_check_splits_fact_and_narrative_statements_behind_the_opt_in_flag(
+    app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Integration split rule (§4.2) and §4.5 boundary: a study + conclusion input yields
+    a fact statement with a verdict and a narrative statement without one; the flag
+    controls visibility and the compact report stays fact-only."""
+    document_id = await _seed_approved_document(app, settings)
+    claim = "Immigrants commit more crimes. That's just what the statistics say."
+    fake_llm = FakeLLM(
+        extraction=[
+            ExtractedStatementOut(
+                text="Immigrants commit more crimes.",
+                kind="fact",
+                checkworthy=True,
+                relevance=0.95,
+                scope={
+                    "subject": "immigrants",
+                    "predicate": "commit more crimes",
+                    "geography": "Germany",
+                },
+                topics=["crime_statistics"],
+                domain_tags=["racism"],
+                keywords_high=["crime and migration"],
+                keywords_low=["crime", "migration", "suspect statistics"],
+            ),
+            ExtractedStatementOut(
+                text="That's just what the statistics say.",
+                kind="implied_conclusion",
+                checkworthy=False,
+                layer="narrative",
+                narrative={
+                    "pattern": "base_rate_neglect",
+                    "framing_summary": "Treats a raw association as proof of the conclusion.",
+                    "missing_context": ["Population at risk"],
+                    "evidence": [],
+                },
+                relevance=0.8,
+                topics=["crime_statistics"],
+                domain_tags=["racism"],
+            ),
+        ]
+    )
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
+
+    async def run(include_narratives: bool) -> dict[str, Any]:
+        response = await client.post(
+            "/v1/factcheck",
+            json={
+                "input": {"type": "text", "text": claim},
+                "include_narratives": include_narratives,
+            },
+        )
+        assert response.status_code == 202, response.text
+        job_id = response.json()["job"]["id"]
+        async with app.state.db.session_factory() as session:
+            job = await session.get(JobRow, job_id)
+            assert job is not None
+            await checks_service.run_check_job(
+                session,
+                settings=settings,
+                publishers=app.state.publishers,
+                methodology=app.state.methodology,
+                language=app.state.language,
+                lightrag=FakeLightRAG(  # type: ignore[arg-type]
+                    document_id=document_id,
+                    passage="Immigrants commit more crimes, according to the fixture.",
+                ),
+                personas=app.state.personas,
+                job=job,
+            )
+            await session.commit()
+        detail = await client.get(f"/v1/factcheck/{job_id}")
+        assert detail.status_code == 200, detail.text
+        return detail.json()
+
+    with_narratives = await run(True)
+    result = with_narratives["result"]["result"]
+    assert result["include_narratives"] is True
+    assert [statement["layer"] for statement in result["statements"]] == ["fact", "narrative"]
+    assert result["statements"][1]["verdict"] is None
+    assert result["statements"][1]["narrative"]["pattern"] == "base_rate_neglect"
+    assert result["overall_verdict"] == "true_but_misleading"
+    compact = with_narratives["result"]["compact"]
+    assert compact["verdict"] == "true_but_misleading"
+    rendered_compact = json.dumps(compact)
+    assert "That's just what the statistics say." not in rendered_compact
+    assert "Treats a raw association as proof" not in rendered_compact
+
+    facts_only = await run(False)
+    facts_only_result = facts_only["result"]["result"]
+    assert facts_only_result["include_narratives"] is False
+    assert [statement["layer"] for statement in facts_only_result["statements"]] == ["fact"]
+    assert facts_only_result["overall_verdict"] == "true_but_misleading"
 
 
 @pytest.mark.asyncio

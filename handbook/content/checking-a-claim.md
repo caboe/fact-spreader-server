@@ -40,7 +40,8 @@ page stay outside the knowledge base.
    inside them are extracted separately. A statement may also be a narrative layer
    (framing or opinion without a checkable core). The default check returns fact
    analysis only; asking for narrative analysis adds a separate section with the
-   framing, the missing context and no verdict.
+   framing, the missing context and no verdict. Narrative statements never change the
+   fact verdicts or the overall verdict.
 3. **Scope.** Subject, place, period, population and quoted source are identified. If a
    missing place or period would change the answer, the pipeline asks a clarification
    question instead of guessing. Answering it resumes the check.
