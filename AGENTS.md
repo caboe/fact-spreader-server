@@ -80,8 +80,10 @@ operator accepted a local two-instance run as the 0.2.0 gate (one host, public H
 tunnels; D116, `docs/FEDERATION_LOCAL_ACCEPTANCE.md`); the two-host check remains the default
 gate for later releases. The design rollout is presentation-only and in slices: the shared
 shell and the editorial queue follow the binding v1.0 design requirements; the other pages
-keep their layouts until their own slice (`docs/PLAN_DESIGN_ROLLOUT.md`). At every
-`[human]` check, stop and ask; do not continue on your own.
+keep their layouts until their own slice (`docs/PLAN_DESIGN_ROLLOUT.md`). The retrieval
+graph visualization is presentation-only too: its graph and accessible list view are
+implemented on the Retrieval page and its agent checks are in
+`docs/RETRIEVAL_GRAPH_REPORT.md`; the `[human]` visual and semantic acceptance is pending. At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 

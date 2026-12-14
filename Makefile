@@ -90,6 +90,7 @@ web-install:
 	cd $(WEB) && pnpm install --frozen-lockfile --store-dir $(CURDIR)/.local/pnpm-store
 
 web-check:
+	cd $(WEB) && pnpm test:unit
 	cd $(WEB) && pnpm check && pnpm build
 	cd $(WEB) && pnpm gen:api
 	git diff --exit-code -- $(WEB)/src/lib/openapi.d.ts

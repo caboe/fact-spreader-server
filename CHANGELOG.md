@@ -1,5 +1,49 @@
 # Changelog
 
+## [Unreleased]
+
+The Retrieval page presents the entities and relationships of the current raw-retrieval
+response as an interactive, read-only graph with an equivalent accessible list view. The
+panel is presentation only: it draws the already filtered response and adds no endpoint,
+request field, API schema, backend change, permission change or model call. The renderer is
+Cytoscape.js 3.35.1, bundled locally as an exact dependency; Vitest 5.1.2 is added as a
+development dependency for the adapter unit suite.
+
+### Added
+
+- A read-only graph panel on `/retrieval`: it draws only the entities and relationships from
+  the current `POST /v1/retrieval` response and issues no request of its own. The **Graph**
+  and **List** views contain the same records and details; the list is the keyboard-operable
+  equivalent, and controls meet the 44 × 44 px target size.
+- Graph controls for zoom in, zoom out, fit and reset layout, plus selection of any node or
+  relationship, a detail panel and **Clear selection**. A new query replaces the previous
+  graph, list and selection.
+- Details for an entity (type, description, keywords, weight) and a relationship (endpoints,
+  description, keywords, weight), with matching source documents by title, publisher and a
+  safe `http(s)` link from the same response. Relationship endpoints without an entity
+  record appear as **Endpoint only** nodes, counted and listed separately; malformed records
+  are counted as **Not drawable** and remain in **Response JSON**.
+- Distinct states when entities and relationships were not requested
+  (`include_graph = false`) and when no graph record survived the relevance and live-document
+  filters or could be drawn, with copy in en, de, fr and es.
+- A handbook page, `handbook/content/raw-retrieval.md`, with a "Using Fact Spreader" sidebar
+  entry and Playwright-generated captures of the graph, list and phone views.
+- A Vitest unit suite for the deterministic graph adapter (`pnpm test:unit`, run by
+  `web-check`), covering endpoint-only nodes, parallel relationships, malformed and
+  wrong-typed records, `<SEP>` source keys, unknown document versions, long Unicode text and
+  injection-like strings.
+
+### Changed
+
+- The Retrieval page's graph-specific raw-JSON disclosure is replaced by the graph/list
+  panel. **Response JSON**, the passage list, the relevance-cut summary and the filtered-out
+  counts remain. The browser does not refetch records or add nodes from passages, the query
+  or outside knowledge, and relevance and live-document filtering stay server-side.
+- Dependencies: `cytoscape` 3.35.1 (runtime, exact version) and `vitest` (`^5.1.2`, locked
+  at 5.1.2; development) (D156). No live model calls are added: the graph is drawn in the
+  browser from the existing retrieval response, and drawing, selecting and switching views
+  make no request.
+
 ## [0.9.0] - 2026-12-14
 
 The web application follows the v1.0 design requirements: a light, editorial design system

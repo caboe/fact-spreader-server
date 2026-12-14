@@ -949,7 +949,55 @@ const en: Catalog = {
     'Filtered out: passages {chunks} · entities {entities} · relationships {relationships} (not approved or indexed).',
   'raw.relevance':
     'Relevance cut (same as a check): floor {floor}, within {margin} of the best match {top}. Below the cut: passages {chunks} · entities {entities} · relationships {relationships}.',
-  'raw.graph': 'Graph data: {entities} entities, {relationships} relationships',
+  'raw.graph.title': 'Retrieved graph',
+  'raw.graph.subtitle':
+    'Entities and relationships from the returned records. They are not verified facts, and a connection is not a verdict or a cause.',
+  'raw.graph.counts': 'Entities: {entities} · Relationships: {relationships}',
+  'raw.graph.counts_endpoint_only': 'Endpoint-only nodes: {count}',
+  'raw.graph.endpoint_only_nodes': 'Endpoint-only nodes ({count})',
+  'raw.graph.canvas_label_endpoints':
+    'Graph of {entities} entities, {endpointOnly} endpoint-only nodes and {relationships} relationships',
+  'raw.graph.off':
+    'Entity and relationship data was not included in this query. Turn on "Include entities and relationships" and retrieve again.',
+  'raw.graph.empty':
+    'No entity or relationship survived the relevance and live-document filters for this query.',
+  'raw.graph.none_drawable':
+    'None of the returned graph records could be drawn. They remain in Response JSON.',
+  'raw.graph.not_drawable':
+    'Not drawable — entity records: {entities}, relationship records: {relationships} (a usable name or endpoint is missing). They remain in Response JSON.',
+  'raw.graph.view': 'View',
+  'raw.graph.view_graph': 'Graph',
+  'raw.graph.view_list': 'List',
+  'raw.graph.toolbar': 'Graph controls',
+  'raw.graph.zoom_in': 'Zoom in',
+  'raw.graph.zoom_out': 'Zoom out',
+  'raw.graph.fit': 'Fit',
+  'raw.graph.reset_layout': 'Reset layout',
+  'raw.graph.zoom_status': 'Zoom {percent}%',
+  'raw.graph.canvas_label': 'Graph of {entities} entities and {relationships} relationships',
+  'raw.graph.canvas_hint':
+    'The graph is a visual overview. Use the List view for keyboard access to every record and its details.',
+  'raw.graph.entities': 'Entities ({count})',
+  'raw.graph.relationships': 'Relationships ({count})',
+  'raw.graph.no_entities': 'No entities in this result.',
+  'raw.graph.no_relationships': 'No relationships in this result.',
+  'raw.graph.entity': 'Entity',
+  'raw.graph.relationship': 'Relationship',
+  'raw.graph.endpoint_only': 'Endpoint only',
+  'raw.graph.endpoint_only_note':
+    'Only referenced as an endpoint of a returned relationship. No entity record was returned for this name.',
+  'raw.graph.select_hint':
+    'Select an entity or relationship in the graph or the list to see its details and sources.',
+  'raw.graph.details': 'Selected record',
+  'raw.graph.clear_selection': 'Clear selection',
+  'raw.graph.type': 'Type',
+  'raw.graph.description': 'Description',
+  'raw.graph.endpoints': 'Endpoints',
+  'raw.graph.keywords': 'Keywords',
+  'raw.graph.weight': 'Weight',
+  'raw.graph.sources': 'Source documents',
+  'raw.graph.render_failed':
+    'The graph view could not be loaded. Use the List view or the Response JSON.',
   'raw.response_json': 'Response JSON',
   'raw.forbidden': 'You do not have permission to use raw retrieval.',
   'raw.failed': 'Raw retrieval failed.',
@@ -1925,7 +1973,55 @@ const de: Catalog = {
     'Gefiltert: Passagen {chunks} · Entitäten {entities} · Relationen {relationships} (nicht freigegeben oder nicht indexiert).',
   'raw.relevance':
     'Relevanzschnitt (wie bei einem Check): Untergrenze {floor}, höchstens {margin} unter dem besten Treffer {top}. Unter dem Schnitt: Passagen {chunks} · Entitäten {entities} · Relationen {relationships}.',
-  'raw.graph': 'Graphdaten: {entities} Entitäten, {relationships} Relationen',
+  'raw.graph.title': 'Abgerufener Graph',
+  'raw.graph.subtitle':
+    'Entitäten und Relationen aus den zurückgegebenen Datensätzen. Sie sind keine geprüften Fakten, und eine Verbindung ist kein Urteil und keine Ursache.',
+  'raw.graph.counts': 'Entitäten: {entities} · Relationen: {relationships}',
+  'raw.graph.counts_endpoint_only': 'Nur-Endpunkt-Knoten: {count}',
+  'raw.graph.endpoint_only_nodes': 'Nur-Endpunkt-Knoten ({count})',
+  'raw.graph.canvas_label_endpoints':
+    'Graph mit {entities} Entitäten, {endpointOnly} Nur-Endpunkt-Knoten und {relationships} Relationen',
+  'raw.graph.off':
+    'Entitäten- und Relationsdaten wurden für diese Abfrage nicht einbezogen. Aktiviere „Entitäten und Relationen einbeziehen“ und rufe erneut ab.',
+  'raw.graph.empty':
+    'Keine Entität und keine Relation hat die Relevanz- und Live-Dokument-Filter dieser Abfrage überstanden.',
+  'raw.graph.none_drawable':
+    'Keiner der zurückgegebenen Graph-Datensätze konnte gezeichnet werden. Sie stehen weiterhin in der Antwort-JSON.',
+  'raw.graph.not_drawable':
+    'Nicht zeichenbar — Entitätsdatensätze: {entities}, Relationsdatensätze: {relationships} (ein verwendbarer Name oder Endpunkt fehlt). Sie stehen weiterhin in der Antwort-JSON.',
+  'raw.graph.view': 'Ansicht',
+  'raw.graph.view_graph': 'Graph',
+  'raw.graph.view_list': 'Liste',
+  'raw.graph.toolbar': 'Graph-Steuerung',
+  'raw.graph.zoom_in': 'Vergrößern',
+  'raw.graph.zoom_out': 'Verkleinern',
+  'raw.graph.fit': 'Einpassen',
+  'raw.graph.reset_layout': 'Layout zurücksetzen',
+  'raw.graph.zoom_status': 'Zoom {percent} %',
+  'raw.graph.canvas_label': 'Graph mit {entities} Entitäten und {relationships} Relationen',
+  'raw.graph.canvas_hint':
+    'Der Graph ist eine visuelle Übersicht. Nutze die Listenansicht, um alle Datensätze und ihre Details per Tastatur zu erreichen.',
+  'raw.graph.entities': 'Entitäten ({count})',
+  'raw.graph.relationships': 'Relationen ({count})',
+  'raw.graph.no_entities': 'Keine Entitäten in diesem Ergebnis.',
+  'raw.graph.no_relationships': 'Keine Relationen in diesem Ergebnis.',
+  'raw.graph.entity': 'Entität',
+  'raw.graph.relationship': 'Relation',
+  'raw.graph.endpoint_only': 'Nur Endpunkt',
+  'raw.graph.endpoint_only_note':
+    'Nur als Endpunkt einer zurückgegebenen Relation referenziert. Für diesen Namen wurde kein Entitätsdatensatz zurückgegeben.',
+  'raw.graph.select_hint':
+    'Wähle im Graphen oder in der Liste eine Entität oder Relation aus, um Details und Quellen zu sehen.',
+  'raw.graph.details': 'Ausgewählter Datensatz',
+  'raw.graph.clear_selection': 'Auswahl aufheben',
+  'raw.graph.type': 'Typ',
+  'raw.graph.description': 'Beschreibung',
+  'raw.graph.endpoints': 'Endpunkte',
+  'raw.graph.keywords': 'Schlüsselwörter',
+  'raw.graph.weight': 'Gewicht',
+  'raw.graph.sources': 'Quelldokumente',
+  'raw.graph.render_failed':
+    'Die Graphansicht konnte nicht geladen werden. Nutze die Listenansicht oder die Antwort-JSON.',
   'raw.response_json': 'Antwort-JSON',
   'raw.forbidden': 'Du hast keine Berechtigung für die Rohabfrage.',
   'raw.failed': 'Die Rohabfrage ist fehlgeschlagen.',
@@ -2906,7 +3002,55 @@ const fr: Catalog = {
     'Filtrés : passages {chunks} · entités {entities} · relations {relationships} (non approuvés ou non indexés).',
   'raw.relevance':
     'Seuil de pertinence (identique à une vérification) : plancher {floor}, au plus {margin} sous le meilleur résultat {top}. Sous le seuil : passages {chunks} · entités {entities} · relations {relationships}.',
-  'raw.graph': 'Données de graphe : {entities} entités, {relationships} relations',
+  'raw.graph.title': 'Graphe récupéré',
+  'raw.graph.subtitle':
+    'Entités et relations issues des enregistrements renvoyés. Ce ne sont pas des faits vérifiés, et un lien n’est ni un verdict ni une cause.',
+  'raw.graph.counts': 'Entités : {entities} · Relations : {relationships}',
+  'raw.graph.counts_endpoint_only': 'Nœuds uniquement points de terminaison : {count}',
+  'raw.graph.endpoint_only_nodes': 'Nœuds uniquement points de terminaison ({count})',
+  'raw.graph.canvas_label_endpoints':
+    'Graphe de {entities} entités, {endpointOnly} nœuds uniquement points de terminaison et {relationships} relations',
+  'raw.graph.off':
+    'Les données d’entités et de relations n’ont pas été incluses dans cette requête. Activez « Inclure les entités et relations » puis relancez la récupération.',
+  'raw.graph.empty':
+    'Aucune entité ni relation n’a survécu aux filtres de pertinence et de documents actifs pour cette requête.',
+  'raw.graph.none_drawable':
+    'Aucun des enregistrements de graphe renvoyés n’a pu être dessiné. Ils restent dans le JSON de la réponse.',
+  'raw.graph.not_drawable':
+    'Non dessinables — enregistrements d’entités : {entities}, enregistrements de relations : {relationships} (un nom ou un point de terminaison utilisable manque). Ils restent dans le JSON de la réponse.',
+  'raw.graph.view': 'Vue',
+  'raw.graph.view_graph': 'Graphe',
+  'raw.graph.view_list': 'Liste',
+  'raw.graph.toolbar': 'Commandes du graphe',
+  'raw.graph.zoom_in': 'Zoom avant',
+  'raw.graph.zoom_out': 'Zoom arrière',
+  'raw.graph.fit': 'Ajuster',
+  'raw.graph.reset_layout': 'Réinitialiser la disposition',
+  'raw.graph.zoom_status': 'Zoom {percent} %',
+  'raw.graph.canvas_label': 'Graphe de {entities} entités et {relationships} relations',
+  'raw.graph.canvas_hint':
+    'Le graphe est une vue d’ensemble visuelle. Utilisez la vue Liste pour accéder au clavier à chaque enregistrement et à ses détails.',
+  'raw.graph.entities': 'Entités ({count})',
+  'raw.graph.relationships': 'Relations ({count})',
+  'raw.graph.no_entities': 'Aucune entité dans ce résultat.',
+  'raw.graph.no_relationships': 'Aucune relation dans ce résultat.',
+  'raw.graph.entity': 'Entité',
+  'raw.graph.relationship': 'Relation',
+  'raw.graph.endpoint_only': 'Point de terminaison seul',
+  'raw.graph.endpoint_only_note':
+    'Référencé uniquement comme point de terminaison d’une relation renvoyée. Aucun enregistrement d’entité n’a été renvoyé pour ce nom.',
+  'raw.graph.select_hint':
+    'Sélectionnez une entité ou une relation dans le graphe ou la liste pour afficher ses détails et ses sources.',
+  'raw.graph.details': 'Enregistrement sélectionné',
+  'raw.graph.clear_selection': 'Effacer la sélection',
+  'raw.graph.type': 'Type',
+  'raw.graph.description': 'Description',
+  'raw.graph.endpoints': 'Points de terminaison',
+  'raw.graph.keywords': 'Mots-clés',
+  'raw.graph.weight': 'Poids',
+  'raw.graph.sources': 'Documents sources',
+  'raw.graph.render_failed':
+    'La vue graphe n’a pas pu être chargée. Utilisez la vue Liste ou le JSON de la réponse.',
   'raw.response_json': 'JSON de la réponse',
   'raw.forbidden': 'Vous n’avez pas l’autorisation d’utiliser la recherche brute.',
   'raw.failed': 'La recherche brute a échoué.',
@@ -3886,7 +4030,55 @@ const es: Catalog = {
     'Filtrados: pasajes {chunks} · entidades {entities} · relaciones {relationships} (no aprobados o no indexados).',
   'raw.relevance':
     'Corte de relevancia (igual que en una verificación): mínimo {floor}, como mucho {margin} por debajo del mejor resultado {top}. Bajo el corte: pasajes {chunks} · entidades {entities} · relaciones {relationships}.',
-  'raw.graph': 'Datos de grafo: {entities} entidades, {relationships} relaciones',
+  'raw.graph.title': 'Grafo recuperado',
+  'raw.graph.subtitle':
+    'Entidades y relaciones de los registros devueltos. No son hechos verificados, y una conexión no es un veredicto ni una causa.',
+  'raw.graph.counts': 'Entidades: {entities} · Relaciones: {relationships}',
+  'raw.graph.counts_endpoint_only': 'Nodos solo extremo: {count}',
+  'raw.graph.endpoint_only_nodes': 'Nodos solo extremo ({count})',
+  'raw.graph.canvas_label_endpoints':
+    'Grafo de {entities} entidades, {endpointOnly} nodos solo extremo y {relationships} relaciones',
+  'raw.graph.off':
+    'Los datos de entidades y relaciones no se incluyeron en esta consulta. Activa «Incluir entidades y relaciones» y vuelve a recuperar.',
+  'raw.graph.empty':
+    'Ninguna entidad ni relación superó los filtros de relevancia y de documentos activos para esta consulta.',
+  'raw.graph.none_drawable':
+    'No se pudo dibujar ninguno de los registros de grafo devueltos. Siguen en el JSON de la respuesta.',
+  'raw.graph.not_drawable':
+    'No dibujables — registros de entidades: {entities}, registros de relaciones: {relationships} (falta un nombre o un extremo utilizable). Siguen en el JSON de la respuesta.',
+  'raw.graph.view': 'Vista',
+  'raw.graph.view_graph': 'Grafo',
+  'raw.graph.view_list': 'Lista',
+  'raw.graph.toolbar': 'Controles del grafo',
+  'raw.graph.zoom_in': 'Acercar',
+  'raw.graph.zoom_out': 'Alejar',
+  'raw.graph.fit': 'Ajustar',
+  'raw.graph.reset_layout': 'Restablecer diseño',
+  'raw.graph.zoom_status': 'Zoom {percent} %',
+  'raw.graph.canvas_label': 'Grafo de {entities} entidades y {relationships} relaciones',
+  'raw.graph.canvas_hint':
+    'El grafo es una visión general visual. Usa la vista Lista para acceder con el teclado a cada registro y sus detalles.',
+  'raw.graph.entities': 'Entidades ({count})',
+  'raw.graph.relationships': 'Relaciones ({count})',
+  'raw.graph.no_entities': 'Sin entidades en este resultado.',
+  'raw.graph.no_relationships': 'Sin relaciones en este resultado.',
+  'raw.graph.entity': 'Entidad',
+  'raw.graph.relationship': 'Relación',
+  'raw.graph.endpoint_only': 'Solo extremo',
+  'raw.graph.endpoint_only_note':
+    'Solo se referencia como extremo de una relación devuelta. No se devolvió ningún registro de entidad para este nombre.',
+  'raw.graph.select_hint':
+    'Selecciona una entidad o relación en el grafo o en la lista para ver sus detalles y fuentes.',
+  'raw.graph.details': 'Registro seleccionado',
+  'raw.graph.clear_selection': 'Borrar selección',
+  'raw.graph.type': 'Tipo',
+  'raw.graph.description': 'Descripción',
+  'raw.graph.endpoints': 'Extremos',
+  'raw.graph.keywords': 'Palabras clave',
+  'raw.graph.weight': 'Peso',
+  'raw.graph.sources': 'Documentos de origen',
+  'raw.graph.render_failed':
+    'No se pudo cargar la vista de grafo. Usa la vista Lista o el JSON de la respuesta.',
   'raw.response_json': 'JSON de la respuesta',
   'raw.forbidden': 'No tienes permiso para usar la recuperación directa.',
   'raw.failed': 'La recuperación directa falló.',

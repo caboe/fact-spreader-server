@@ -3140,3 +3140,80 @@ image. The full live browser rerun and the human review of the setup/settings/us
 copy, the API-key behaviour and the warning allowlist remain pending. Spend for the acceptance window was USD 0.178, above the plan's
 USD 0.10 estimate because the full browser suite and the direct acceptance ran more than
 once.
+
+## D156 — The retrieval graph is a Cytoscape view of the existing raw-retrieval response
+
+**What:** The Retrieval page's graph-specific JSON disclosure becomes an interactive,
+read-only graph panel with an equivalent list view. Both render only the entities and
+relationships of the current `RawRetrievalResponse`; the panel issues no request of its own.
+The existing response and permission are used unchanged: `POST /v1/retrieval` keeps calling
+stock LightRAG `/query/data` and applying the relevance cut and live-document filtering
+server-side, and there is no new endpoint, request field, API schema, backend change,
+permission or policy change and no new model call. The renderer is Cytoscape.js 3.35.1, an
+exact runtime dependency bundled locally with its lockfile entry, using the built-in COSE
+layout rather than another layout package. The panel fills the existing centered content
+column (`--content-max`), has a bounded height, stacks its details below the graph on small
+screens and adds no route to `FULL_WIDTH_ROUTES`; its canvas colours are resolved from the
+semantic CSS tokens with `getComputedStyle`.
+
+Presentation never changes substance. Entities and relationships stay extracted graph
+records, not verified facts; edges have no arrowheads because `src_id` and `tgt_id` are
+endpoint identifiers, entity types are shown as text rather than a colour scale, and there is
+no verdict colouring or inferred direction, causality or confidence. The existing "not a fact
+check" warning stays, and the graph panel carries a persistent subtitle saying the records
+come from the returned response, are not verified facts and a connection is not a verdict or
+a cause. Names, descriptions, keywords and source labels are rendered as plain text; document
+URLs go through `safeHttpUrl`; a `file_path` is only a lookup key into the documents of the
+same response, and source links come only from those documents. The adapter is deterministic
+and loss-aware: exact entity names are identities with no case folding or fuzzy merging, so
+duplicate entity records for the same exact name share one node with their unique types,
+descriptions, keywords and sources merged (the first finite weight is kept); parallel
+relationships remain distinct, endpoint-only nodes are counted and listed separately and
+mark relationship endpoints that lack an entity record with no invented metadata, and
+malformed records produce a visible "Not drawable" count while staying in the raw response
+JSON. Every drawable returned record is shown; none is sampled or silently hidden by the
+browser, relevance and live-document filtering stay server-side, and the browser neither
+refetches records nor adds nodes from passages, the query or outside knowledge. The list
+view is the keyboard-operable equivalent of the canvas with the same records and details;
+every pointer action has a keyboard control, and targets are at least 44 × 44 px. Layout
+animation is disabled unconditionally (`animate: false`; COSE runs synchronously and
+deterministically), so reduced motion and tests never see motion. Vitest 5.1.2 is added as a
+development dependency (`^5.1.2` in `web/package.json`, 5.1.2 in the lockfile); `test:unit`
+runs the adapter suite and `web-check` invokes it. Report: `docs/RETRIEVAL_GRAPH_REPORT.md`.
+
+**Why:** The graph records already reached the page, but only as JSON inside a disclosure, so
+the connections and source attribution the diagnostic page exists to show were hard to read.
+A view of the already filtered response shows them without a second retrieval, a second
+contract or extra model cost, and keeps the diagnostic surface identical to what a check
+sees. Bundling the renderer and resolving canvas colours from the design tokens keeps the
+page offline, CSP-clean and visually part of the application; the list and detail panels
+make the same records usable without the canvas.
+
+**Alternatives rejected:** loading Cytoscape from a CDN (offline, CSP and privacy); a
+hand-written force simulation (unnecessary maintenance for a solved layout problem); direct
+Apache AGE access (bypasses the established service boundary); an iframe of LightRAG
+(authentication, write actions and network exposure); a whole-corpus explorer endpoint
+(needs its own contract, bounded traversal and filtering design; out of scope);
+colour-coding entity types or verdicts (an invented scale, and colour would imply a substance
+the response does not carry); fetching or expanding graph records in the browser (would
+reintroduce filtered or unrelated records and duplicate server policy); hiding or sampling
+returned records to simplify the drawing (would misrepresent the response and break parity
+between graph, list and raw JSON).
+
+**Verified:** agent checks ran on 2026-12-14 in an isolated worktree. `make verify` passed
+(format, lint, mypy, 368 unit, 167 integration, 49 federation, migration up/down/up, OpenAPI
+drift, Compose, `web-check` and `site-check`; `site-check` built 12 pages with 312 internal
+links, and the 14-page public build resolved 348 links). The new
+`web/tests/e2e/retrieval.spec.ts` passed 12/12 in 15.0 s: unchanged request body,
+passage/relevance/filter parity, graph/list parity, selection and sources, 44 × 44 px
+targets, zoom/fit and deterministic reset, distinct empty states,
+disconnected/cycle/self-loop/parallel/endpoint-only/malformed records, stale-result
+replacement, keyboard-only operation, reduced motion, axe at 375/1440 px with no serious or
+critical violations, all seven widths without overflow, adversarial text and a 100+100
+graph. The full mocked `make web-e2e` ran 91 tests: 77 passed, 13 live-credential tests
+skipped and one pre-existing failure (`tests/e2e/federation.spec.ts:338`, editorial queue),
+which fails identically against the main checkout's base Vite server. The raw-retrieval
+integration tests passed (5 selected, 167 in the full suite) and no live model call was made
+(spend USD 0.00). The plan's built-stack live acceptance and the `[human]` visual/semantic
+acceptance belong to the main checkout and remain pending; see
+`docs/RETRIEVAL_GRAPH_REPORT.md` §5.

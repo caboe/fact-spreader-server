@@ -10,6 +10,7 @@
   import { session } from '$lib/session';
   import { t } from '$lib/i18n';
   import { safeHttpUrl } from '$lib/urls';
+  import KnowledgeGraph from '$lib/KnowledgeGraph.svelte';
 
   const tr = $derived($t);
   const MODES: RetrievalMode[] = ['mix', 'local', 'global', 'hybrid', 'naive'];
@@ -29,13 +30,17 @@
   let chunkTopK = $state(20);
   let includeGraph = $state(true);
   let result = $state<RawRetrievalResponse | null>(null);
+  // Captured when the request is sent, so toggling the checkbox after a result does not
+  // relabel an empty graph as "not requested" (and vice versa).
+  let resultIncludesGraph = $state(false);
   let error = $state('');
   let busy = $state(false);
 
   const canUse = $derived(Boolean($session?.user.permissions.includes('search:use')));
   const documents = $derived(result?.documents ?? []);
-  const entities = $derived(result?.entities ?? []);
-  const relationships = $derived(result?.relationships ?? []);
+  const hasGraphRecords = $derived(
+    (result?.entities?.length ?? 0) > 0 || (result?.relationships?.length ?? 0) > 0,
+  );
 
   // The root layout owns the sign-in overlay for a page that needs a session.
   onMount(async () => {
@@ -53,6 +58,7 @@
     if (!query.trim() || busy) return;
     error = '';
     result = null;
+    resultIncludesGraph = includeGraph;
     busy = true;
     try {
       result = await rawRetrieval({
@@ -164,6 +170,14 @@
         {/if}
       </div>
 
+      {#if !resultIncludesGraph}
+        <p class="empty graph-empty">{tr('raw.graph.off')}</p>
+      {:else if !hasGraphRecords}
+        <p class="empty graph-empty">{tr('raw.graph.empty')}</p>
+      {:else}
+        <KnowledgeGraph {result} />
+      {/if}
+
       {#if documents.length === 0}
         <p class="empty">{tr('raw.empty')}</p>
       {/if}
@@ -204,18 +218,6 @@
         </article>
       {/each}
 
-      {#if entities.length || relationships.length}
-        <details class="graph">
-          <summary>
-            {tr('raw.graph', {
-              entities: entities.length,
-              relationships: relationships.length,
-            })}
-          </summary>
-          <pre>{JSON.stringify({ entities, relationships }, null, 2)}</pre>
-        </details>
-      {/if}
-
       <details class="json">
         <summary>{tr('raw.response_json')}</summary>
         <pre>{JSON.stringify(result, null, 2)}</pre>
@@ -248,7 +250,6 @@
   }
   .panel,
   .document,
-  .graph,
   .json {
     background: var(--fs-surface);
     border-radius: var(--fs-radius);
@@ -394,7 +395,6 @@
   .chunk-meta code {
     font-size: 0.75rem;
   }
-  .graph,
   .json {
     padding: 0.9rem 1rem;
   }

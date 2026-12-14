@@ -31,6 +31,8 @@ has approved and indexed. Fact Spreader does not search the open web for evidenc
 - [Reading a report](./reading-a-report/) walks through the sections of a report and the
   warnings it can carry.
 - [Verdicts](./verdicts/) defines the seven verdict values and the rules behind them.
+- [Raw retrieval and graph](./raw-retrieval/) explains the diagnostic Retrieval page: what
+  it returns, how to read its graph and list views, and why a graph is not a verdict.
 
 ## What makes Fact Spreader different
 

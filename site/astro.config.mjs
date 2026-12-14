@@ -59,6 +59,7 @@ export default defineConfig({
             { label: 'Checking a claim', slug: 'checking-a-claim' },
             { label: 'Reading a report', slug: 'reading-a-report' },
             { label: 'Verdicts', slug: 'verdicts' },
+            { label: 'Raw retrieval and graph', slug: 'raw-retrieval' },
             { label: 'API keys', slug: 'api-keys' },
           ],
         },
