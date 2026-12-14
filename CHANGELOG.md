@@ -62,6 +62,10 @@ result or account is changed. The new endpoints make this a minor release.
 
 ### Changed
 
+- The handbook site follows the application design: one light Starlight theme, the app's
+  OKLCH palette and semantic tokens, Noto Sans and Noto Serif Display, the DejaVu Serif
+  wordmark and the logo mark. The fonts and logo are synced from `web/static/` at build
+  time instead of being committed twice; the theme switch is removed.
 - Ordinary pages render their content in an always centered 72 rem column
   (`--content-max`) and fill it: the old page-level width caps on headings, forms and
   panels were removed (D150, D154). The editorial queue stays the full-width

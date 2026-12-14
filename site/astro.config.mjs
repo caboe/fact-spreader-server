@@ -15,7 +15,27 @@ export default defineConfig({
       title: 'Fact Spreader',
       description: 'Handbook for the Fact Spreader fact-checking service.',
       favicon: '/favicon.svg',
+      // The mark and the wordmark are the same pair the application header uses. The
+      // wordmark next to the mark already names the product, so the image is decorative.
+      logo: {
+        src: './src/assets/fact-spreader-logo.svg',
+        alt: '',
+      },
       customCss: ['./src/styles/custom.css'],
+      // Light is the only theme, as in the application. The provider sets it before paint
+      // and the select is removed instead of hidden behind CSS.
+      components: {
+        ThemeProvider: './src/components/ThemeProvider.astro',
+        ThemeSelect: './src/components/ThemeSelect.astro',
+      },
+      head: [
+        { tag: 'meta', attrs: { name: 'theme-color', content: '#f2f8f9' } },
+        { tag: 'meta', attrs: { name: 'color-scheme', content: 'light' } },
+      ],
+      expressiveCode: {
+        themes: ['starlight-light'],
+        styleOverrides: { borderRadius: '5px' },
+      },
       lastUpdated: false,
       credits: false,
       // The project supplies `src/pages/404.astro`; do not inject a second route at `/404`.

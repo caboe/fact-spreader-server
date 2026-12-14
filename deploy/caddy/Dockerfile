@@ -16,6 +16,8 @@ COPY site/package.json site/pnpm-lock.yaml ./site/
 RUN cd site && pnpm install --frozen-lockfile
 COPY handbook/ ./handbook/
 COPY site/ ./site/
+# The site syncs the app's self-hosted fonts and logo from web/static/ before building.
+COPY web/static/ ./web/static/
 RUN cd site && pnpm build
 
 FROM caddy:2.10-alpine

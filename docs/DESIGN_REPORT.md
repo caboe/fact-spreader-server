@@ -200,3 +200,38 @@ Changed: `AGENTS.md`, `DECISIONS.md`, `CHANGELOG.md`, `web/src/app.css`,
 `handbook/content/operating/editorial.md`, `handbook/content/assets/` (four captures).
 
 Removed: `web/src/lib/theme.ts`.
+
+## 9. Follow-up — 2026-12-12: handbook report screenshots
+
+After this report, `web/tests/e2e/handbook.spec.ts` ran again against the running app with
+the live editor account and `FS_E2E_REPORT_JOB=job_01M9G2Q3VYZCFSASDZR31S7STW`. It refreshed
+`report-verdict`, `report-statement`, `report-narrative`, `report-evidence` and
+`editorial-overview`; `sign-in`, `check-form` and `api-key-create` came out unchanged.
+`make site-check` passed again (0 errors, 0 warnings; 259 links in 11 pages and 293 links in
+13 pages). The note in §4 that the report captures were not regenerated and the matching
+limitation in §6 are therefore superseded.
+
+## 10. Follow-up — 2026-12-12: handbook site theme
+
+The Starlight handbook now follows the application design instead of Starlight's default
+palette and type. `site/src/styles/custom.css` maps Starlight's colour and type variables
+onto the app's OKLCH tokens, Noto Sans, Noto Serif Display and DejaVu Serif, and styles the
+header, sidebar, content, code blocks, screenshots and pagination. The header uses the same
+logo mark and wordmark as the app. There is one light theme: `ThemeProvider.astro` sets it
+before paint and an empty `ThemeSelect.astro` override removes the switch from the header
+and mobile menu.
+
+The fonts and logo are still maintained once under `web/static/`.
+`site/scripts/sync-app-assets.mjs` copies them into gitignored build paths before every dev
+run, check and build; the Caddy handbook stage copies `web/static/` into the build context
+for the same reason. `CHANGELOG.md` and `handbook/README.md` describe the arrangement.
+
+Verification:
+
+| Check | Result |
+| --- | --- |
+| `make site-check` | 0 errors, 0 warnings, 0 hints; 270 links in 11 pages and 305 links in 13 pages resolve |
+| Playwright measurements at 375/768/1440 px | light theme, logo 34/42 px, wordmark 22/24 px, header 68/72 px, no horizontal overflow |
+| Mobile navigation | opens with the 44×44 menu target; no theme control remains |
+| Stored `starlight-theme=dark` and `prefers-color-scheme: dark` | still renders the light theme |
+| axe at 375 and 1440 px | 0 violations, 0 serious/critical |

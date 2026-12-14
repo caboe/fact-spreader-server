@@ -23,6 +23,21 @@ evidence, not handbook content.
 included. Never edit the copy under `site/src/content/docs/`; it is generated and
 gitignored.
 
+## Site theme
+
+The Starlight site uses the application's design system from
+`docs/Fact-Spreader_Design-Requirements.md`: the OKLCH palette, Noto Sans and Noto Serif
+Display, the DejaVu Serif wordmark, the logo mark and one light theme. Starlight's own
+colour and type variables are mapped to those tokens in `site/src/styles/custom.css`;
+page content can use the same semantic names as the app.
+
+The fonts and the logo are maintained once under `web/static/`. Before every dev run,
+check and build, `site/scripts/sync-app-assets.mjs` copies them into generated paths
+(`site/src/fonts/`, `site/src/assets/` and `site/public/fonts/` for the licences).
+Those copies are gitignored; never add a second font or palette to the site. The theme is
+light-only: `ThemeProvider.astro` sets it before paint and the `ThemeSelect.astro`
+override removes the switch.
+
 ## Audience split
 
 The handbook serves two audiences:

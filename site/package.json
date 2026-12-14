@@ -4,12 +4,12 @@
   "version": "0.8.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/sync-handbook.mjs",
+    "predev": "node scripts/sync-handbook.mjs && node scripts/sync-app-assets.mjs",
     "dev": "astro dev",
-    "prebuild": "node scripts/sync-handbook.mjs",
+    "prebuild": "node scripts/sync-handbook.mjs && node scripts/sync-app-assets.mjs",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "node scripts/sync-handbook.mjs && astro check",
+    "check": "node scripts/sync-handbook.mjs && node scripts/sync-app-assets.mjs && astro check",
     "check:links": "node scripts/check-links.mjs",
     "check:links:public": "node scripts/check-links.mjs --root dist-public --mode site",
     "build:public": "node scripts/compose-public.mjs"

@@ -45,3 +45,6 @@ site/.astro/
 site/dist/
 site/dist-public/
 site/src/content/docs/
+site/src/assets/fact-spreader-logo.svg
+site/src/fonts/
+site/public/fonts/

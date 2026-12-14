@@ -223,6 +223,10 @@ D146–D149).
   `web/static/brand/Fact-Spreader_Logo_RGB-Haken.svg` at 34 px on mobile and 42 px
   from 48 rem, with its original colors and proportions; the wordmark is 22 px, 24 px from
   1024 px (D151).
+* **Handbook.** The Starlight site under `site/` follows the same tokens, typefaces and
+  logo and is light-only. `site/scripts/sync-app-assets.mjs` copies the fonts and the mark
+  from `web/static/` before every dev run, check and build; the copies are generated and
+  gitignored, not a second source of truth.
 * **Shared shell and components.** Use the shared shell and shared interaction components —
   buttons, fields, tabs, panels, the native `<dialog>` confirmation and the toast live
   region — not per-page one-offs (D149).
