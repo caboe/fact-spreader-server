@@ -8,7 +8,8 @@ against the approved corpus. The result is a [report](../reading-a-report/) that
 is true, what is missing and what cannot be settled.
 
 The check screen asks for the input type, the text and, optionally, a persona and a
-response language:
+response language. Tick **Include narrative analysis** to also receive the framing
+section described below.
 
 ![The check screen with the Text tab selected, a claim in the text area, the Analyst persona and the response language auto](assets/check-form.png)
 

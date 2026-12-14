@@ -16,6 +16,8 @@ export interface CheckRequest {
   response_language?: string | null;
   mode?: 'async' | 'sync';
   fast?: boolean;
+  /** also return framing (narrative-layer) statements; they carry no verdict */
+  include_narratives?: boolean;
 }
 
 export type CheckResponse = components['schemas']['CheckResponse'];

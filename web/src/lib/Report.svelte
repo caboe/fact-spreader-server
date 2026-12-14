@@ -46,6 +46,14 @@
       .replace(/`/g, '');
   }
   const narrativeText = $derived(plain(response.rendering?.text ?? ''));
+  // Statements stored before the layer field exist default to fact (backend
+  // Pydantic default); only layer === 'narrative' leaves the substance list.
+  const factStatements = $derived(
+    (result.statements ?? []).filter((statement) => (statement.layer ?? 'fact') === 'fact'),
+  );
+  const narrativeStatements = $derived(
+    (result.statements ?? []).filter((statement) => (statement.layer ?? 'fact') === 'narrative'),
+  );
 </script>
 
 <article class="report" aria-labelledby="verdict-heading">
@@ -80,10 +88,10 @@
 
   <section aria-labelledby="substance-heading">
     <h3 id="substance-heading">{tr('report.substance')}</h3>
-    {#if (result.statements ?? []).length === 0}
+    {#if factStatements.length === 0}
       <p>{tr('report.no_evidence')}</p>
     {/if}
-    {#each result.statements ?? [] as statement}
+    {#each factStatements as statement}
       <article class="statement">
         <h4>{statement.text}</h4>
         <p class="statement-verdict" style={`color:${color(statement.verdict)}`}>
@@ -120,6 +128,36 @@
       </article>
     {/each}
   </section>
+
+  {#if narrativeStatements.length > 0}
+    <section aria-labelledby="framing-heading">
+      <h3 id="framing-heading">{tr('report.framing')}</h3>
+      {#each narrativeStatements as statement}
+        <article class="statement">
+          <h4>{statement.text}</h4>
+          <p class="statement-framing">
+            <span aria-hidden="true">▸</span>
+            {tr('report.framing')}
+          </p>
+          {#if statement.narrative?.framing_summary}
+            <p>{statement.narrative.framing_summary}</p>
+          {/if}
+          {#if statement.narrative?.pattern}
+            <h5>{tr('report.pattern')}</h5>
+            <p class="pattern">{statement.narrative.pattern}</p>
+          {/if}
+          {#if (statement.narrative?.missing_context ?? []).length > 0}
+            <h5>{tr('report.missing_context')}</h5>
+            <ul>
+              {#each statement.narrative?.missing_context ?? [] as item}
+                <li>{item}</li>
+              {/each}
+            </ul>
+          {/if}
+        </article>
+      {/each}
+    </section>
+  {/if}
 
   {#if response.rendering?.text}
     <section class="narrative" aria-labelledby="narrative-heading">
@@ -198,6 +236,16 @@
   .statement-verdict {
     font-weight: 600;
     margin: 0.35rem 0;
+  }
+  .statement-framing {
+    color: var(--fs-muted);
+    font-weight: 600;
+    margin: 0.35rem 0;
+  }
+  .pattern {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9rem;
   }
   h3 {
     margin: 0 0 0.9rem;

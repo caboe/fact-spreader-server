@@ -22,6 +22,7 @@
   let file = $state<File | null>(null);
   let persona = $state('factcheck:analyst');
   let language = $state('');
+  let includeNarratives = $state(false);
   let personas = $state<{ id: string; label: string }[]>([]);
   let busy = $state(false);
   let error = $state('');
@@ -115,6 +116,7 @@
           persona_id: personaId,
           response_language: language || null,
           mode: 'async',
+          include_narratives: includeNarratives,
         },
         mode === 'file' || mode === 'image' ? file : null,
       );
@@ -193,6 +195,14 @@
       </select>
     </label>
   </div>
+
+  <label class="field check-field">
+    <input type="checkbox" bind:checked={includeNarratives} />
+    <span>
+      {tr('check.narratives')}
+      <small>{tr('check.narratives_help')}</small>
+    </span>
+  </label>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <button class="submit" type="submit" disabled={busy}>
@@ -284,6 +294,26 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
+  }
+  .check-field {
+    flex-direction: row;
+    gap: 0.75rem;
+    align-items: flex-start;
+    min-height: 44px;
+  }
+  .check-field input[type='checkbox'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.15rem;
+    flex: none;
+    accent-color: var(--fs-accent);
+  }
+  .check-field small {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--fs-muted);
+    font-size: 0.85rem;
+    font-weight: 400;
   }
   .submit {
     justify-self: start;
