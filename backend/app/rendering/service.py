@@ -21,6 +21,7 @@ from app.contracts.api import (
     Rendering,
     WarningInfo,
 )
+from app.contracts.enums import StatementLayer
 from app.core.errors import AppError
 from app.core.ids import utcnow
 from app.llm.aliases import FS_CHAT
@@ -442,6 +443,22 @@ def _substance(result: FactCheckResult, language: str) -> str:
             )
         for unverifiable in statement.what_is_unverifiable:
             lines.append(f"  unverifiable: {unverifiable.text}")
+    if result.include_narratives:
+        narrative_lines: list[str] = []
+        for statement in result.statements:
+            if statement.layer is not StatementLayer.NARRATIVE or statement.narrative is None:
+                continue
+            narrative_lines.append(f"  {statement.id}: {statement.text}")
+            narrative_lines.append(
+                f"    framing: {statement.narrative.framing_summary} "
+                f"(pattern: {statement.narrative.pattern or 'none'})"
+            )
+            for omitted in statement.narrative.missing_context:
+                narrative_lines.append(f"    omitted: {omitted}")
+        if narrative_lines:
+            lines.append("")
+            lines.append("NARRATIVES (framing analysis; no verdict):")
+            lines.extend(narrative_lines)
     if result.argument_issues:
         lines.append("")
         lines.append("PATTERNS:")
@@ -550,6 +567,19 @@ def _template_text(result: FactCheckResult, language: str) -> str:
             for unverifiable in statement.what_is_unverifiable:
                 block.append(f"- {unverifiable.text}")
         parts.append("\n".join(block))
+    if result.include_narratives:
+        narrative_parts: list[str] = []
+        for statement in result.statements:
+            if statement.layer is not StatementLayer.NARRATIVE or statement.narrative is None:
+                continue
+            block = [f"{statement.text}", statement.narrative.framing_summary]
+            for omitted in statement.narrative.missing_context:
+                block.append(f"- {omitted}")
+            narrative_parts.append("\n".join(block))
+        if narrative_parts:
+            parts.append(
+                "NARRATIVES (framing analysis; no verdict):\n\n" + "\n\n".join(narrative_parts)
+            )
     if result.evidence:
         parts.append(
             f"{fallback_heading('evidence', language)}: "

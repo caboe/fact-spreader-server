@@ -13,6 +13,7 @@ from app.contracts.api import (
     FactCheckResult,
     InputInfo,
     ModerationInfo,
+    NarrativeAnalysis,
     PipelineInfo,
     Provenance,
     Scope,
@@ -22,8 +23,9 @@ from app.contracts.api import (
     WhatIsMissing,
     WhatIsTrue,
 )
-from app.contracts.enums import StatementKind, Verdict
+from app.contracts.enums import StatementKind, StatementLayer, Verdict
 from app.rendering import RenderingService
+from app.rendering.service import _substance, _template_text
 from app.services.moderation import ModerationService
 from app.services.personas import PersonaRegistry
 
@@ -199,3 +201,59 @@ async def test_the_judge_prompt_neutralises_evidence_text_and_keeps_citation_ids
     # the narrative legitimately cites is still visible to the judge.
     assert content.count("</narrative>") == 1
     assert "Allowed evidence ids: ['E1']" in content
+
+
+def _result_with_narrative(include_narratives: bool) -> FactCheckResult:
+    result = _result()
+    narrative_statement = Statement(
+        id="S2",
+        text="Germany works the least.",
+        span=Span(start=41, end=65, text="Germany works the least."),
+        kind=StatementKind.IMPLIED_CONCLUSION,
+        checkworthy=False,
+        scope=Scope(),
+        layer=StatementLayer.NARRATIVE,
+        narrative=NarrativeAnalysis(
+            pattern="composition_effect",
+            framing_summary="Frames Germany as the least-working outlier without separating "
+            "part-time work.",
+            missing_context=["Part-time share in Germany"],
+            evidence=[],
+        ),
+    )
+    return result.model_copy(
+        update={
+            "statements": [*result.statements, narrative_statement],
+            "include_narratives": include_narratives,
+        }
+    )
+
+
+def test_the_substance_section_lists_narratives_without_a_verdict() -> None:
+    """Regression test (D-H): the separate framing section must carry the framing summary and
+    the omitted context but never a verdict word or evidence id."""
+    substance = _substance(_result_with_narrative(include_narratives=True), "en")
+    assert "NARRATIVES (framing analysis; no verdict):" in substance
+    assert "S2: Germany works the least." in substance
+    assert "composition_effect" in substance
+    assert "Part-time share in Germany" in substance
+    narrative_block = substance.split("NARRATIVES", 1)[1].split("EVIDENCE:", 1)[0]
+    assert "verdict:" not in narrative_block
+    assert "[" not in narrative_block
+
+
+def test_the_substance_section_hides_narratives_by_default() -> None:
+    """Default is pure fact analysis: without ``include_narratives`` the framing section and
+    the narrative statement must not appear in the substance at all."""
+    substance = _substance(_result_with_narrative(include_narratives=False), "en")
+    assert "NARRATIVES" not in substance
+    assert "Germany works the least." not in substance
+
+
+def test_the_template_text_keeps_narratives_out_of_the_fact_blocks() -> None:
+    """The deterministic fallback text gets the same separate section, so template output
+    never silently mixes framing analysis into the checked statements."""
+    text = _template_text(_result_with_narrative(include_narratives=True), "en")
+    assert "NARRATIVES (framing analysis; no verdict):" in text
+    assert "Part-time share in Germany" in text
+    assert "Germany works the least." in text

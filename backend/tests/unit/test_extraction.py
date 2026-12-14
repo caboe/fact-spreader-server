@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import pytest
 from app.contracts.api import Scope, Span
-from app.contracts.enums import StatementKind
-from app.pipeline.extraction import LocatedStatement, _dedupe_overlaps, _locate
+from app.contracts.enums import StatementKind, StatementLayer
+from app.pipeline.extraction import (
+    ExtractedStatementOut,
+    ExtractionOutput,
+    LocatedStatement,
+    _dedupe_overlaps,
+    _locate,
+    extract_statements,
+)
 
 
 def statement(start: int, end: int, text: str) -> LocatedStatement:
@@ -49,3 +57,103 @@ def test_overlapping_extractions_keep_the_longer_one() -> None:
     )
     assert len(kept) == 1
     assert kept[0].span.text == text
+
+
+class _StubLLM:
+    """Minimal structured-LLM stand-in returning a fixed extraction output."""
+
+    def __init__(self, output: ExtractionOutput) -> None:
+        self._output = output
+
+    async def chat_structured(self, **_kwargs: object) -> tuple[ExtractionOutput, None]:
+        return self._output, None
+
+
+def _valid_narrative_output() -> ExtractionOutput:
+    return ExtractionOutput(
+        statements=[
+            ExtractedStatementOut(
+                text="Germany works the least.",
+                kind="implied_conclusion",
+                checkworthy=True,
+                layer="narrative",
+                narrative={
+                    "pattern": "composition_effect",
+                    "framing_summary": "Frames Germany as the hardest-working-or-least-working "
+                    "outlier without separating part-time work.",
+                    "missing_context": ["Part-time share in Germany"],
+                    "evidence": [],
+                },
+            )
+        ]
+    )
+
+
+async def _extract(output: ExtractionOutput, text: str) -> list[LocatedStatement]:
+    result = await extract_statements(
+        _StubLLM(output),  # type: ignore[arg-type]
+        text=text,
+        language="en",
+        user_id=None,
+        topics=["labor_statistics"],
+        domain_tags=["economics"],
+    )
+    return result.statements
+
+
+@pytest.mark.asyncio
+async def test_a_narrative_statement_is_stored_without_a_checkworthy_core() -> None:
+    """Regression test (D-H): a framing statement must not enter the fact pipeline. The
+    narrative layer forces checkworthy off; the framing analysis is carried along untouched."""
+    located = await _extract(_valid_narrative_output(), "Germany works the least.")
+    assert len(located) == 1
+    item = located[0]
+    assert item.layer is StatementLayer.NARRATIVE
+    assert item.checkworthy is False
+    assert item.kind is StatementKind.IMPLIED_CONCLUSION
+    assert item.narrative is not None
+    assert item.narrative.pattern == "composition_effect"
+    assert item.narrative.framing_summary.strip() != ""
+    assert item.narrative.missing_context == ["Part-time share in Germany"]
+
+
+@pytest.mark.asyncio
+async def test_a_narrative_without_a_framing_summary_is_downgraded_to_a_fact() -> None:
+    """Regression test (D-H): extraction must never fabricate framing content (invariant 1).
+    A narrative candidate with an empty framing summary falls back to a plain fact so the
+    statement stays valid and checkable rather than entering the result half-formed."""
+    output = ExtractionOutput(
+        statements=[
+            ExtractedStatementOut(
+                text="Germany works the least.",
+                kind="fact",
+                checkworthy=True,
+                layer="narrative",
+                narrative={"pattern": None, "framing_summary": "   "},
+            )
+        ]
+    )
+    located = await _extract(output, "Germany works the least.")
+    assert len(located) == 1
+    item = located[0]
+    assert item.layer is StatementLayer.FACT
+    assert item.narrative is None
+    assert item.checkworthy is True
+
+
+@pytest.mark.asyncio
+async def test_opinion_kind_stays_never_checkworthy_on_the_fact_layer() -> None:
+    """The pre-existing kind cap still applies: ``opinion`` on the fact layer never becomes
+    checkworthy, so pure evaluative text cannot leak into verification."""
+    output = ExtractionOutput(
+        statements=[
+            ExtractedStatementOut(
+                text="That is simply shameful.",
+                kind="opinion",
+                checkworthy=True,
+            )
+        ]
+    )
+    located = await _extract(output, "That is simply shameful.")
+    assert located[0].layer is StatementLayer.FACT
+    assert located[0].checkworthy is False

@@ -37,7 +37,7 @@ from app.contracts.api import (
     WhatIsTrue,
     WhatIsUnverifiable,
 )
-from app.contracts.enums import Stance, TurnType, Verdict
+from app.contracts.enums import Stance, StatementLayer, TurnType, Verdict
 from app.core.config import Settings
 from app.core.ids import new_id, normalize_text, sha256_text, utcnow
 from app.db.models import (
@@ -105,6 +105,15 @@ class PipelineOutcome:
     no_matching_document: bool = False
 
 
+def _visible_statements(statements: list[Statement], include_narratives: bool) -> list[Statement]:
+    """Rule (D-H): the default result is pure fact analysis, so narrative statements
+    leave it entirely; with ``include_narratives`` they appear in the separate framing
+    section, still without a verdict and without influencing the overall verdict."""
+    if include_narratives:
+        return list(statements)
+    return [s for s in statements if s.layer is not StatementLayer.NARRATIVE]
+
+
 @dataclass
 class _EvidencePool:
     by_hash: dict[str, Evidence] = field(default_factory=dict)
@@ -158,6 +167,7 @@ class CheckPipeline:
         source_size_bytes: int | None = None,
         source_image: bool = False,
         context: list[dict[str, str]] | None = None,
+        include_narratives: bool = False,
         on_statement: Callable[[Statement], Awaitable[None]] | None = None,
     ) -> PipelineOutcome:
         started = utcnow()
@@ -185,6 +195,7 @@ class CheckPipeline:
                 }
             ),
             user_id=user_id,
+            patterns=sorted(self.methodology.patterns),
         )
         if extraction.skipped:
             warnings.append(
@@ -212,6 +223,9 @@ class CheckPipeline:
         for index, located in enumerate(extraction.statements, start=1):
             statement_id = f"S{index}"
             if not located.checkworthy:
+                # Narrative-layer statements take the same path: stored bare, no
+                # retrieval, no verification, no verdict. They never enter the
+                # overall verdict or the gate.
                 statements.append(
                     Statement(
                         id=statement_id,
@@ -224,9 +238,13 @@ class CheckPipeline:
                         scope=located.scope,
                         topics=located.topics,
                         domain_tags=located.domain_tags,
+                        layer=located.layer,
+                        narrative=located.narrative,
                     )
                 )
-                if on_statement is not None:
+                if on_statement is not None and (
+                    include_narratives or statements[-1].layer is not StatementLayer.NARRATIVE
+                ):
                     await on_statement(statements[-1])
                 continue
             any_checkworthy = True
@@ -445,7 +463,12 @@ class CheckPipeline:
             response_language=decision.response,
             overall_verdict=overall,
             overall_explanation=explanation,
-            statements=statements,
+            # Default (include_narratives=False) is pure fact analysis: narrative
+            # statements leave the result entirely. True includes them in the
+            # separate framing section; they still carry no verdict and never
+            # influence the overall verdict or the gate.
+            include_narratives=include_narratives,
+            statements=_visible_statements(statements, include_narratives),
             evidence=evidence,
             contradictions=contradictions,
             argument_issues=_dedupe_issues(argument_issues),
@@ -542,6 +565,8 @@ class CheckPipeline:
             scope=located.scope,
             topics=located.topics,
             domain_tags=located.domain_tags,
+            layer=located.layer,
+            narrative=located.narrative,
             verdict=gate.verdict,
             verdict_rationale=proposal.rationale,
             evidence_links=links,

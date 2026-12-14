@@ -13,8 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.contracts.api import Scope, Span, TimeScope
-from app.contracts.enums import StatementKind
+from app.contracts.api import NarrativeAnalysis, Scope, Span, TimeScope
+from app.contracts.enums import StatementKind, StatementLayer
 from app.llm.aliases import FS_EXTRACT
 from app.llm.client import StructuredLLM
 from app.llm.prompt_safety import neutralise_tags
@@ -39,11 +39,21 @@ class _ScopeOut(BaseModel):
     quoted_source: str | None = None
 
 
+class _NarrativeOut(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    pattern: str | None = None
+    framing_summary: str = ""
+    missing_context: list[str] = Field(default_factory=list)
+    evidence: list[str] = Field(default_factory=list)
+
+
 class ExtractedStatementOut(BaseModel):
     model_config = ConfigDict(extra="ignore")
     text: str
     kind: Literal["fact", "opinion", "rhetoric", "implied_conclusion", "normative"] = "fact"
     checkworthy: bool = True
+    layer: Literal["fact", "narrative"] = "fact"
+    narrative: _NarrativeOut | None = None
     relevance: float = 0.5
     scope: _ScopeOut = Field(default_factory=_ScopeOut)
     topics: list[str] = Field(default_factory=list)
@@ -69,6 +79,8 @@ class LocatedStatement:
     domain_tags: list[str]
     keywords_high: list[str]
     keywords_low: list[str]
+    layer: StatementLayer = StatementLayer.FACT
+    narrative: NarrativeAnalysis | None = None
 
 
 @dataclass
@@ -97,6 +109,16 @@ Rules:
 - A vague or under-specified empirical claim is still checkworthy. Do not turn a factual
   assertion into opinion merely because it lacks detail; verification decides whether the
   corpus can settle it.
+- "layer": "fact" (the statement is analysed as fact) or "narrative" (the statement is
+  opinion, framing or a conclusion the text invites without a checkable core). A narrative
+  statement is never checkworthy and never gets a verdict. A checkable fact WITH an
+  interpretive overlay is split into its fact statement (layer "fact") and its framing
+  statement (layer "narrative"); never fold the interpretation into the fact.
+- For layer "narrative", fill "narrative": "pattern" (one of the known argument-pattern ids
+  when it fits, else null), "framing_summary" (what the framing assumes or omits; required,
+  non-empty), "missing_context" (omitted facts that would change the reading) and
+  "evidence" (nothing - narrative statements are analysed without retrieval). For layer
+  "fact", "narrative" is null.
 - Extract scope: subject, predicate, geography, time period (ISO dates when the text gives
   them, plus the raw wording), population and any quoted source.
 - "topics" uses the supplied topic ids when they fit; otherwise [].
@@ -114,6 +136,7 @@ async def extract_statements(
     topics: list[str],
     domain_tags: list[str],
     user_id: str | None,
+    patterns: list[str] | None = None,
     context: str | None = None,
 ) -> ExtractionResult:
     messages = [
@@ -126,6 +149,7 @@ async def extract_statements(
                 f"Input language: {language}\n"
                 f"Known topics: {topics}\n"
                 f"Known domains: {domain_tags}\n"
+                f"Known argument patterns: {patterns or []}\n"
                 + (
                     f"<context>\n{neutralise_tags(context, ('input', 'context'))}\n</context>\n"
                     if context
@@ -157,10 +181,32 @@ async def extract_statements(
             continue
         start, end = found
         kind = StatementKind(item.kind)
-        checkworthy = item.checkworthy and kind in {
-            StatementKind.FACT,
-            StatementKind.IMPLIED_CONCLUSION,
-        }
+        layer = StatementLayer(item.layer)
+        narrative: NarrativeAnalysis | None = None
+        if layer is StatementLayer.NARRATIVE:
+            # Code is the trust boundary: a narrative classification without a framing
+            # summary cannot be rendered and would violate the Statement contract, so
+            # the statement falls back to the fact layer (still never checkworthy for
+            # opinion/rhetoric/normative kinds).
+            candidate = item.narrative
+            if candidate is not None and candidate.framing_summary.strip():
+                narrative = NarrativeAnalysis(
+                    pattern=candidate.pattern.strip() or None if candidate.pattern else None,
+                    framing_summary=candidate.framing_summary.strip(),
+                    missing_context=list(candidate.missing_context),
+                    evidence=list(candidate.evidence),
+                )
+            else:
+                layer = StatementLayer.FACT
+        checkworthy = (
+            item.checkworthy
+            and layer is StatementLayer.FACT
+            and kind
+            in {
+                StatementKind.FACT,
+                StatementKind.IMPLIED_CONCLUSION,
+            }
+        )
         scope = Scope(
             subject=item.scope.subject,
             predicate=item.scope.predicate,
@@ -189,6 +235,8 @@ async def extract_statements(
                 domain_tags=item.domain_tags,
                 keywords_high=item.keywords_high,
                 keywords_low=item.keywords_low,
+                layer=layer,
+                narrative=narrative,
             )
         )
     result.statements = _dedupe_overlaps(located)

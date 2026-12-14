@@ -262,6 +262,8 @@ async def _cold_preliminary(
                     scope=located.scope,
                     topics=located.topics,
                     domain_tags=located.domain_tags,
+                    layer=located.layer,
+                    narrative=located.narrative,
                 )
             )
     if not statements:

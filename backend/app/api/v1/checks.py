@@ -270,6 +270,7 @@ async def create_check(
         persona_id=body.persona_id,
         render_model_id=body.render_model_id,
         output_format=body.output_format.value,
+        include_narratives=body.include_narratives,
     )
     if body.fast:
         if job_row.state == JobState.DONE.value and job_row.result_id:

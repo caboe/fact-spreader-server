@@ -210,6 +210,7 @@ async def create_check_job(
     persona_id: str | None = None,
     render_model_id: str | None = None,
     output_format: str = "substance",
+    include_narratives: bool = False,
     render_max_tokens: int = 8000,
     render_temperature: float = 0.4,
     source_url: str | None = None,
@@ -237,6 +238,7 @@ async def create_check_job(
         "persona_id": persona_id,
         "render_model_id": render_model_id,
         "output_format": output_format,
+        "include_narratives": include_narratives,
         "render_max_tokens": render_max_tokens,
         "render_temperature": render_temperature,
         "source_url": source_url,
@@ -339,6 +341,7 @@ async def run_check_job(
         source_size_bytes=payload.get("source_size_bytes"),
         source_image=bool(payload.get("source_image")),
         context=payload.get("context") or None,
+        include_narratives=bool(payload.get("include_narratives")),
         on_statement=on_statement,
     )
     result = outcome.result
