@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.9.0] - 2026-12-14
 
 The web application follows the v1.0 design requirements: a light, editorial design system
 with a shared application shell, self-hosted fonts and a redesigned editorial queue. The
