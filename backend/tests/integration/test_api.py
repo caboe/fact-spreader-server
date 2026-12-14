@@ -85,6 +85,7 @@ async def _seed_review_document(
     title: str = "Review fixture",
     publisher: str = "Test Publisher",
     source_quality: str = "D",
+    warnings: list[dict[str, str]] | None = None,
 ) -> str:
     """A review-queue document in a chosen lifecycle state, outside the corpus rules."""
     async with app.state.db.session_factory() as session:
@@ -109,6 +110,7 @@ async def _seed_review_document(
             origin_document_id=document_id,
             content_hash=f"sha256:{document_id}",
             state=state,
+            warnings=warnings or [],
             version=1,
             approved_at=now,
             deleted=False,
@@ -1593,6 +1595,75 @@ async def test_review_queue_ready_filter_includes_parsed_documents(
     assert response.status_code == 200, response.text
     returned = {item["id"] for item in response.json()["data"]}
     assert {ready_id, parsed_id} <= returned
+
+
+@pytest.mark.asyncio
+async def test_review_queue_filters_warning_codes_for_the_list_and_bulk_selection(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A warning-type filter covers full warning objects and every matching queue action."""
+    title = "Warning type fixture"
+    license_id = await _seed_review_document(
+        app,
+        state="warning",
+        title=f"{title} license",
+        warnings=[{"code": "license_missing", "message": "No license is recorded."}],
+    )
+    parse_id = await _seed_review_document(
+        app,
+        state="warning",
+        title=f"{title} parse",
+        warnings=[{"code": "parse_warning", "message": "Check the extracted text."}],
+    )
+    both_id = await _seed_review_document(
+        app,
+        state="warning",
+        title=f"{title} both",
+        warnings=[
+            {"code": "license_missing", "message": "No license is recorded."},
+            {"code": "parse_warning", "message": "Check the extracted text."},
+        ],
+    )
+    await _seed_review_document(
+        app,
+        state="ready",
+        title=f"{title} ready",
+        warnings=[{"code": "license_missing", "message": "No license is recorded."}],
+    )
+
+    response = await client.get(
+        "/v1/review/queue",
+        params={"state": "warning", "q": title, "warning_code": "license_missing"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert {item["id"] for item in body["data"]} == {license_id, both_id}
+    assert body["total"] == 2
+    assert body["returned"] == 2
+    assert body["has_more"] is False
+
+    other = await client.get(
+        "/v1/review/queue",
+        params={"state": "warning", "q": title, "warning_code": "parse_warning"},
+    )
+    assert other.status_code == 200, other.text
+    assert {item["id"] for item in other.json()["data"]} == {parse_id, both_id}
+
+    preview = await client.post(
+        "/v1/documents/delete",
+        json={
+            "filters": {
+                "state": "warning",
+                "q": title,
+                "warning_code": "license_missing",
+            },
+            "dry_run": True,
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["matched"] == 2
+    assert preview.json()["eligible"] == 2
+    assert preview.json()["deleted"] == 0
 
 
 @pytest.mark.asyncio

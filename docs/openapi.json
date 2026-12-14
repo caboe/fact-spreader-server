@@ -7631,6 +7631,18 @@
               }
             ],
             "title": "State"
+          },
+          "warning_code": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Code"
           }
         },
         "title": "ReviewQueueFilters",
@@ -25403,6 +25415,23 @@
                 }
               ],
               "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "warning_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Warning Code"
             }
           },
           {

@@ -56,6 +56,7 @@
   let progressTimer: ReturnType<typeof setInterval> | null = null;
   let filters = $state({
     state: '',
+    warning_code: '',
     q: '',
     source_quality: '',
     publisher: '',
@@ -83,6 +84,31 @@
   let withdrawReason = $state('');
 
   const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
+  /** Stored document-warning codes offered by the editorial warning-type filter. */
+  const DOCUMENT_WARNING_CODES = [
+    'duplicate_suspected',
+    'federation_auto_refused',
+    'federation_content_mismatch',
+    'federation_content_too_large',
+    'federation_excerpt_fallback',
+    'federation_no_content',
+    'federation_version_conflict',
+    'injection_suspected',
+    'license_missing',
+    'low_source_grade',
+    'ocr_transcription',
+    'parse_warning',
+    'retry_unavailable',
+    'summary_consistency_failed',
+    'summary_unavailable',
+    'unsupported_language',
+    'zip_sanitized',
+  ];
+  const warningTypeOptions = $derived(
+    [...DOCUMENT_WARNING_CODES].sort((left, right) =>
+      warningLabel(tr, left).localeCompare(warningLabel(tr, right)),
+    ),
+  );
   // Mirrors the server rule: a submission that never entered the corpus may be deleted;
   // from approval on the document can be citable and must be withdrawn instead.
   const DELETABLE_STATES = [
@@ -260,10 +286,13 @@
     const state = COUNT_FILTERS[key];
     if (!state) return;
     filters.state = state;
+    filters.warning_code = '';
     await loadQueue();
   }
 
   async function loadQueue(): Promise<void> {
+    // Every state-switch entry point funnels through here; never keep a hidden code filter.
+    if (filters.state !== 'warning') filters.warning_code = '';
     try {
       const result = await listReviewQueue({ ...filters, limit: 200 });
       queue = result.data;
@@ -284,6 +313,7 @@
   function resetFilters(): void {
     filters = {
       state: '',
+      warning_code: '',
       q: '',
       source_quality: '',
       publisher: '',
@@ -605,6 +635,9 @@
   function matchingFilters(): ReviewQueueFiltersPayload {
     const payload: ReviewQueueFiltersPayload = {};
     if (filters.state) payload.state = filters.state;
+    if (filters.state === 'warning' && filters.warning_code) {
+      payload.warning_code = filters.warning_code;
+    }
     if (filters.q) payload.q = filters.q;
     if (filters.source_quality) payload.source_quality = filters.source_quality;
     if (filters.publisher) payload.publisher = filters.publisher;
@@ -1074,6 +1107,17 @@
               <option value="withdrawn">{tr('editorial.filter_withdrawn')}</option>
             </select>
           </label>
+          {#if filters.state === 'warning'}
+            <label class="field">
+              <span class="field-label">{tr('editorial.filter_warning_type')}</span>
+              <select class="control" bind:value={filters.warning_code} onchange={loadQueue}>
+                <option value="">{tr('editorial.filter_any_warning_type')}</option>
+                {#each warningTypeOptions as code}
+                  <option value={code}>{warningLabel(tr, code)}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
           <label class="field">
             <span class="field-label">{tr('editorial.source_quality')}</span>
             <select class="control" bind:value={filters.source_quality} onchange={loadQueue}>

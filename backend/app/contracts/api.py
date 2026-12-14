@@ -1484,6 +1484,7 @@ class ReviewQueueFilters(ApiModel):
     """
 
     state: str | None = None
+    warning_code: str | None = Field(default=None, max_length=100)
     q: str | None = None
     source_quality: str | None = None
     publisher: str | None = None

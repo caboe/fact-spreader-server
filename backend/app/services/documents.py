@@ -1022,6 +1022,10 @@ def review_queue_statement(filters: ReviewQueueFilters) -> Select[Document]:
         statement = statement.where(
             Document.state.in_(["received", "ready", "warning", "parsed", "duplicate"])
         )
+    if filters.warning_code:
+        # JSONB containment matches a complete warning even though each object also has
+        # a message. The same predicate backs the visible queue and bulk selections.
+        statement = statement.where(Document.warnings.contains([{"code": filters.warning_code}]))
     if filters.q:
         needle = f"%{filters.q.strip()}%"
         statement = statement.where(

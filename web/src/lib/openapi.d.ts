@@ -4840,6 +4840,8 @@ export interface components {
             source_quality?: string | null;
             /** State */
             state?: string | null;
+            /** Warning Code */
+            warning_code?: string | null;
         };
         /** ReviewQueueResponse */
         ReviewQueueResponse: {
@@ -18836,6 +18838,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: string | null;
+                warning_code?: string | null;
                 q?: string | null;
                 source_quality?: string | null;
                 publisher?: string | null;

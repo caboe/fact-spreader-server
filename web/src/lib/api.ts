@@ -582,6 +582,7 @@ export interface ReviewQueue {
 
 export interface ReviewQueueFilters {
   state?: string;
+  warning_code?: string;
   q?: string;
   source_quality?: string;
   publisher?: string;
@@ -595,6 +596,7 @@ export interface ReviewQueueFilters {
 /** The filter body of a filtered bulk action; empty values must be omitted. */
 export type ReviewQueueFiltersPayload = {
   state?: string;
+  warning_code?: string;
   q?: string;
   source_quality?: string;
   publisher?: string;

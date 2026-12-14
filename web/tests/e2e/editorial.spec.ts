@@ -213,6 +213,7 @@ async function mockApi(
   qualityCalls: Record<string, unknown>[];
   deleteCalls: Record<string, unknown>[];
   queueStates: string[];
+  queueWarningCodes: string[];
   restarts: string[];
 }> {
   const approvals: string[] = [];
@@ -221,6 +222,7 @@ async function mockApi(
   const qualityCalls: Record<string, unknown>[] = [];
   const deleteCalls: Record<string, unknown>[] = [];
   const queueStates: string[] = [];
+  const queueWarningCodes: string[] = [];
   const restarts: string[] = [];
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
@@ -241,9 +243,19 @@ async function mockApi(
     });
   });
   await page.route('**/v1/review/queue**', (route) => {
-    const state = new URL(route.request().url()).searchParams.get('state') ?? '';
+    const search = new URL(route.request().url()).searchParams;
+    const state = search.get('state') ?? '';
+    const warningCode = search.get('warning_code') ?? '';
     queueStates.push(state);
-    const data = state === 'indexing' ? [INDEXING_DOC] : queueDocs;
+    queueWarningCodes.push(warningCode);
+    const stateData = state === 'indexing' ? [INDEXING_DOC] : queueDocs;
+    const data = warningCode
+      ? stateData.filter((item) =>
+          (item.warnings as { code: string }[] | undefined)?.some(
+            (warning) => warning.code === warningCode,
+          ),
+        )
+      : stateData;
     const total = options.total ?? data.length;
     return route.fulfill({
       status: 200,
@@ -449,7 +461,16 @@ async function mockApi(
       }),
     }),
   );
-  return { approvals, patched, qualities, qualityCalls, deleteCalls, queueStates, restarts };
+  return {
+    approvals,
+    patched,
+    qualities,
+    qualityCalls,
+    deleteCalls,
+    queueStates,
+    queueWarningCodes,
+    restarts,
+  };
 }
 
 test('a directly approved document names its method and stays withdrawable', async ({ page }) => {
@@ -675,6 +696,64 @@ test('the queue shows no all-matching controls when every match is loaded', asyn
   await expect(page.getByText(/on this page are selected/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /matching documents/ })).toHaveCount(0);
   await expect(page.locator('.select-row input[type="checkbox"]')).toBeChecked();
+});
+
+test('an editor filters warnings by type and keeps that filter in bulk actions', async ({ page }) => {
+  const licenseDoc = {
+    ...WARNING_DOC,
+    warnings: [{ code: 'license_missing', message: 'No license is recorded.' }],
+  };
+  const parseDoc = {
+    ...PRESELECTED_DOC,
+    state: 'warning',
+    warnings: [{ code: 'parse_warning', message: 'Check the extracted text.' }],
+    approval_preselected: false,
+  };
+  const calls = await mockApi(page, [licenseDoc, parseDoc], {
+    total: 2,
+    filteredDelete: { matched: 2, eligible: 2 },
+  });
+  await page.goto('/editorial');
+
+  await expect(page.getByLabel('Warning type')).toHaveCount(0);
+  await page.getByLabel('Show').selectOption('warning');
+  const warningType = page.getByLabel('Warning type');
+  await expect(warningType).toBeVisible();
+  await expect(warningType).toHaveValue('');
+  await expect(warningType.locator('option[value="license_missing"]')).toHaveText(
+    'Licence missing',
+  );
+
+  await warningType.selectOption('license_missing');
+  await expect.poll(() => calls.queueWarningCodes.at(-1)).toBe('license_missing');
+  await expect(page.getByRole('button', { name: /Housing costs and inflation/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Vacancy rates in Berlin/ })).toHaveCount(0);
+
+  await page.getByLabel('Select all on this page').check();
+  await page.getByRole('button', { name: 'Select all 2 matching documents.' }).click();
+  await page.getByRole('button', { name: /Delete selected/ }).click();
+  const deleteDialog = page.locator('dialog.confirm-dialog');
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: '2 documents deleted, 0 skipped.' }),
+  ).toBeVisible();
+
+  expect(calls.deleteCalls).toHaveLength(2);
+  for (const call of calls.deleteCalls) {
+    expect(call.filters).toEqual({ state: 'warning', warning_code: 'license_missing' });
+  }
+
+  await page.getByLabel('Show').selectOption('ready');
+  await expect(warningType).toHaveCount(0);
+  await page.getByLabel('Show').selectOption('warning');
+  await expect(warningType).toBeVisible();
+  await expect(warningType).toHaveValue('');
+
+  await warningType.selectOption('license_missing');
+  await page.getByRole('button', { name: 'Show failed' }).click();
+  await expect(warningType).toHaveCount(0);
+  await expect.poll(() => calls.queueWarningCodes.at(-1)).toBe('');
 });
 
 test('the count cards filter the queue and the indexing progress is visible', async ({ page }) => {

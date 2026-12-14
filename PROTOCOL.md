@@ -1698,7 +1698,9 @@ acts on the rest of a filtered set through a filtered bulk action (§8.8), not b
 Filters: `state` (default: pending, which includes `received`, `ready`, `warning`, `parsed`
 and `duplicate`; `all` for every state), `q` (title, publisher or URL), `source_quality`
 (`A`–`D`), `publisher`, `language`, `origin` (`local` or `imported`), `published_from`,
-`published_to`. `state=ready` returns both `ready` and `parsed`, matching the Ready counter.
+`published_to` and `warning_code`. The last filter matches documents whose `warnings`
+contain the stable warning code; the SPA shows its **Warning type** dropdown only with
+`state=warning`. `state=ready` returns both `ready` and `parsed`, matching the Ready counter.
 `counts` includes `indexing` and `failed`; indexing progress is `indexed / (approved +
 indexing + indexed)`. Documents without warnings are flagged `approval_preselected = true`;
 documents with warnings are not.

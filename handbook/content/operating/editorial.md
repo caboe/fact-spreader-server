@@ -40,6 +40,7 @@ The filters narrow the list:
 | Filter | Values |
 | --- | --- |
 | **Show** | `Pending` (the default: received, ready, with warnings, parsed and duplicate), `All states`, or one state |
+| **Warning type** | one warning code or **All warning types**; visible only when **Show** is **With warnings** |
 | **Search** | title, publisher or URL |
 | **Source quality** | A, B, C or D |
 | **Publisher** | free text |
@@ -48,7 +49,9 @@ The filters narrow the list:
 
 Below 640 px the filter panel is collapsed behind the **Search and filters** toggle; from
 640 px it is always visible, and from 1024 px it is the left rail of the page. **Reset**
-clears the search text and every filter and returns the list to the pending view.
+clears the search text and every filter and returns the list to the pending view. Leaving
+**With warnings** also clears the warning-type selection, so a hidden filter never narrows
+another state.
 
 The document list heading shows **Documents (n)** for the rows on the page and the matching
 result count on the right. When more documents match the filters than the page shows, a
