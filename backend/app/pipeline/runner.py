@@ -28,6 +28,7 @@ from app.contracts.api import (
     FactCheckResult,
     InputInfo,
     ModerationInfo,
+    NarrativeAnalysis,
     PipelineInfo,
     Provenance,
     SourceQualityBasis,
@@ -112,6 +113,70 @@ def _visible_statements(statements: list[Statement], include_narratives: bool) -
     if include_narratives:
         return list(statements)
     return [s for s in statements if s.layer is not StatementLayer.NARRATIVE]
+
+
+def _ground_narrative(
+    narrative: NarrativeAnalysis,
+    *,
+    methodology: Methodology,
+    topics: list[str],
+    language: str,
+    evidence_ids: set[str],
+) -> NarrativeAnalysis:
+    """Ground a narrative statement's framing analysis in code (registry rule 5).
+
+    This is the final authority behind the extraction prompt's known ids: an
+    unknown ``pattern`` is dropped (set to ``None``) rather than stored, the
+    pattern's ``related_confounders`` are resolved against the methodology
+    checklists and folded into ``missing_context``, and ``evidence`` is
+    intersected with the evidence ids the check actually produced (rule 5:
+    narrative evidence must be a subset of the result evidence ids). Pure and
+    stateless: no LLM call, no corpus retrieval. The same-check fact statements
+    are already in the result; the confounder hints come from the registry, not
+    from new retrieval — the Phase 2 retrieval decision (D-I).
+
+    Routed checklists win: confounders are looked up in the narrative's routed
+    topics first (``topics``/``domain_tags``), then in every other checklist.
+    The hint folded into ``missing_context`` is the German checklist phrase for
+    a German response, otherwise the confounder label; an entry that already
+    covers the hint (substring either way) is not duplicated.
+    """
+    pattern = narrative.pattern
+    if pattern is not None and pattern not in methodology.patterns:
+        pattern = None
+    missing_context = list(narrative.missing_context)
+    if pattern is not None:
+        related = methodology.patterns[pattern].get("related_confounders")
+        if isinstance(related, list):
+            by_id: dict[str, Confounder] = {}
+            routed = [methodology.checklists[t] for t in topics if t in methodology.checklists]
+            rest = [
+                checklist
+                for topic, checklist in methodology.checklists.items()
+                if topic not in topics
+            ]
+            for checklist in [*routed, *rest]:
+                for confounder in checklist.confounders:
+                    by_id.setdefault(confounder.id, confounder)
+            for confounder_id in related:
+                related_confounder = by_id.get(str(confounder_id))
+                if related_confounder is None:
+                    continue
+                hint = (
+                    related_confounder.retrieval_hint_de
+                    if language == "de" and related_confounder.retrieval_hint_de
+                    else related_confounder.label
+                )
+                lowered = hint.lower()
+                if not any(
+                    lowered in entry.lower() or entry.lower() in lowered
+                    for entry in missing_context
+                ):
+                    missing_context.append(hint)
+    evidence = [item for item in narrative.evidence if item in evidence_ids]
+    return narrative.model_copy(
+        update={"pattern": pattern, "missing_context": missing_context, "evidence": evidence}
+    )
 
 
 @dataclass
@@ -225,7 +290,19 @@ class CheckPipeline:
             if not located.checkworthy:
                 # Narrative-layer statements take the same path: stored bare, no
                 # retrieval, no verification, no verdict. They never enter the
-                # overall verdict or the gate.
+                # overall verdict or the gate. Their framing analysis is grounded
+                # here in code (registry rule 5): unknown pattern ids are dropped
+                # and the pattern's related confounders are folded into
+                # missing_context from the methodology checklists.
+                narrative = located.narrative
+                if located.layer is StatementLayer.NARRATIVE and narrative is not None:
+                    narrative = _ground_narrative(
+                        narrative,
+                        methodology=self.methodology,
+                        topics=located.topics or self._infer_topics(located.domain_tags),
+                        language=decision.response,
+                        evidence_ids=set(pool.by_id),
+                    )
                 statements.append(
                     Statement(
                         id=statement_id,
@@ -239,7 +316,7 @@ class CheckPipeline:
                         topics=located.topics,
                         domain_tags=located.domain_tags,
                         layer=located.layer,
-                        narrative=located.narrative,
+                        narrative=narrative,
                     )
                 )
                 if on_statement is not None and (

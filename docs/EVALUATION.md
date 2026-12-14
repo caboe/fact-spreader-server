@@ -86,6 +86,12 @@ comparison in DECISIONS.md D68 was measured that way.
 - accuracy over all cases;
 - per-verdict precision, recall and F1, and macro-F1 over the seven verdicts;
 - misleadingness recall (recall for `true_but_misleading`);
+- narrative metrics over the cases carrying an `expected_narrative` gold label:
+  pattern hit rate (any predicted narrative names the gold pattern), layer hit
+  rate (any predicted statement is on the narrative layer), and missing-context
+  coverage (a gold entry counts as covered when some predicted entry contains
+  every gold token). Predictions that predate narrative recording carry no
+  statements and report the metrics as "not recorded" rather than failing;
 - gate-downgrade rate (share of results with any downgraded statement);
 - consistency-fallback rate over results that have a rendering (n/a in fast mode);
 - latency p50/p95;

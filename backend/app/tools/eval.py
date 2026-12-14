@@ -47,6 +47,11 @@ class Case:
     flags: frozenset[str]
     domain: str = ""
     note: str = ""
+    # Optional gold narrative labels (docs/PLAN_NARRATIVE_STATEMENTS.md Phase 2):
+    # the framing the claim is expected to carry, when the case authors one.
+    expected_layer: str | None = None
+    expected_pattern: str | None = None
+    expected_missing_context: tuple[str, ...] = ()
 
 
 def load_cases(path: Path) -> list[Case]:
@@ -67,6 +72,24 @@ def load_cases(path: Path) -> list[Case]:
         unknown = flags - set(REQUIRED_FLAGS)
         if unknown:
             _fail(f"line {number} has unknown flags {sorted(unknown)}")
+        narrative = raw.get("expected_narrative")
+        expected_layer: str | None = None
+        expected_pattern: str | None = None
+        expected_missing_context: tuple[str, ...] = ()
+        if narrative is not None:
+            if not isinstance(narrative, dict):
+                _fail(f"line {number} has expected_narrative that is not an object")
+            expected_layer = str(narrative.get("layer") or "narrative")
+            if expected_layer != "narrative":
+                _fail(f"line {number} has unknown expected_narrative layer {expected_layer!r}")
+            pattern = narrative.get("pattern")
+            if not isinstance(pattern, str) or not pattern:
+                _fail(f"line {number} has expected_narrative without a pattern")
+            expected_pattern = pattern
+            missing = narrative.get("missing_context") or []
+            if not isinstance(missing, list) or not all(isinstance(item, str) for item in missing):
+                _fail(f"line {number} has expected_narrative missing_context not a list of str")
+            expected_missing_context = tuple(missing)
         cases.append(
             Case(
                 id=str(raw.get("id") or ""),
@@ -75,6 +98,9 @@ def load_cases(path: Path) -> list[Case]:
                 flags=flags,
                 domain=str(raw.get("domain") or ""),
                 note=str(raw.get("note") or ""),
+                expected_layer=expected_layer,
+                expected_pattern=expected_pattern,
+                expected_missing_context=expected_missing_context,
             )
         )
     if not cases:
@@ -126,6 +152,16 @@ def _f1(precision: float, recall: float) -> float:
     if precision + recall == 0:
         return 0.0
     return 2 * precision * recall / (precision + recall)
+
+
+def _tokens(text: str) -> frozenset[str]:
+    """Lowercased word tokens of a missing-context entry, for gold coverage matching."""
+    # Edge punctuation stripped from tokens: ASCII marks and the German/
+    # French quote and dash characters, written as escapes for RUF001.
+    strip_chars = ".,;:!?()[]{}\"'\u00ab\u00bb\u201c\u201d\u201e\u2014\u2013-"
+    return frozenset(
+        stripped.lower() for token in text.split() if (stripped := token.strip(strip_chars))
+    )
 
 
 def observed_gate_min_qualities(predictions: dict[str, dict[str, Any]]) -> list[str]:
@@ -217,6 +253,61 @@ def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str
     macro_f1 = statistics.fmean(float(per_class[verdict]["f1"]) for verdict in VERDICTS)
     cost = sum(float(prediction.get("cost_usd") or 0.0) for prediction in predictions.values())
     gate_min_qualities = observed_gate_min_qualities(predictions)
+
+    # Narrative gold labels (Phase 2): a case with ``expected_pattern`` expects
+    # a narrative-layer statement carrying that pattern, with the gold
+    # missing-context entries covered by the predicted entries (token-subset,
+    # case-insensitive — a predicted entry covers a gold entry when it contains
+    # every gold token). The recorded Phase 9 baseline predates the narrative
+    # fields, so its predictions carry no ``narratives`` key at all: for those
+    # predictions the narrative metrics read None ("not recorded") instead of
+    # failing, which keeps ``make eval-recorded`` green on the committed
+    # baseline. Only a live run under ``include_narratives`` records them.
+    narrative_gold = [case for case in cases if case.expected_pattern is not None]
+    narrative_scored = [
+        case for case in narrative_gold if isinstance(predictions[case.id].get("narratives"), list)
+    ]
+    pattern_hits = 0
+    layer_hits = 0
+    context_hits = 0
+    for case in narrative_scored:
+        predicted = predictions[case.id]["narratives"]
+        if any(
+            isinstance(item, dict) and item.get("pattern") == case.expected_pattern
+            for item in predicted
+        ):
+            pattern_hits += 1
+        if any(isinstance(item, dict) and item.get("layer") == "narrative" for item in predicted):
+            layer_hits += 1
+        predicted_context = [
+            str(entry)
+            for item in predicted
+            if isinstance(item, dict)
+            for entry in (item.get("missing_context") or [])
+        ]
+        gold_covered = True
+        for gold_entry in case.expected_missing_context:
+            gold_tokens = _tokens(gold_entry)
+            if not gold_tokens:
+                continue
+            if not any(gold_tokens <= _tokens(entry) for entry in predicted_context):
+                gold_covered = False
+                break
+        if gold_covered:
+            context_hits += 1
+    if narrative_gold:
+        if narrative_scored:
+            narrative: dict[str, Any] = {
+                "cases": len(narrative_scored),
+                "pattern_hit_rate": round(pattern_hits / len(narrative_scored), 4),
+                "layer_hit_rate": round(layer_hits / len(narrative_scored), 4),
+                "missing_context_coverage": round(context_hits / len(narrative_scored), 4),
+            }
+        else:
+            narrative = {"cases": 0, "not_recorded": len(narrative_gold)}
+    else:
+        narrative = {"cases": 0}
+
     return {
         "cases": len(cases),
         "no_verdict": len(no_verdict),
@@ -234,6 +325,7 @@ def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str
         "cache_hit_rate": round(cache_hits / len(latencies), 4) if latencies else None,
         "cost_usd": round(cost, 6),
         "cost_per_check_usd": round(cost / len(predictions), 6),
+        "narrative": narrative,
     }
 
 
@@ -281,6 +373,10 @@ async def _one_case(
                     "input": {"type": "text", "text": case.text},
                     "fast": fast,
                     "mode": "async",
+                    # Live runs record the framing layer too (Phase 2), so the
+                    # narrative gold labels are scored against real pipeline
+                    # output, not a fixture.
+                    "include_narratives": True,
                 },
             )
             if response.status_code not in {429, 502, 503, 504}:
@@ -320,6 +416,16 @@ async def _one_case(
         )
         label = result.get("overall_verdict") if error is None else "failed"
         print(f"  {case.id}: {label} in {latency_ms} ms")
+        narratives = [
+            {
+                "id": str(statement.get("id") or ""),
+                "layer": str(statement.get("layer") or "fact"),
+                "pattern": (statement.get("narrative") or {}).get("pattern"),
+                "missing_context": (statement.get("narrative") or {}).get("missing_context") or [],
+            }
+            for statement in statements
+            if statement.get("layer") == "narrative"
+        ]
         return {
             "id": case.id,
             "expected_verdict": case.expected,
@@ -335,6 +441,7 @@ async def _one_case(
             "gate_min_quality": gate_min_qualities,
             "has_rendering": bool(rendering),
             "consistency_fallback": bool(consistency.get("fallback")),
+            "narratives": narratives,
             "recorded_at": datetime.now(UTC).isoformat(),
             "cost_usd": 0.0,
         }
@@ -493,6 +600,15 @@ def _print_report(metrics: dict[str, Any], coverage: dict[str, Any]) -> None:
     print(f"  latency p50/p95: {metrics['latency_p50_ms']} / {metrics['latency_p95_ms']} ms")
     print(f"  cache hit rate (<1500 ms): {metrics['cache_hit_rate']}")
     print(f"  cost: ${metrics['cost_usd']:.6f} (${metrics['cost_per_check_usd']:.6f}/check)")
+    narrative = metrics.get("narrative") or {}
+    if "not_recorded" in narrative:
+        print(f"  narrative gold cases: {narrative['not_recorded']} (not recorded)")
+    elif narrative.get("cases"):
+        print(
+            "  narrative pattern/layer/context: "
+            f"{narrative['pattern_hit_rate']:.3f} / {narrative['layer_hit_rate']:.3f} / "
+            f"{narrative['missing_context_coverage']:.3f} (n={narrative['cases']})"
+        )
 
 
 def main() -> None:

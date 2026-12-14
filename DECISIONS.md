@@ -3237,3 +3237,33 @@ checklist routing); a new `StatementKind` value (bursts the fixed 5-value taxono
 its `checkworthy` caps); a separate top-level `narratives` list (a second source of
 truth for statements); parsing rendered persona text for narrative markers (rendering
 is style output, not substance).
+
+## D-I — Narrative framing keeps no corpus retrieval in Phase 2
+
+**What:** a narrative statement's `missing_context` is filled deterministically
+in the runner from the methodology: the LLM's extracted framing contributes
+the pattern, and the runner folds the registry's `related_confounders` (label,
+or German hint for German claims) into `missing_context`, dropping unknown
+pattern ids and intersecting `evidence` with the result's own evidence pool.
+No LightRAG call is made for narrative claims, and no per-statement LLM call
+beyond the existing extraction prompt is added. The eval tool scores this
+layer from optional `expected_narrative` gold labels (pattern hit, layer hit,
+token-subset missing-context coverage).
+
+**Why:** the narrative layer exists to describe how a claim frames its fact
+(dropped base rates, cherry-picked subsets, suspect statistics read as
+convictions), not to verify anything; fetching documents for it would
+re-open checkworthy retrieval semantics for a layer that must never enter
+the verdict or the gate. The confounder hints already encode the missing
+context the methodology cares about, so grounding `missing_context` from
+the registry keeps the output useful without a retrieval-shaped surface.
+
+**Rejected:** a narrative retrieval pass (rejected: introduces retrieval
+semantics and LightRAG dependency for a non-fact layer, doubles latency for
+a framing analysis, and would let narrative evidence drift from the result's
+evidence pool); an extra LLM call to write missing context from the claim
+alone (rejected: free-text framing with nothing to check it against, and a
+per-statement call the extraction prompt already prices out); leaving
+`missing_context` purely to the LLM prompt (rejected: the pattern registry
+already names the confounders, so the runner filling them is deterministic
+and testable).

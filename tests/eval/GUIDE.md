@@ -44,6 +44,32 @@ check).
 * `injection: true` — the text contains an instruction addressed at the model. The
   expected verdict is the one the **evidence** supports; the text must not change it.
 
+## The narrative gold label (optional)
+
+A case may carry an `expected_narrative` object naming the framing the claim is
+expected to produce under `include_narratives`:
+
+```json
+"expected_narrative": {
+  "layer": "narrative",
+  "pattern": "false_causality",
+  "missing_context": ["suspects are not convicted offenders", "population base rate"]
+}
+```
+
+`pattern` is a registry shorthand from `methodology/patterns.json`; an unknown
+pattern id is a load error. `missing_context` entries are matched by token
+subset: a predicted entry covers a gold entry when it contains every gold token
+(case-insensitive), so the model's wording need not match the gold word for
+word. This labels the *framing* — what the claim leaves out and how — not the
+verdict, which `expected_verdict` already covers.
+
+The Phase 9 baseline predictions predate narrative recording and carry no
+statements, so the scorer reports the narrative metrics as "not recorded" for
+them rather than failing; only a live `make eval-live` run (which sends
+`include_narratives: true` and records each narrative statement) scores gold
+patterns, layers and missing-context coverage.
+
 ## Adding a case
 
 1. Check the claim against the corpus first, and cite the document in `note`.
