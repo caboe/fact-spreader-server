@@ -53,9 +53,7 @@ def upgrade() -> None:
         "document_bulk_actions",
         ["actor_id", "created_at"],
     )
-    op.create_index(
-        "ix_document_bulk_actions_actor_id", "document_bulk_actions", ["actor_id"]
-    )
+    op.create_index("ix_document_bulk_actions_actor_id", "document_bulk_actions", ["actor_id"])
     op.create_index("ix_document_bulk_actions_status", "document_bulk_actions", ["status"])
     op.create_table(
         "document_bulk_action_items",
@@ -67,9 +65,7 @@ def upgrade() -> None:
         sa.Column("before_value", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("after_value", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("processed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["action_id"], ["document_bulk_actions.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["action_id"], ["document_bulk_actions.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("action_id", "document_id"),
     )
     op.create_index(
@@ -80,13 +76,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(
-        "ix_document_bulk_action_items_pending", table_name="document_bulk_action_items"
-    )
+    op.drop_index("ix_document_bulk_action_items_pending", table_name="document_bulk_action_items")
     op.drop_table("document_bulk_action_items")
     op.drop_index("ix_document_bulk_actions_status", table_name="document_bulk_actions")
     op.drop_index("ix_document_bulk_actions_actor_id", table_name="document_bulk_actions")
-    op.drop_index(
-        "ix_document_bulk_actions_actor_created", table_name="document_bulk_actions"
-    )
+    op.drop_index("ix_document_bulk_actions_actor_created", table_name="document_bulk_actions")
     op.drop_table("document_bulk_actions")
