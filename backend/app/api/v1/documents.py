@@ -19,6 +19,9 @@ from app.contracts.api import (
     BatchResponse,
     BatchRetryRequest,
     BatchSubmitRequest,
+    BulkActionList,
+    BulkActionPreviewRequest,
+    BulkActionView,
     BulkDeleteRequest,
     BulkDeleteResponse,
     BulkQualityRequest,
@@ -55,6 +58,14 @@ from app.services.batches import (
     parse_metadata_sidecar,
     record_failure,
     sanitise_zip,
+)
+from app.services.bulk_actions import (
+    dismiss_bulk_action,
+    get_bulk_action,
+    list_bulk_actions,
+    preview_bulk_action,
+    retry_bulk_action,
+    start_bulk_action,
 )
 from app.services.documents import (
     apply_bulk_delete,
@@ -456,6 +467,67 @@ async def update_document_quality(
         await update_corpus_version(session, instance)
     await session.commit()
     return await _api(session, document, principal)
+
+
+@router.post("/documents/bulk/previews", response_model=BulkActionView, status_code=201)
+async def create_bulk_action_preview(
+    body: BulkActionPreviewRequest,
+    request: Request,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionView:
+    """Freeze a selection for review; this changes no document and writes no audit."""
+    return await preview_bulk_action(
+        session,
+        actor_id=principal.user_id,
+        list_version=request.app.state.publishers.version,
+        request=body,
+    )
+
+
+@router.get("/documents/bulk/actions", response_model=BulkActionList)
+async def get_bulk_actions(
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionList:
+    """The caller's queued, running, paused or failed actions (PROTOCOL §8.8)."""
+    return BulkActionList(data=await list_bulk_actions(session, actor_id=principal.user_id))
+
+
+@router.get("/documents/bulk/actions/{action_id}", response_model=BulkActionView)
+async def read_bulk_action(
+    action_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionView:
+    return await get_bulk_action(session, action_id=action_id, actor_id=principal.user_id)
+
+
+@router.post("/documents/bulk/actions/{action_id}/start", response_model=BulkActionView)
+async def start_bulk_action_route(
+    action_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionView:
+    return await start_bulk_action(session, action_id=action_id, actor_id=principal.user_id)
+
+
+@router.post("/documents/bulk/actions/{action_id}/retry", response_model=BulkActionView)
+async def retry_bulk_action_route(
+    action_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionView:
+    return await retry_bulk_action(session, action_id=action_id, actor_id=principal.user_id)
+
+
+@router.post("/documents/bulk/actions/{action_id}/dismiss", response_model=BulkActionView)
+async def dismiss_bulk_action_route(
+    action_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> BulkActionView:
+    return await dismiss_bulk_action(session, action_id=action_id, actor_id=principal.user_id)
 
 
 @router.post("/documents/quality", response_model=BulkQualityResponse)

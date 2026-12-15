@@ -56,6 +56,55 @@ function document(overrides: Record<string, unknown>) {
   };
 }
 
+interface BulkActionLike {
+  id: string;
+  action: Record<string, unknown>;
+  status: string;
+  mode: string;
+  matched: number;
+  eligible: number;
+  changed: number;
+  skipped: number;
+  failed: number;
+  skipped_reasons: Record<string, number>;
+  filters: Record<string, unknown> | null;
+  error: { code: string; message: string } | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+interface BulkPreviewBody {
+  selector: { document_ids?: string[]; filters?: Record<string, unknown> };
+  action: Record<string, unknown>;
+}
+
+function bulkAction(overrides: Partial<BulkActionLike> = {}): BulkActionLike {
+  const now = '2026-12-15T10:00:00Z';
+  return {
+    id: 'bka_1',
+    action: { kind: 'delete' },
+    status: 'queued',
+    mode: 'background',
+    matched: 10,
+    eligible: 10,
+    changed: 0,
+    skipped: 0,
+    failed: 0,
+    skipped_reasons: {},
+    filters: null,
+    error: null,
+    expires_at: null,
+    created_at: now,
+    updated_at: now,
+    started_at: now,
+    finished_at: null,
+    ...overrides,
+  };
+}
+
 const FIGURE = {
   id: 'fig_1',
   page: 3,
@@ -201,17 +250,23 @@ async function mockApi(
     counts?: Record<string, number>;
     /** Filter-scoped total; defaults to the returned page length (no has_more). */
     total?: number;
-    /** Aggregate outcome of a filtered quality request, shared by dry run and execute. */
-    filteredQuality?: { matched: number; eligible: number; changed?: number; skipped?: number };
-    /** Aggregate outcome of a filtered delete request. */
-    filteredDelete?: { matched: number; eligible: number; deleted?: number; skipped?: number };
+    /** Queued, running, paused or failed actions returned by the durable list. */
+    bulkActions?: BulkActionLike[];
+    /** Override fields of the preview response for one request. */
+    bulkPreview?: (body: BulkPreviewBody, base: BulkActionLike) => Partial<BulkActionLike>;
+    /** Override fields of the start response. */
+    bulkStart?: (preview: BulkActionLike, body: BulkPreviewBody) => Partial<BulkActionLike>;
+    /** Advance a queued or running action on each GET poll. */
+    bulkPoll?: (action: BulkActionLike, pollCount: number) => Partial<BulkActionLike>;
   } = {},
 ): Promise<{
   approvals: string[];
   patched: string[];
   qualities: string[];
-  qualityCalls: Record<string, unknown>[];
-  deleteCalls: Record<string, unknown>[];
+  previewCalls: BulkPreviewBody[];
+  startCalls: string[];
+  retryCalls: string[];
+  dismissCalls: string[];
   queueStates: string[];
   queueWarningCodes: string[];
   restarts: string[];
@@ -219,11 +274,20 @@ async function mockApi(
   const approvals: string[] = [];
   const patched: string[] = [];
   const qualities: string[] = [];
-  const qualityCalls: Record<string, unknown>[] = [];
-  const deleteCalls: Record<string, unknown>[] = [];
+  const previewCalls: BulkPreviewBody[] = [];
+  const startCalls: string[] = [];
+  const retryCalls: string[] = [];
+  const dismissCalls: string[] = [];
   const queueStates: string[] = [];
   const queueWarningCodes: string[] = [];
   const restarts: string[] = [];
+  const actionStore = new Map<string, BulkActionLike>();
+  const previewBodies = new Map<string, BulkPreviewBody>();
+  const pollCounts = new Map<string, number>();
+  const dismissed = new Set<string>();
+  for (const action of options.bulkActions ?? []) actionStore.set(action.id, { ...action });
+  let actionSeq = 0;
+  const nowIso = () => new Date().toISOString();
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
   );
@@ -362,80 +426,139 @@ async function mockApi(
       body: JSON.stringify(base),
     });
   });
-  await page.route(/\/v1\/documents\/quality$/, async (route) => {
-    const requestBody = route.request().postData() ?? '{}';
-    const body = JSON.parse(requestBody) as {
-      document_ids?: string[];
-      filters?: Record<string, unknown>;
-      source_quality?: string;
-      dry_run?: boolean;
-      expected_count?: number;
+  await page.route('**/v1/documents/bulk/previews', async (route) => {
+    const body = JSON.parse(route.request().postData() ?? '{}') as BulkPreviewBody;
+    previewCalls.push(body);
+    const ids = body.selector.document_ids;
+    const matched = ids ? ids.length : (options.total ?? queueDocs.length);
+    const base: BulkActionLike = {
+      id: `bka_${++actionSeq}`,
+      action: body.action,
+      status: 'preview',
+      mode: matched > 200 ? 'background' : 'immediate',
+      matched,
+      eligible: matched,
+      changed: 0,
+      skipped: 0,
+      failed: 0,
+      skipped_reasons: {},
+      filters: body.selector.filters ?? null,
+      error: null,
+      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      created_at: nowIso(),
+      updated_at: nowIso(),
+      started_at: null,
+      finished_at: null,
     };
-    qualities.push(requestBody);
-    qualityCalls.push(body);
-    if (body.filters) {
-      const matched = options.filteredQuality?.matched ?? options.total ?? queueDocs.length;
-      const eligible = options.filteredQuality?.eligible ?? matched;
-      const skipped = options.filteredQuality?.skipped ?? matched - eligible;
+    const preview = { ...base, ...(options.bulkPreview?.(body, base) ?? {}) };
+    actionStore.set(preview.id, preview);
+    previewBodies.set(preview.id, body);
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify(preview),
+    });
+  });
+  await page.route('**/v1/documents/bulk/actions**', async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const url = new URL(request.url());
+    const match = url.pathname.match(
+      /\/v1\/documents\/bulk\/actions(?:\/([^/]+))?(?:\/(start|retry|dismiss))?$/,
+    );
+    const id = match?.[1] ?? '';
+    const suffix = match?.[2] ?? '';
+    if (!id) {
+      if (method === 'GET') {
+        const data = [...actionStore.values()].filter(
+          (item) =>
+            ['queued', 'running', 'paused', 'failed'].includes(item.status) &&
+            !dismissed.has(item.id),
+        );
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ data }),
+        });
+        return;
+      }
+      await route.fulfill({ status: 405, contentType: 'application/json', body: '{}' });
+      return;
+    }
+    const stored = actionStore.get(id);
+    if (!stored) {
       await route.fulfill({
-        status: 200,
+        status: 404,
         contentType: 'application/json',
-        body: JSON.stringify({
-          matched,
-          eligible,
-          changed: body.dry_run ? 0 : (options.filteredQuality?.changed ?? eligible),
-          skipped,
-          skipped_reasons: skipped > 0 ? { invalid_state: skipped } : {},
-          dry_run: Boolean(body.dry_run),
-          results: [],
-        }),
+        body: JSON.stringify({ error: { code: 'not_found', message: 'Not found' } }),
       });
       return;
     }
-    const ids = body.document_ids ?? [];
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        matched: ids.length,
-        eligible: ids.length,
-        changed: ids.length,
-        skipped: 0,
-        skipped_reasons: {},
-        dry_run: false,
-        results: ids.map((document_id) => ({
-          document_id,
-          state: 'approved',
-          source_quality: body.source_quality,
-        })),
-      }),
-    });
-  });
-  await page.route(/\/v1\/documents\/delete$/, async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}') as {
-      document_ids?: string[];
-      filters?: Record<string, unknown>;
-      dry_run?: boolean;
-      expected_count?: number;
-    };
-    deleteCalls.push(body);
-    const matched = options.filteredDelete?.matched ?? options.total ?? queueDocs.length;
-    const eligible =
-      options.filteredDelete?.eligible ?? body.document_ids?.length ?? matched;
-    const skipped = options.filteredDelete?.skipped ?? matched - eligible;
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        matched,
-        eligible,
-        deleted: body.dry_run ? 0 : (options.filteredDelete?.deleted ?? eligible),
-        skipped,
-        skipped_reasons: skipped > 0 ? { invalid_state: skipped } : {},
-        dry_run: Boolean(body.dry_run),
-        results: [],
-      }),
-    });
+    if (suffix === 'start' && method === 'POST') {
+      startCalls.push(id);
+      const body = previewBodies.get(id) ?? { selector: {}, action: stored.action };
+      const immediate = stored.mode === 'immediate';
+      const base: BulkActionLike = {
+        ...stored,
+        status: immediate ? 'completed' : 'queued',
+        changed: immediate ? stored.eligible : 0,
+        skipped: stored.skipped,
+        failed: 0,
+        started_at: nowIso(),
+        finished_at: immediate ? nowIso() : null,
+        updated_at: nowIso(),
+      };
+      const next = { ...base, ...(options.bulkStart?.(stored, body) ?? {}) };
+      actionStore.set(next.id, next);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(next),
+      });
+      return;
+    }
+    if (suffix === 'retry' && method === 'POST') {
+      retryCalls.push(id);
+      const next: BulkActionLike = {
+        ...stored,
+        status: 'queued',
+        error: null,
+        finished_at: null,
+        updated_at: nowIso(),
+      };
+      actionStore.set(next.id, next);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(next),
+      });
+      return;
+    }
+    if (suffix === 'dismiss' && method === 'POST') {
+      dismissCalls.push(id);
+      dismissed.add(id);
+      const next: BulkActionLike = { ...stored, updated_at: nowIso() };
+      actionStore.set(next.id, next);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(next),
+      });
+      return;
+    }
+    if (!suffix && method === 'GET') {
+      const count = (pollCounts.get(id) ?? 0) + 1;
+      pollCounts.set(id, count);
+      const next = { ...stored, ...(options.bulkPoll?.(stored, count) ?? {}) };
+      actionStore.set(next.id, next);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(next),
+      });
+      return;
+    }
+    await route.fulfill({ status: 405, contentType: 'application/json', body: '{}' });
   });
   await page.route(/\/v1\/documents\/doc_\d+\/approve$/, async (route) => {
     approvals.push(route.request().postData() ?? '');
@@ -465,13 +588,49 @@ async function mockApi(
     approvals,
     patched,
     qualities,
-    qualityCalls,
-    deleteCalls,
+    previewCalls,
+    startCalls,
+    retryCalls,
+    dismissCalls,
     queueStates,
     queueWarningCodes,
     restarts,
   };
 }
+
+async function openBatchEditing(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Open batch editing', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close batch editing', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+}
+
+test('batch editing starts closed and can be opened and closed', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/editorial');
+  await expect(page.getByRole('heading', { name: 'Batch editing' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open batch editing', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(page.getByRole('button', { name: /^Loaded page/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^All matches/ })).toHaveCount(0);
+
+  await openBatchEditing(page);
+  await expect(page.locator('#batch-editing-panel')).toBeVisible();
+  await page.getByRole('button', { name: /^All matches/ }).click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+
+  await page.getByRole('button', { name: 'Close batch editing', exact: true }).click();
+  await expect(page.locator('#batch-editing-panel')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^All matches/ })).toHaveCount(0);
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await expect(page.getByRole('button', { name: 'Open batch editing', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+});
 
 test('a directly approved document names its method and stays withdrawable', async ({ page }) => {
   await mockApi(page, [DIRECT_DOC]);
@@ -530,14 +689,18 @@ test('an editor reviews, corrects and approves documents', async ({ page }) => {
   await page.getByRole('button', { name: 'Save description' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Figure description saved.' })).toBeVisible();
 
-  await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
-  const detailQuality = page.locator('.approval-quality');
+  await page.locator('.detail').getByRole('checkbox', { name: /I confirm the licence/ }).check();
+  const detailQuality = page.locator('.detail .approval-quality');
+  const detailRedistribution = page.locator('.detail .approval-redistribution');
+  await expect(detailRedistribution).toHaveValue('metadata_only');
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
   await detailQuality.selectOption('B');
+  await detailRedistribution.selectOption('excerpts_only');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Approved. Indexing started.' })).toBeVisible();
   expect(calls.approvals[0]).toContain('"license_confirmed":true');
   expect(calls.approvals[0]).toContain('"source_quality":"B"');
+  expect(calls.approvals[0]).toContain('"redistribution":"excerpts_only"');
 
   await page.getByRole('tab', { name: /Contradictions/ }).click();
   await expect(page.getByText('Rents doubled between 2015 and 2025.')).toBeVisible();
@@ -556,7 +719,7 @@ test('an editor reviews, corrects and approves documents', async ({ page }) => {
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
-test('an editor selects all documents and applies a mixed source quality', async ({ page }) => {
+test('an editor changes the quality of the loaded page through the bulk dialog', async ({ page }) => {
   const calls = await mockApi(page, [
     { ...WARNING_DOC, state: 'approved' },
     { ...PRESELECTED_DOC, state: 'approved' },
@@ -564,24 +727,48 @@ test('an editor selects all documents and applies a mixed source quality', async
   await page.goto('/editorial');
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
 
-  await page.getByLabel('Select all on this page').check();
-  await expect(page.locator('.quality-select')).toHaveValue('mixed');
-  await expect(page.locator('.quality-select')).toContainText('Mixed');
+  await openBatchEditing(page);
+  // The loaded-page scope is chosen up front, before any row is checked.
+  await page.getByRole('button', { name: /^Loaded page/ }).click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await expect(page.getByRole('button', { name: /^Loaded page/ })).toHaveAttribute('aria-pressed', 'true');
+  const rowCheckboxes = page.locator('.doc-list input[type="checkbox"]');
+  await expect(rowCheckboxes.first()).toBeChecked();
+  await expect(rowCheckboxes.first()).toBeEnabled();
 
-  await page.locator('.quality-select').selectOption('B');
-  await page.getByRole('button', { name: 'Apply quality' }).click();
+  await page.getByRole('button', { name: 'Change source quality', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Change source quality' })).toBeVisible();
+  await expect(dialog).toContainText('2 selected of 2 loaded documents (2 match the current filters).');
+  await expect(dialog.getByRole('button', { name: 'Preview changes' })).toBeDisabled();
+
+  await dialog.getByLabel('Source quality').selectOption('B');
+  await dialog.getByLabel('Note (optional)').fill('Batch review');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Matched' }).locator('dd')).toHaveText('2');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Eligible' }).locator('dd')).toHaveText('2');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Skipped' }).locator('dd')).toHaveText('0');
+  await expect(dialog.getByRole('button', { name: 'Apply quality' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Apply quality' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({ hasText: 'Source quality updated: 2 changed, 0 skipped.' }),
   ).toBeVisible();
-  expect(calls.qualities).toHaveLength(1);
-  expect(calls.qualities[0]).toContain('"source_quality":"B"');
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.previewCalls[0]).toEqual({
+    selector: { document_ids: ['doc_1', 'doc_2'] },
+    action: { kind: 'quality', source_quality: 'B', note: 'Batch review' },
+  });
+  expect(calls.startCalls).toHaveLength(1);
 
   await page.locator('.row-quality').first().selectOption('A');
   await expect(page.getByText('Source quality updated.', { exact: true })).toBeVisible();
   expect(calls.qualities.at(-1)).toContain('"source_quality":"A"');
 });
 
-test('an editor selects every matching document and changes the quality by filter', async ({ page }) => {
+test('an editor selects every match up front and changes the quality through the dialog', async ({ page }) => {
   const calls = await mockApi(
     page,
     [
@@ -590,33 +777,35 @@ test('an editor selects every matching document and changes the quality by filte
     ],
     {
       total: 5,
-      filteredQuality: { matched: 5, eligible: 3, skipped: 2 },
+      bulkPreview: () => ({
+        matched: 5,
+        eligible: 3,
+        skipped: 2,
+        skipped_reasons: { invalid_state: 2 },
+      }),
     },
   );
   await page.goto('/editorial');
   await expect(page.getByText('Showing 2 of 5 matching documents.')).toBeVisible();
 
-  // Apply one filter so the filtered request must carry it and omit the empty fields.
+  // Apply one filter so the preview selector must carry it and omit empty fields.
   await page.getByLabel('Show').selectOption('all');
   await expect(page.getByText('Showing 2 of 5 matching documents.')).toBeVisible();
 
-  await page.getByLabel('Select all on this page').check();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^All matches/ }).click();
   await expect(
-    page.getByRole('status').filter({ hasText: 'All 2 documents on this page are selected.' }),
+    page
+      .getByRole('status')
+      .filter({ hasText: 'All 5 matching documents are selected, including 3 not loaded on this page.' }),
   ).toBeVisible();
-
-  await page.getByRole('button', { name: 'Select all 5 matching documents.' }).click();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'All 5 matching documents are selected.' }),
-  ).toBeVisible();
-  // Approving the whole matched set is not offered; approval stays page-scoped.
-  await expect(page.getByRole('button', { name: /Approve selected/ })).toBeDisabled();
+  await expect(page.locator('.selected-count')).toHaveText('5 selected');
+  // Approval stays page-scoped, so it is not offered for all matches.
+  await expect(page.getByRole('button', { name: /Approve selected/ })).toHaveCount(0);
   await expect(page.getByText('Approval applies to the page selection only.')).toBeVisible();
   const rowCheckboxes = page.locator('.doc-list input[type="checkbox"]');
   await expect(rowCheckboxes.first()).toBeChecked();
   await expect(rowCheckboxes.first()).toBeDisabled();
-  await expect(page.locator('.select-row input[type="checkbox"]')).toBeChecked();
-  await expect(page.locator('.selected-count')).toHaveText('5 selected');
 
   const axe = await new AxeBuilder({ page }).analyze();
   const serious = axe.violations.filter(
@@ -624,78 +813,212 @@ test('an editor selects every matching document and changes the quality by filte
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 
-  await page.locator('.quality-select').selectOption('B');
-  await page.getByRole('button', { name: 'Apply quality' }).click();
-  const qualityDialog = page.locator('dialog.confirm-dialog');
-  await expect(qualityDialog).toBeVisible();
-  await expect(qualityDialog).toContainText('3');
-  await expect(qualityDialog).toContainText('5');
-  await expect(qualityDialog).toContainText('2');
-  await qualityDialog.getByRole('button', { name: 'Apply quality' }).click();
+  await page.getByRole('button', { name: 'Change source quality', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog,
+  ).toContainText('All 5 documents matching the current filters, including unloaded matches (page shows 2).');
+  await expect(dialog).toContainText('Filters: State: All states');
+  await dialog.getByLabel('Source quality').selectOption('B');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Matched' }).locator('dd')).toHaveText('5');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Eligible' }).locator('dd')).toHaveText('3');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Skipped' }).locator('dd')).toHaveText('2');
+  await expect(dialog.locator('.skip-reasons li')).toContainText('Not in an eligible state');
+  await expect(dialog.locator('.skip-reasons li strong')).toHaveText('2');
+
+  // Changing the setting invalidates the reviewed preview until it is previewed again.
+  await dialog.getByLabel('Source quality').selectOption('C');
+  await expect(dialog.getByRole('button', { name: 'Apply quality' })).toBeDisabled();
+  await expect(dialog.getByText('Settings changed. Preview the selection again.')).toBeVisible();
+  await dialog.getByLabel('Source quality').selectOption('B');
+  await expect(dialog.getByRole('button', { name: 'Apply quality' })).toBeEnabled();
+
+  await dialog.getByRole('button', { name: 'Apply quality' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({ hasText: 'Source quality updated: 3 changed, 2 skipped.' }),
   ).toBeVisible();
-
-  expect(calls.qualityCalls).toHaveLength(2);
-  const dryRun = calls.qualityCalls[0] as Record<string, unknown>;
-  expect(dryRun.dry_run).toBe(true);
-  expect(dryRun.source_quality).toBe('B');
-  expect(dryRun.filters).toEqual({ state: 'all' });
-  const execute = calls.qualityCalls[1] as Record<string, unknown>;
-  expect(execute.dry_run).toBeFalsy();
-  expect(execute.expected_count).toBe(3);
-  expect(execute.source_quality).toBe('B');
-  expect(execute.filters).toEqual({ state: 'all' });
-  // The mode, the banner and the page selection end with the reload.
-  await expect(
-    page.getByRole('status').filter({ hasText: 'All 5 matching documents are selected.' }),
-  ).toHaveCount(0);
-  await expect(page.locator('.select-row input[type="checkbox"]')).not.toBeChecked();
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.previewCalls[0]?.selector).toEqual({ filters: { state: 'all' } });
+  expect(calls.previewCalls[0]?.action).toEqual({
+    kind: 'quality',
+    source_quality: 'B',
+    note: null,
+  });
+  expect(calls.startCalls).toHaveLength(1);
+  // The scope, banner and page selection end with the completed action.
+  await expect(page.getByText(/matching documents are selected/)).toHaveCount(0);
   await expect(page.locator('.selected-count')).toHaveText('0 selected');
 });
 
-test('an editor deletes all matching documents after a dry run', async ({ page }) => {
+test('an editor deletes matching documents after reviewing counts in the dialog', async ({ page }) => {
   const calls = await mockApi(page, [WARNING_DOC, PRESELECTED_DOC], {
     total: 4,
-    filteredDelete: { matched: 4, eligible: 1, skipped: 3 },
+    bulkPreview: () => ({
+      matched: 4,
+      eligible: 1,
+      skipped: 3,
+      skipped_reasons: { invalid_state: 3 },
+    }),
   });
   await page.goto('/editorial');
   await expect(page.getByText('Showing 2 of 4 matching documents.')).toBeVisible();
 
-  await page.getByLabel('Select all on this page').check();
-  await page.getByRole('button', { name: 'Select all 4 matching documents.' }).click();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^All matches/ }).click();
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'All 4 matching documents are selected, including 2 not loaded on this page.' }),
+  ).toBeVisible();
   await expect(page.locator('.selected-count')).toHaveText('4 selected');
 
-  await page.getByRole('button', { name: /Delete selected/ }).click();
-  const deleteDialog = page.locator('dialog.confirm-dialog');
-  await expect(deleteDialog).toBeVisible();
-  await expect(deleteDialog).toContainText('This cannot be undone');
-  await expect(deleteDialog).toContainText('3 documents have entered the corpus');
-  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete selected', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Delete documents' })).toBeVisible();
+  await expect(dialog).toContainText('Deleting is permanent and cannot be undone.');
+  await expect(dialog).toContainText('Filters: State: Pending');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Matched' }).locator('dd')).toHaveText('4');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Eligible' }).locator('dd')).toHaveText('1');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Skipped' }).locator('dd')).toHaveText('3');
+  await expect(dialog.locator('.skip-reasons li strong')).toHaveText('3');
+  await dialog.getByRole('button', { name: 'Delete 1' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.getByRole('status').filter({ hasText: '1 documents deleted, 3 skipped.' }),
   ).toBeVisible();
 
-  expect(calls.deleteCalls).toHaveLength(2);
-  const dryRun = calls.deleteCalls[0] as Record<string, unknown>;
-  expect(dryRun.dry_run).toBe(true);
-  expect(dryRun.filters).toEqual({});
-  expect(dryRun.expected_count).toBeUndefined();
-  const execute = calls.deleteCalls[1] as Record<string, unknown>;
-  expect(execute.dry_run).toBeFalsy();
-  expect(execute.expected_count).toBe(1);
-  expect(execute.filters).toEqual({});
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.previewCalls[0]?.selector).toEqual({ filters: {} });
+  expect(calls.previewCalls[0]?.action).toEqual({ kind: 'delete' });
+  expect(calls.startCalls).toHaveLength(1);
   await expect(page.locator('.selected-count')).toHaveText('0 selected');
 });
 
-test('the queue shows no all-matching controls when every match is loaded', async ({ page }) => {
+test('an expired preview asks for a fresh preview before starting', async ({ page }) => {
+  const calls = await mockApi(page, [WARNING_DOC, PRESELECTED_DOC]);
+  await page.route(/\/v1\/documents\/bulk\/actions\/[^/]+\/start$/, (route) =>
+    route.fulfill({
+      status: 410,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: {
+          code: 'preview_expired',
+          message: 'The reviewed selection expired. Preview the selection again.',
+        },
+      }),
+    }),
+  );
+  await page.goto('/editorial');
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^Loaded page/ }).click();
+  await page.getByRole('button', { name: 'Change source quality', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await dialog.getByLabel('Source quality').selectOption('B');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog.getByRole('button', { name: 'Apply quality' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Apply quality' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'The preview expired. Preview the selection again.',
+  );
+  await expect(dialog.getByRole('button', { name: 'Apply quality' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Preview changes' })).toBeEnabled();
+  expect(calls.previewCalls).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+});
+
+test('the selection toolbar and bulk dialog fit a narrow screen', async ({ page }) => {
+  await mockApi(page, [WARNING_DOC, PRESELECTED_DOC], { total: 5 });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/editorial');
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^All matches/ }).click();
+  await expect(page.locator('.bulk-toolbar')).toBeVisible();
+  let pageWidth = await page.evaluate(() => window.document.documentElement.scrollWidth);
+  expect(pageWidth).toBeLessThanOrEqual(376);
+
+  await page
+    .locator('.bulk-toolbar')
+    .getByRole('button', { name: 'Change source quality', exact: true })
+    .click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Source quality').selectOption('B');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog.locator('.preview-counts')).toBeVisible();
+  pageWidth = await page.evaluate(() => window.document.documentElement.scrollWidth);
+  expect(pageWidth).toBeLessThanOrEqual(376);
+  const dialogOverflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(dialogOverflow).toBeLessThanOrEqual(1);
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('the selection scopes are chosen up front and clear on filters, search and tabs', async ({ page }) => {
   await mockApi(page);
   await page.goto('/editorial');
-  await expect(page.getByText(/Showing \d+ of/)).toHaveCount(0);
-  await page.getByLabel('Select all on this page').check();
-  await expect(page.getByText(/on this page are selected/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /matching documents/ })).toHaveCount(0);
-  await expect(page.locator('.select-row input[type="checkbox"]')).toBeChecked();
+  await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await openBatchEditing(page);
+  const loadedScope = page.getByRole('button', { name: /^Loaded page/ });
+  const matchingScope = page.getByRole('button', { name: /^All matches/ });
+  await expect(loadedScope).toHaveAttribute('aria-pressed', 'false');
+  await expect(matchingScope).toHaveAttribute('aria-pressed', 'false');
+
+  // Choosing all matches works before any row is checked, even when all are loaded.
+  await matchingScope.click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await expect(matchingScope).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('All 2 matching documents are selected.')).toBeVisible();
+  const rowCheckboxes = page.locator('.doc-list input[type="checkbox"]');
+  await expect(rowCheckboxes.first()).toBeChecked();
+  await expect(rowCheckboxes.first()).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await expect(matchingScope).toHaveAttribute('aria-pressed', 'false');
+
+  // The loaded-page scope selects the page rows and still allows row checkboxes.
+  await loadedScope.click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await expect(loadedScope).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('All 2 loaded documents are selected.')).toBeVisible();
+  await expect(rowCheckboxes.first()).toBeEnabled();
+  await rowCheckboxes.first().uncheck();
+  await expect(page.locator('.selected-count')).toHaveText('1 selected');
+  await expect(page.getByText('1 selected on this page.')).toBeVisible();
+
+  // Changing a filter clears the selection.
+  await matchingScope.click();
+  await page.getByLabel('Show').selectOption('all');
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await expect(matchingScope).toHaveAttribute('aria-pressed', 'false');
+
+  // Changing the search clears the selection even before the search is submitted.
+  await matchingScope.click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await page.getByPlaceholder('Title, publisher or URL').fill('housing');
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await expect(page.getByText(/matching documents are selected/)).toHaveCount(0);
+
+  // Changing the tab clears the selection.
+  await page.getByRole('tab', { name: /^Queue/ }).click();
+  await matchingScope.click();
+  await expect(page.locator('.selected-count')).toHaveText('2 selected');
+  await page.getByRole('tab', { name: /Contradictions/ }).click();
+  await page.getByRole('tab', { name: /^Queue/ }).click();
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await expect(page.getByText(/matching documents are selected/)).toHaveCount(0);
 });
 
 test('an editor filters warnings by type and keeps that filter in bulk actions', async ({ page }) => {
@@ -709,10 +1032,7 @@ test('an editor filters warnings by type and keeps that filter in bulk actions',
     warnings: [{ code: 'parse_warning', message: 'Check the extracted text.' }],
     approval_preselected: false,
   };
-  const calls = await mockApi(page, [licenseDoc, parseDoc], {
-    total: 2,
-    filteredDelete: { matched: 2, eligible: 2 },
-  });
+  const calls = await mockApi(page, [licenseDoc, parseDoc], { total: 2 });
   await page.goto('/editorial');
 
   await expect(page.getByLabel('Warning type')).toHaveCount(0);
@@ -729,20 +1049,23 @@ test('an editor filters warnings by type and keeps that filter in bulk actions',
   await expect(page.getByRole('button', { name: /Housing costs and inflation/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Vacancy rates in Berlin/ })).toHaveCount(0);
 
-  await page.getByLabel('Select all on this page').check();
-  await page.getByRole('button', { name: 'Select all 2 matching documents.' }).click();
-  await page.getByRole('button', { name: /Delete selected/ }).click();
-  const deleteDialog = page.locator('dialog.confirm-dialog');
-  await expect(deleteDialog).toBeVisible();
-  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^All matches/ }).click();
+  await page.getByRole('button', { name: 'Delete selected', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Filters: State: With warnings · Warning type: Licence missing');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await dialog.getByRole('button', { name: 'Delete 2' }).click();
   await expect(
     page.getByRole('status').filter({ hasText: '2 documents deleted, 0 skipped.' }),
   ).toBeVisible();
 
-  expect(calls.deleteCalls).toHaveLength(2);
-  for (const call of calls.deleteCalls) {
-    expect(call.filters).toEqual({ state: 'warning', warning_code: 'license_missing' });
-  }
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.previewCalls[0]?.selector).toEqual({
+    filters: { state: 'warning', warning_code: 'license_missing' },
+  });
+  expect(calls.startCalls).toHaveLength(1);
 
   await page.getByLabel('Show').selectOption('ready');
   await expect(warningType).toHaveCount(0);
@@ -754,6 +1077,176 @@ test('an editor filters warnings by type and keeps that filter in bulk actions',
   await page.getByRole('button', { name: 'Show failed' }).click();
   await expect(warningType).toHaveCount(0);
   await expect.poll(() => calls.queueWarningCodes.at(-1)).toBe('');
+});
+
+test('redistribution is read-only in the detail and changes through the bulk dialog', async ({ page }) => {
+  let current = { ...WARNING_DOC, state: 'approved', redistribution: 'metadata_only' };
+  const calls = await mockApi(page, [current], {
+    counts: { ready: 0, warnings: 0, duplicates: 0, approved: 1, indexing: 0, indexed: 0, failed: 0 },
+    bulkPreview: () => ({ matched: 1, eligible: 1, skipped: 0 }),
+    bulkStart: () => {
+      current = { ...current, redistribution: 'excerpts_only' };
+      return { status: 'completed', changed: 1, skipped: 0 };
+    },
+  });
+  await page.route(/\/v1\/documents\/doc_1$/, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(current),
+    });
+  });
+  await page.goto('/editorial');
+  await expect(page.locator('.detail').getByRole('heading', { name: 'Housing costs and inflation' })).toBeVisible();
+  await expect(page.locator('.meta-grid .redistribution-value')).toHaveText('Metadata only');
+  // The detail metadata form no longer offers a redistribution select.
+  await expect(page.locator('.meta-grid select')).toHaveCount(0);
+
+  await page.locator('.detail').getByRole('button', { name: 'Change redistribution' }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Change redistribution' })).toBeVisible();
+  await expect(dialog).toContainText('This document: Housing costs and inflation');
+  await expect(dialog.getByLabel('Redistribution')).toHaveValue('metadata_only');
+  const previewButton = dialog.getByRole('button', { name: 'Preview changes' });
+  await expect(previewButton).toBeDisabled();
+  await dialog.getByLabel('Redistribution').selectOption('excerpts_only');
+  await dialog.getByLabel('Reason').fill('Quotes cleared.');
+  await expect(previewButton).toBeEnabled();
+  await previewButton.click();
+  await expect(dialog).toContainText('This changes future federation exports only.');
+  await expect(dialog.locator('.preview-count').filter({ hasText: 'Eligible' }).locator('dd')).toHaveText('1');
+  await dialog.getByRole('button', { name: 'Apply redistribution' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Redistribution updated: 1 changed, 0 skipped.' }),
+  ).toBeVisible();
+  await expect(page.locator('.meta-grid .redistribution-value')).toHaveText('Excerpts only');
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.previewCalls[0]).toEqual({
+    selector: { document_ids: ['doc_1'] },
+    action: {
+      kind: 'redistribution',
+      redistribution: 'excerpts_only',
+      reason: 'Quotes cleared.',
+    },
+  });
+  expect(calls.startCalls).toHaveLength(1);
+});
+
+test('a background batch action keeps a progress strip after the dialog closes', async ({ page }) => {
+  let polls = 0;
+  const calls = await mockApi(page, [WARNING_DOC, PRESELECTED_DOC], {
+    total: 250,
+    bulkPreview: () => ({
+      matched: 250,
+      eligible: 250,
+      skipped: 0,
+      mode: 'background',
+    }),
+    bulkStart: () => ({
+      status: 'queued',
+      mode: 'background',
+      matched: 250,
+      eligible: 250,
+      changed: 0,
+      skipped: 0,
+    }),
+    bulkPoll: (_action, count) => {
+      polls = count;
+      return count === 1
+        ? { status: 'running', changed: 200, skipped: 0 }
+        : {
+            status: 'completed',
+            changed: 250,
+            skipped: 0,
+            finished_at: new Date().toISOString(),
+          };
+    },
+  });
+  await page.goto('/editorial');
+  await expect(page.getByText('Showing 2 of 250 matching documents.')).toBeVisible();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^All matches/ }).click();
+  await page.getByRole('button', { name: 'Delete selected', exact: true }).click();
+  const dialog = page.locator('dialog.bulk-dialog');
+  await dialog.getByRole('button', { name: 'Preview changes' }).click();
+  await expect(dialog).toContainText('including unloaded matches (page shows 2).');
+  await expect(dialog).toContainText(
+    'This action will continue in the background after you start.',
+  );
+  await expect(dialog.getByRole('button', { name: 'Delete 250' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Delete 250' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Batch action queued. Progress is shown while you work.' }),
+  ).toBeVisible();
+  const strip = page.locator('.bulk-strip');
+  await expect(strip).toBeVisible();
+  await expect(strip).toContainText('Batch actions');
+  await expect(strip).toContainText('Delete');
+  await expect(
+    page.getByRole('status').filter({ hasText: '250 documents deleted, 0 skipped.' }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(strip).toHaveCount(0);
+  expect(calls.previewCalls).toHaveLength(1);
+  expect(calls.startCalls).toHaveLength(1);
+  expect(polls).toBeGreaterThanOrEqual(2);
+});
+
+test('failed batch actions stay visible with retry and dismiss controls', async ({ page }) => {
+  const calls = await mockApi(page, [WARNING_DOC, PRESELECTED_DOC], {
+    bulkActions: [
+      bulkAction({
+        id: 'bka_failed',
+        action: { kind: 'quality', source_quality: 'B' },
+        status: 'failed',
+        error: { code: 'bulk_action_failed', message: 'Worker crashed' },
+        matched: 400,
+        eligible: 390,
+        skipped: 10,
+        changed: 300,
+      }),
+      bulkAction({
+        id: 'bka_paused',
+        action: { kind: 'delete' },
+        status: 'paused',
+        error: { code: 'permission_revoked', message: 'Revoked' },
+        matched: 6,
+        eligible: 6,
+        skipped: 0,
+        changed: 2,
+      }),
+    ],
+    bulkPoll: () => ({ status: 'running', changed: 3 }),
+  });
+  await page.goto('/editorial');
+  const strip = page.locator('.bulk-strip');
+  await expect(strip).toBeVisible();
+  await expect(strip).toContainText('Source quality → B');
+  await expect(strip).toContainText('The batch action failed and can be retried.');
+  await expect(strip).toContainText('The reviewing account no longer has editorial permission.');
+
+  const paused = strip.locator('.strip-item').filter({ hasText: 'Delete' });
+  await paused.getByRole('button', { name: 'Retry: Delete' }).click();
+  await expect.poll(() => calls.retryCalls).toEqual(['bka_paused']);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Batch action queued again.' }),
+  ).toBeVisible();
+  await expect(paused).toContainText('Running');
+
+  const failed = strip
+    .locator('.strip-item')
+    .filter({ hasText: 'The batch action failed and can be retried.' });
+  await failed.getByRole('button', { name: 'Dismiss: Source quality → B' }).click();
+  await expect.poll(() => calls.dismissCalls).toEqual(['bka_failed']);
+  await expect(failed).toHaveCount(0);
 });
 
 test('the count cards filter the queue and the indexing progress is visible', async ({ page }) => {
@@ -843,14 +1336,22 @@ test('an editor approves all selected documents with one source quality', async 
   const calls = await mockApi(page);
   await page.goto('/editorial');
   await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
-  await page.getByLabel('Select all on this page').check();
-  await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
-  const batchQuality = page.locator('.batch-quality-select');
-  await batchQuality.selectOption('B');
-  await page.getByRole('button', { name: /Approve selected/ }).click();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^Loaded page/ }).click();
+  const toolbar = page.locator('.bulk-toolbar');
+  const approve = toolbar.getByRole('button', { name: /Approve selected/ });
+  await expect(approve).toBeDisabled();
+  await toolbar.getByRole('checkbox', { name: /batch approval/ }).check();
+  await expect(approve).toBeDisabled();
+  await toolbar.locator('.batch-quality-select').selectOption('B');
+  await toolbar.locator('.batch-redistribution-select').selectOption('excerpts_only');
+  await expect(approve).toBeEnabled();
+  await approve.click();
   await expect(page.getByRole('status').filter({ hasText: '2 documents approved.' })).toBeVisible();
   expect(calls.approvals).toHaveLength(2);
   expect(calls.approvals[0]).toContain('"source_quality":"B"');
+  expect(calls.approvals[0]).toContain('"redistribution":"excerpts_only"');
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
 });
 
 test('a duplicate links to its original and can be deleted', async ({ page }) => {
@@ -938,8 +1439,8 @@ test('live: the editor approves and withdraws a queued document', async ({ page 
   const entry = page.getByRole('button', { name: new RegExp(liveTitle) });
   await expect(entry).toBeVisible();
   await entry.click();
-  await page.getByRole('checkbox', { name: /I confirm the licence/ }).check();
-  await page.locator('.approval-quality').selectOption('B');
+  await page.locator('.detail').getByRole('checkbox', { name: /I confirm the licence/ }).check();
+  await page.locator('.detail .approval-quality').selectOption('B');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Approved. Indexing started.' })).toBeVisible();
 

@@ -90,6 +90,7 @@ async function mockEditorial(page: Page, state: SessionState): Promise<void> {
     '**/v1/editor/contradictions**',
     '**/v1/editor/gaps**',
     '**/api/federation/peers**',
+    '**/v1/documents/bulk/actions**',
   ]) {
     await page.route(pattern, (route) =>
       state.signedIn

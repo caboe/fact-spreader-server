@@ -119,6 +119,9 @@ async function mockEditorial(page: Page): Promise<string[]> {
   await page.route('**/v1/review/indexing', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"active":[],"aborted":[]}' }),
   );
+  await page.route('**/v1/documents/bulk/actions**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"data":[]}' }),
+  );
   await page.route('**/v1/editor/contradictions**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"data":[],"counts":{"total":0,"open":0}}' }),
   );

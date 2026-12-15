@@ -110,6 +110,8 @@ When the peer shares text, the mode depends on its redistribution setting:
 
 Your instance may accept less than the peer offers, never more. A `FEDERATION_MAX_IMPORT_REDISTRIBUTION` setting can cap imports at metadata only or excerpts only. The value is stored on each imported document and shown in the queue.
 
+An editor can change the redistribution of an approved document in the editorial queue, with a recorded reason. A change applies to future exports; copies a peer already received cannot be recalled. An imported document can be narrowed this way but never widened.
+
 A **peer description** (the generated summary) is shown as a labelled description. It is
 never a quotation, never document text and never evidence. The document text below it is
 what becomes citable after approval and indexing.

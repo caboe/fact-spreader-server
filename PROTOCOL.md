@@ -111,7 +111,7 @@ creation.
 | Archive re-check/delete | `POST /v1/claims/{id}/recheck`, `DELETE /v1/claims/{id}` | bearer/session | `claims:recheck` / `quality:read` |
 | Documents | `/v1/documents…`, `/v1/documents/batches…` | bearer/session | `documents:submit` / `documents:review` by action |
 | Review queue | `GET /v1/review/queue` | bearer/session | `documents:review` |
-| Bulk document actions | `POST /v1/documents/quality`, `POST /v1/documents/delete` | bearer/session | `documents:review` |
+| Bulk document actions | `POST /v1/documents/quality`, `POST /v1/documents/delete`, `POST /v1/documents/bulk/previews` | bearer/session | `documents:review` |
 | Delete document | `DELETE /v1/documents/{id}` | bearer/session | `documents:review` |
 | Indexing status | `GET /v1/review/indexing` | bearer/session | `documents:review` |
 | Restart indexing | `POST /v1/documents/{id}/restart-index` | bearer/session | `documents:review` |
@@ -1941,6 +1941,74 @@ selection can take a moment; the response describes the committed outcome. Run i
 `dry_run` first, confirm the exact `matched`, `eligible` and `skipped` numbers, and
 send the dry run's `eligible` as `expected_count` so a selection that changed in between
 is refused instead of applied unreviewed.
+
+#### Reviewed selections and background execution
+
+The two synchronous endpoints above remain for existing callers and keep their 5,000
+cap. The editorial queue uses a preview/start lifecycle for selections of any size:
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /v1/documents/bulk/previews` | Resolve and freeze a selection without changing a document |
+| `POST /v1/documents/bulk/actions/{id}/start` | Apply the frozen set once, now or in the worker |
+| `GET /v1/documents/bulk/actions/{id}` | Read status and counts |
+| `GET /v1/documents/bulk/actions` | Read the caller's queued, running, paused and failed actions |
+| `POST /v1/documents/bulk/actions/{id}/retry` | Requeue a failed or paused action's pending items |
+| `POST /v1/documents/bulk/actions/{id}/dismiss` | Hide a terminal failed or paused action from the caller's list |
+
+A preview body is the selector and the action setting:
+
+```json
+{
+  "selector": {"filters": {"state": "all", "q": "housing"}},
+  "action": {"kind": "redistribution", "redistribution": "excerpts_only", "reason": "Quotes cleared"}
+}
+```
+
+The selector is exactly one of `document_ids` (at most 200, the loaded page) or `filters`
+(§8.6). The action is one of `{"kind": "delete"}`,
+`{"kind": "quality", "source_quality": "A|B|C|D", "note": null}` or
+`{"kind": "redistribution", "redistribution": "metadata_only|excerpts_only|full_text", "reason": "…"}`.
+The response (`BulkActionView`) has the preview id, `status = "preview"`, `matched`,
+`eligible`, `skipped`, `skipped_reasons`, `mode` (`immediate` or `background`),
+`expires_at`, and the action setting. A preview writes no audit, enqueues no job and
+changes no document. It is visible only to its creator and expires after 15 minutes.
+
+Confirmation operates on the documents the preview found eligible, not on a fresh
+evaluation of the selector: a document that starts matching later is never included, and
+a selected page id that was deleted before confirmation is skipped as `not_found`. At
+its turn each document is re-checked under a row lock. A document that left the eligible
+state is skipped with the reason, not acted on. Duplicate and missing ids are collapsed
+before `matched` is counted.
+
+Eligibility is the action's own rule: delete only for submissions that never entered the
+corpus; quality and redistribution only for `approved`, `indexing` and `indexed`
+documents. A value that already matches is skipped as `unchanged` and is not audited.
+Redistribution may only narrow an imported document; the wider setting is skipped as
+`imported_narrowing` (PROTOCOL §17.7). A local document may change in either direction,
+but the response and UI must make clear that this affects future exports only. The
+licence name is provenance and is not changed by this action. Redistribution requires a
+reason; changing it records a document change so federation exports carry the new value.
+It does not re-index, enqueue re-checks or alter the corpus version. Quality keeps its
+existing effects: no re-index and no re-check, and one corpus-version update when the
+action completes.
+
+Up to 200 eligible documents start and finish synchronously in one transaction (`mode =
+"immediate"`). Above that the start response has `status = "queued"` and the action runs
+as a worker job in commit chunks of 200 (`mode = "background"`). Completion writes at
+most one summary audit for a filtered selection and the per-document audit rows are
+written in the same transaction as their changes. A worker retry resumes pending items
+only, so an already changed document is not changed or audited twice. If the actor is
+inactive or no longer holds `documents:review` before a chunk, the action pauses with
+`permission_revoked` and keeps its pending items for a later retry. After a terminal
+worker failure the action is `failed` and can be retried; it is not silently completed.
+
+A preview can be started once. A second start is `409 already_started`; an expired
+preview is `410 preview_expired` and changes nothing. Starting an action whose preview
+has no eligible document is `409 no_eligible_documents`. The listing and all action
+status calls return only the creator's actions; `documents:review` is still required on
+every route. The synchronous quality and delete responses and their audit rows are
+unchanged for existing callers.
 
 ### 8.9 Duplicates and versions
 

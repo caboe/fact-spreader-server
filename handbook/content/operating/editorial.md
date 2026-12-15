@@ -1,6 +1,6 @@
 ---
 title: The editorial queue
-description: Review submitted documents, approve them for the corpus, and change quality or delete documents in bulk.
+description: Review submitted documents, approve them for the corpus, and change quality, redistribution or deletion for a selection.
 ---
 
 The editorial queue holds submitted documents until an editor decides what happens to
@@ -57,24 +57,25 @@ The document list heading shows **Documents (n)** for the rows on the page and t
 result count on the right. When more documents match the filters than the page shows, a
 line below the heading says **Showing X of Y matching documents**. A page holds at most 200
 documents and there is no next-page control, so a set larger than that is handled with the
-all-matching selection below or by narrowing the filters.
+selection in the toolbar below or by narrowing the filters.
 
 ## Review one document
 
 Select a document to open its details: metadata, warnings, figures and the document text.
-The **Review actions** section at the bottom of the document panel gathers the decision and
-batch controls. **Warnings** never block a decision, but read them first. A document
-without warnings is marked **Preselected**: that means it is a candidate for approval, not
-that it has been approved.
+The **Review actions** section at the bottom of the document panel gathers the controls
+for that document. Actions for several documents sit in the toolbar above the list.
+**Warnings** never block a decision, but read them first. A document without warnings is
+marked **Preselected**: that means it is a candidate for approval, not that it has been
+approved.
 
 To approve a submission, tick **I confirm the licence permits this use.**, choose the
-**Redistribution** setting in the metadata and a required **Source quality**, then
+**Redistribution** setting in **Review actions** and a required **Source quality**, then
 **Approve**. Approval enqueues indexing; the document becomes citable when its state
-reaches `indexed`. **Approve selected** applies the same licence confirmation, the
-redistribution setting and the **Source quality for the selection** to the documents
-selected on the page; it stays disabled until a grade is chosen. If four-eyes review is
-enabled, you cannot approve a document you submitted yourself; another editor has to
-review it.
+reaches `indexed`. **Approve selected documents** applies the same licence confirmation,
+the **Redistribution for the selection** and the **Source quality for the selection** to
+documents selected on the loaded page; it stays disabled until those are complete. If
+four-eyes review is enabled, you cannot approve a document you submitted yourself;
+another editor has to review it.
 
 **Reject** a submission that should not enter the corpus; the reason is recorded.
 **Withdraw** a document that is already approved, indexing or indexed: it is removed from
@@ -82,109 +83,117 @@ search and new citations stop, while past reports keep their evidence and proven
 **Reparse original** re-reads the stored file when extraction went wrong; the new version
 starts unapproved. If indexing failed, **Restart indexing** queues the document again.
 
-## Page selection and all-matching selection
+## Selecting documents for a batch action
 
-The checkbox **Select all on this page** in the **Review actions** selects only the documents
-loaded on the current page, never the rest of the filtered set; the selected count sits
-next to it.
+The **Batch editing** panel (German: **Serienverarbeitung**) sits above the document list
+and starts closed. **Open batch editing** expands it; **Close batch editing** collapses it
+again. Closing keeps an existing selection and its count, and the panel can be reopened at
+any time. **Selection scope** offers exactly two ways to choose documents:
 
-When the whole page is selected and more documents match the filters, a banner appears:
-**All N documents on this page are selected.** It offers **Select all N matching
-documents.**, which switches the selection to every document matching the current filters,
-including documents the page never loaded. The banner then reads **All N matching
-documents are selected.** and offers **Clear selection**. If every match fits on the page,
-the page selection already covers the filtered set and no banner appears.
+| Scope | What it covers |
+| --- | --- |
+| **Loaded page** | the documents currently visible in the list; a page holds at most 200 |
+| **All matches** | every document that matches the current queue filter, including documents the page did not load |
 
-The two modes act on different sets:
+Selecting a scope sets all documents in it. To work on a subset of the loaded page, choose
+**Loaded page** and clear the rows you do not want with their checkboxes. **All matches** is
+chosen explicitly; it is never inferred from checking every visible row. When more
+documents match than the page shows, its banner says how many are not loaded. In that
+scope the row checkboxes are disabled, and **Limit to visible** or **Clear selection** are
+the ways out.
 
-| Mode | What is selected | Quality and delete act on | Approve selected acts on |
-| --- | --- | --- | --- |
-| Page selection | the documents loaded on the page | the selected documents | the selected documents |
-| All matching | every document matching the filters | every eligible matching document, after a dry-run confirmation | nothing: approval stays page-scoped |
+Changing a filter or search, or switching to another tab, clears the selection. Reloading
+the list with the same filters keeps the scope and updates its count. A selection never
+carries over to a different set of filters.
 
-Approval deliberately stays page-scoped, because it needs one licence confirmation, one
-redistribution choice and one source grade per document. In all-matching mode the page
-says **Approval applies to the page selection only.** and **Approve selected** is
-disabled; clear the selection and select the page rows to approve them.
+### Approval stays page-scoped
 
-Changing a filter, reloading the list or choosing **Clear selection** clears the selection.
-A selection is never carried across pages or filter changes.
+**Approve selected documents** applies only to selected documents on the **Loaded page**.
+It needs the licence confirmation, a source quality and a redistribution setting for the
+selection. It is not offered for **All matches**, because approval is a separate decision
+for each submission. Use the document's own **Approve** button or select the page rows to
+approve them.
 
-## Changing source quality
+## Batch actions
 
-You can change the source grade of a document that is `approved`, `indexing` or
-`indexed`. Use the grade dropdown on a row, the **Source quality override** with **Apply
-quality** in the **Review actions** for a page selection, or the same override in all-matching
-mode.
+The toolbar buttons **Change source quality**, **Change redistribution** and **Delete
+selected** open a dialog. It names the exact scope — including the filters when **All
+matches** is selected — then asks for the action's setting. **Preview changes** evaluates
+that frozen selection on the server and reports how many documents matched, how many are
+eligible and how many are skipped, grouped by reason. Only after you confirm that preview
+does the action start. Changing a setting requires a new preview; a preview expires after
+15 minutes. A preview does not change a document, and only you can start it.
 
-- **Page selection:** the override can be applied when every selected document is
-  approved, indexing or indexed. A mixed selection that contains a document in another
-  state leaves **Apply quality** disabled and the page explains why.
-- **All matching:** choosing a grade and applying it first previews the selection. If none
-  of the matching documents can be changed, the page says so and nothing happens.
-  Otherwise a confirmation names the exact numbers: how many of the matching documents are
-  eligible, how many will be skipped because they cannot take a grade, and the target
-  grade. Only after you confirm does the change run.
+The preview is a snapshot. A document that starts matching afterwards is not added, and a
+document that stops being eligible before its turn is skipped with a reason instead of
+being changed. Closing the dialog, cancelling or letting the preview expire changes
+nothing.
 
-A quality change is editorial metadata: it does not re-index the document and does not
-enqueue re-checks. Every changed document is audited with its previous grade; an
-all-matching change also records one summary entry with the filters and the counts.
+| Action | Acts on | Leaves alone |
+| --- | --- | --- |
+| Source quality | documents in `approved`, `indexing` or `indexed` | every other state |
+| Redistribution | `approved`, `indexing` or `indexed`; imported documents may only narrow | other states and a wider setting for an import |
+| Delete | submissions that never entered the corpus | `approved`, `indexing`, `indexed`, `withdrawn` |
+| Approve selected documents | `ready`, `warning` or `parsed` on the loaded page | everything else; the button stays disabled |
 
-## Deleting submissions
+A document whose value already equals the requested value is skipped as unchanged and not
+audited. The confirmation always reports skipped documents; none of them is changed.
+
+### Changing source quality
+
+Use the grade dropdown on a row to change one eligible document, or **Change source
+quality** in the toolbar to change the selection. The dialog asks for the grade, an
+optional note and a preview. A quality change is editorial metadata: it does not re-index
+or enqueue re-checks. It affects later retrieval and reports. Every changed document is
+audited with its previous grade; a filtered selection also records one summary entry with
+its filters and counts. When a quality action finishes, the corpus version is updated
+once, so cached results cannot keep using the old gate grade.
+
+### Changing redistribution and licences
+
+The **Licence** shown in a document's metadata is the source's licence name and is not
+changed here. **Redistribution** is the permission that controls what a federation peer
+may receive. It is shown read-only in the metadata. **Change redistribution** in the
+toolbar changes it for the selection, and the same dialog changes it for one document.
+
+* A reason is required. Every changed document records the previous and new value and the
+  reason in its audit entry.
+* A local document may be widened or narrowed. An imported document may only stay the
+  same or become narrower; a wider request is skipped.
+* The change applies to future federation exports. It does not re-index, re-check or change
+  the corpus version, and copies already received by a peer cannot be recalled. The dialog
+  states this before you confirm.
+* A document that already has the requested value is skipped as unchanged.
+
+### Deleting submissions
 
 Only a document that has never entered the corpus can be deleted, most often a detected
-duplicate. `approved`, `indexing`, `indexed` and `withdrawn` documents cannot be
-deleted, because they are or were citable; withdraw them instead. The page describes this
-limit next to the delete controls.
+duplicate. Approved, indexing, indexed and withdrawn documents must be withdrawn instead;
+the dialog reports them as skipped. A single submission can still be deleted with
+**Delete document** in its **Review actions**, or **Delete this duplicate** in the duplicate
+notice.
 
-- **One document:** **Delete document** in the **Review actions** of an eligible submission,
-  or **Delete this duplicate** in the duplicate notice.
-- **Page selection:** **Delete selected** deletes the selected documents that may be
-  deleted and leaves the corpus documents in the selection alone. The confirmation counts
-  only the deletable documents.
-- **All matching:** **Delete selected** first previews the selection. It names how many of
-  the matching documents can be deleted, how many are skipped because they have entered
-  the corpus, and then asks you to confirm the deletion. If none can be deleted, the page
-  says so and nothing happens.
+Deletion is soft and cannot be undone from the page: the row disappears from the queue,
+its content hash stops matching new submissions, and the stored original and versions
+remain for the audit trail. The dialog states that deletion cannot be undone. Every deleted
+document is audited; a filtered selection also records one summary entry with its filters
+and counts.
 
-Each deletion asks for confirmation in an in-app dialog that names the document or the
-number of deletable documents; cancelling changes nothing.
+## Large selections and progress
 
-Deletion is soft and cannot be undone from the page: the row disappears from the queue and
-the batch, its content hash stops matching new submissions, and the stored original and
-its versions stay for the audit trail. Every deleted document is audited; an all-matching
-delete also records one summary entry with the filters and the counts. To take a citable
-document out of the corpus, use **Withdraw**, not delete.
+Up to 200 eligible documents finish while the dialog request is open. Larger selections
+continue in the background in committed chunks of 200, so **All matches** works beyond any
+single request or page. The toolbar keeps a progress strip for running, paused and failed
+actions; it survives a page reload. When the action finishes, the queue reloads and the
+page reports how many documents changed and skipped. A failed or paused action can be
+retried for its remaining documents or dismissed; changed documents are never changed or
+audited twice by a retry.
 
-## Mixed selections, the 5000 cap and confirmation
-
-A selection can contain documents in different states, so each bulk action changes only
-the documents it may change and reports the rest as skipped:
-
-| Action | Eligible documents | Skipped |
-| --- | --- | --- |
-| Quality | `approved`, `indexing`, `indexed` | every other state |
-| Delete | any state except `approved`, `indexing`, `indexed`, `withdrawn` | corpus and withdrawn documents |
-| Approve selected | `ready`, `warning`, `parsed` (the whole page selection must qualify) | everything else: the button stays disabled |
-
-The confirmation for an all-matching action always shows the exact numbers first: matched
-documents, eligible documents and skipped documents. The action then covers every eligible
-match, not only the loaded page.
-
-An all-matching action is limited to 5000 eligible documents. If a filter matches more
-than that, the server refuses the action with a selection-too-large message and changes
-nothing; narrow the filters and run it again. The limit applies to the eligible documents,
-not to all matches, and explicit page selections are limited to 200 documents instead.
-
-The preview and the action are two separate requests. If the eligible set changes in
-between, for example because another editor approved a document that was in the filter,
-the server refuses the action with a selection-changed message and applies nothing.
-Reload the list and review the new counts before you confirm again.
-
-Bulk actions run synchronously: the page waits for the result and then reloads the queue.
-A filtered action over many documents can take a moment, and a cancel in the browser does
-not stop a request the server has already accepted. Approve, quality and delete changes
-are always audited with the acting editor.
+Each document is checked again under a lock when its turn comes. If its state or value
+changed since the preview, it is skipped. If the acting editor loses `documents:review`
+or the account becomes inactive, the action pauses before the next chunk and keeps the
+remaining documents for a retry. The action list and its progress are visible only to the
+editor who started it; every route still requires `documents:review`.
 
 ## Direct indexing
 

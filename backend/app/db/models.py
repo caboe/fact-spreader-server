@@ -314,6 +314,66 @@ class DocumentBatch(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class DocumentBulkAction(Base):
+    """A reviewed selection and one editorial change applied to it.
+
+    The preview row is the snapshot the editor confirmed: its items are the only documents
+    an execution may touch, even if the queue filters match something else by then. A
+    large selection continues through the worker in committed chunks, so the row also
+    carries the durable progress the editor can reload (PROTOCOL §8.8).
+    """
+
+    __tablename__ = "document_bulk_actions"
+    __table_args__ = (Index("ix_document_bulk_actions_actor_created", "actor_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(30))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # The publisher-list version the quality override was based on at preview time.
+    list_version: Mapped[str] = mapped_column(String(80), default="")
+    selector_kind: Mapped[str] = mapped_column(String(20))
+    selector: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="preview", index=True)
+    matched: Mapped[int] = mapped_column(Integer, default=0)
+    eligible: Mapped[int] = mapped_column(Integer, default=0)
+    changed: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_reasons: Mapped[dict[str, int]] = mapped_column(JSONB, default=dict)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    preview_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentBulkActionItem(Base):
+    """One preview-eligible document and whether execution has reached it.
+
+    An item is committed together with the document change and its audit row. A retried
+    worker therefore skips finished items and cannot apply the same change twice.
+    """
+
+    __tablename__ = "document_bulk_action_items"
+    __table_args__ = (
+        Index("ix_document_bulk_action_items_pending", "action_id", "status", "position"),
+    )
+
+    action_id: Mapped[str] = mapped_column(
+        ForeignKey("document_bulk_actions.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    code: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    before_value: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    after_value: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class DocumentVersion(Base):
     __tablename__ = "document_versions"
     __table_args__ = (UniqueConstraint("document_id", "version", name="uq_document_version"),)

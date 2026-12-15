@@ -670,6 +670,18 @@ export interface BulkDeleteResponse {
   results: BulkDeleteItem[];
 }
 
+export type Redistribution = components['schemas']['BulkRedistributionSetting']['redistribution'];
+
+/** Reviewed bulk actions (PROTOCOL §8.8); the preview freezes the selection. */
+export type BulkActionKind = components['schemas']['BulkActionView']['action']['kind'];
+export type BulkActionStatus = components['schemas']['BulkActionView']['status'];
+export type BulkActionMode = components['schemas']['BulkActionView']['mode'];
+export type BulkActionSetting = components['schemas']['BulkActionView']['action'];
+export type BulkActionError = components['schemas']['BulkActionError'];
+export type BulkActionSelector = components['schemas']['BulkActionSelector'];
+export type BulkActionPreviewRequest = components['schemas']['BulkActionPreviewRequest'];
+export type BulkActionView = components['schemas']['BulkActionView'];
+
 export type FederationPeerInfo = components['schemas']['FederationPeerInfo'];
 export type FederationPeerList = components['schemas']['FederationPeerList'];
 export type FederationPeerCreate = components['schemas']['FederationPeerCreate'];
@@ -809,6 +821,50 @@ export async function bulkDeleteDocuments(
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Resolve and freeze a selection for review; this changes no document. */
+export async function previewBulkAction(
+  body: BulkActionPreviewRequest,
+): Promise<BulkActionView> {
+  return request<BulkActionView>('/v1/documents/bulk/previews', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Start the frozen preview once; small selections complete and large ones queue. */
+export async function startBulkAction(id: string): Promise<BulkActionView> {
+  return request<BulkActionView>(
+    `/v1/documents/bulk/actions/${encodeURIComponent(id)}/start`,
+    { method: 'POST' },
+  );
+}
+
+export async function getBulkAction(id: string): Promise<BulkActionView> {
+  return request<BulkActionView>(`/v1/documents/bulk/actions/${encodeURIComponent(id)}`);
+}
+
+/** The caller's queued, running, paused and failed actions (PROTOCOL §8.8). */
+export async function listBulkActions(): Promise<BulkActionView[]> {
+  const result = await request<components['schemas']['BulkActionList']>(
+    '/v1/documents/bulk/actions',
+  );
+  return result.data ?? [];
+}
+
+export async function retryBulkAction(id: string): Promise<BulkActionView> {
+  return request<BulkActionView>(
+    `/v1/documents/bulk/actions/${encodeURIComponent(id)}/retry`,
+    { method: 'POST' },
+  );
+}
+
+export async function dismissBulkAction(id: string): Promise<BulkActionView> {
+  return request<BulkActionView>(
+    `/v1/documents/bulk/actions/${encodeURIComponent(id)}/dismiss`,
+    { method: 'POST' },
+  );
 }
 
 export async function approveDocument(id: string, body: ApprovalInput): Promise<DocumentInfo> {

@@ -29,6 +29,7 @@ from app.db.session import Database
 from app.llm.client import LLMError
 from app.pipeline.runner import PipelineError
 from app.retrieval.lightrag import LightRAGClient
+from app.services.bulk_actions import run_bulk_action_job
 from app.services.checks import run_check_job
 from app.services.documents import run_document_index_job
 from app.services.federation.sync import (
@@ -161,6 +162,12 @@ async def run_once(database: Database, settings: Settings, worker_id: str) -> bo
                 return True
             if job.kind == "federation_sync":
                 await _run_federation_sync(session, settings, job)
+                await mark_job_done(session, job.id)
+                await session.commit()
+                logger.info("job_done", extra={"event": "job", "job_id": job.id})
+                return True
+            if job.kind == "document_bulk_action":
+                await run_bulk_action_job(session, job)
                 await mark_job_done(session, job.id)
                 await session.commit()
                 logger.info("job_done", extra={"event": "job", "job_id": job.id})

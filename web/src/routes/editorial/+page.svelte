@@ -2,17 +2,21 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import {
     ApiError,
+    type BulkActionKind,
+    type BulkActionSelector,
+    type BulkActionView,
     type DocumentInfo,
     type EditorContradiction,
     type FederationPeerInfo,
     type EditorGap,
     approveDocument,
-    bulkDeleteDocuments,
-    bulkUpdateDocumentQuality,
     deleteDocument,
+    dismissBulkAction,
+    getBulkAction,
     getDocument,
     getDocumentContent,
     getIndexingStatus,
+    listBulkActions,
     listContradictions,
     listFederationPeers,
     listGaps,
@@ -21,6 +25,7 @@
     recheckGap,
     reparseDocument,
     restartDocumentIndex,
+    retryBulkAction,
     updateContradiction,
     updateDocumentQuality,
     updateFigure,
@@ -28,24 +33,51 @@
     withdrawDocument,
     type IndexingStatusItem,
     type IndexingStatusResponse,
+    type Redistribution,
     type ReviewQueueFiltersPayload,
     type SourceGrade,
   } from '$lib/api';
+  import BulkActionDialog from '$lib/BulkActionDialog.svelte';
+  import BulkProgressStrip from '$lib/BulkProgressStrip.svelte';
+  import {
+    allLoadedSelected,
+    clearSelection,
+    isRowSelected,
+    limitToVisible,
+    matchingSelection,
+    NO_SELECTION,
+    reconcileSelection,
+    selectedVisibleIds,
+    selectionCount as countSelection,
+    selectorFor,
+    selectVisiblePage,
+    toggleRow,
+    type SelectionState,
+  } from '$lib/editorial-selection';
   import { session } from '$lib/session';
-  import { t, warningLabel } from '$lib/i18n';
+  import { redistributionLabel, t, warningLabel } from '$lib/i18n';
   import { safeHttpUrl } from '$lib/urls';
   import { confirmAction, notify } from '$lib/ui';
 
   const tr = $derived($t);
   type Tab = 'queue' | 'contradictions' | 'gaps';
+  interface BulkDialogConfig {
+    mode: BulkActionKind;
+    selector: BulkActionSelector;
+    scopeKind: 'visible' | 'matching';
+    selectedCount: number;
+    loadedCount: number;
+    totalCount: number;
+    filterSummary?: string;
+    singleTitle?: string;
+    initialRedistribution?: Redistribution | '';
+  }
 
   let tab = $state<Tab>('queue');
   let filtersOpen = $state(false);
   let queue = $state<DocumentInfo[]>([]);
   /** Filter-scoped match count from the queue response, independent of the page limit. */
   let queueTotal = $state(0);
-  /** True when the selection covers every document matching the filters, not just this page. */
-  let allMatching = $state(false);
   let queueScrollEl: HTMLDivElement | null = $state(null);
   /* Scroll affordance: the list scrolls inside its own box, so a fade at the
    * edge the user has not reached yet signals that more documents follow. */
@@ -54,6 +86,8 @@
   let indexingStatus = $state<IndexingStatusResponse>({ active: [], aborted: [] });
   let counts = $state<Record<string, number>>({});
   let progressTimer: ReturnType<typeof setInterval> | null = null;
+  let bulkPollTimer: ReturnType<typeof setInterval> | null = null;
+  let bulkPolling = false;
   let filters = $state({
     state: '',
     warning_code: '',
@@ -63,8 +97,22 @@
     language: '',
     origin: '' as '' | 'local' | 'imported',
   });
+  /** The filter snapshot the loaded queue and an all-matches selection refer to. */
+  let appliedFilters = $state({
+    state: '',
+    warning_code: '',
+    q: '',
+    source_quality: '',
+    publisher: '',
+    language: '',
+    origin: '' as '' | 'local' | 'imported',
+  });
   let peers = $state<FederationPeerInfo[]>([]);
-  let selectedIds = $state<string[]>([]);
+  let selection = $state<SelectionState>(NO_SELECTION);
+  let bulkActions = $state<BulkActionView[]>([]);
+  let bulkDialog = $state<BulkDialogConfig | null>(null);
+  // Batch editing is an occasional workspace: keep it closed until the editor asks for it.
+  let batchPanelOpen = $state(false);
   let detail = $state<DocumentInfo | null>(null);
   let content = $state('');
   let duplicateTarget = $state<DocumentInfo | null>(null);
@@ -75,15 +123,17 @@
   let busy = $state('');
 
   let licenseConfirmed = $state(false);
-  let redistribution = $state<'metadata_only' | 'excerpts_only' | 'full_text'>('metadata_only');
+  let approvalRedistribution = $state<Redistribution>('metadata_only');
   let approvalQuality = $state<SourceGrade | ''>('');
+  let batchLicenseConfirmed = $state(false);
   let batchQuality = $state<SourceGrade | ''>('');
-  let headerQuality = $state<SourceGrade | 'mixed' | ''>('');
+  let batchRedistribution = $state<Redistribution>('metadata_only');
   let note = $state('');
   let rejectReason = $state('');
   let withdrawReason = $state('');
 
   const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
+  const REDISTRIBUTIONS: Redistribution[] = ['metadata_only', 'excerpts_only', 'full_text'];
   /** Stored document-warning codes offered by the editorial warning-type filter. */
   const DOCUMENT_WARNING_CODES = [
     'duplicate_suspected',
@@ -128,30 +178,42 @@
     approved: 'approved',
     indexed: 'indexed',
   };
+  /** Labels for the filter body that defines an all-matches selection. */
+  const FILTER_STATE_LABEL_KEYS: Record<string, string> = {
+    '': 'editorial.filter_pending',
+    all: 'editorial.filter_all',
+    ready: 'editorial.filter_ready',
+    warning: 'editorial.filter_warnings',
+    duplicate: 'editorial.filter_duplicates',
+    approved: 'editorial.filter_approved',
+    indexing: 'editorial.filter_indexing',
+    indexed: 'editorial.filter_indexed',
+    failed: 'editorial.filter_failed',
+    rejected: 'editorial.filter_rejected',
+    withdrawn: 'editorial.filter_withdrawn',
+  };
   const canReview = $derived(
     Boolean($session?.user.permissions.includes('documents:review')),
   );
   const canDelete = $derived(detail !== null && DELETABLE_STATES.includes(detail.state));
-  const allVisibleSelected = $derived(
-    queue.length > 0 && queue.every((document) => selectedIds.includes(document.id)),
-  );
   /** More documents match the filters than this page returned. */
   const hasMore = $derived(queueTotal > queue.length);
-  /** The badge counts the whole matched set in all-matching mode and the page rows otherwise. */
-  const selectionCount = $derived(allMatching ? queueTotal : selectedIds.length);
-  /** The page is fully selected and other matching documents are not loaded. */
-  const pageSelectionBanner = $derived(allVisibleSelected && hasMore && !allMatching);
-  const selectedDocuments = $derived(queue.filter((document) => selectedIds.includes(document.id)));
-  const qualityEligible = $derived(
-    selectedDocuments.length > 0 &&
-      selectedDocuments.every((document) =>
-        ['approved', 'indexing', 'indexed'].includes(document.state),
-      ),
+  const unloadedMatches = $derived(Math.max(queueTotal - queue.length, 0));
+  const selectedCount = $derived(countSelection(selection, queueTotal));
+  const visibleSelectedIds = $derived(
+    selectedVisibleIds(
+      selection,
+      queue.map((document) => document.id),
+    ),
   );
-  const canApplyQuality = $derived(
-    allMatching
-      ? queueTotal > 0 && ['A', 'B', 'C', 'D'].includes(headerQuality)
-      : qualityEligible && ['A', 'B', 'C', 'D'].includes(headerQuality),
+  const allVisibleSelected = $derived(
+    allLoadedSelected(
+      selection,
+      queue.map((document) => document.id),
+    ),
+  );
+  const selectedDocuments = $derived(
+    queue.filter((document) => visibleSelectedIds.includes(document.id)),
   );
   const approvableSelected = $derived(
     selectedDocuments.length > 0 &&
@@ -159,14 +221,12 @@
         ['ready', 'warning', 'parsed'].includes(document.state),
       ),
   );
-  // Only submissions that never entered the corpus can be deleted. Approved,
-  // indexing or indexed selections must be withdrawn instead, so they are
-  // counted separately and stay selected.
-  const deletableSelected = $derived(
-    selectedDocuments.filter((document) => DELETABLE_STATES.includes(document.state)),
-  );
-  const canDeleteSelected = $derived(
-    busy !== 'delete-bulk' && (allMatching ? queueTotal > 0 : deletableSelected.length > 0),
+  const canApproveSelected = $derived(
+    selection.kind === 'visible' &&
+      approvableSelected &&
+      batchQuality !== '' &&
+      batchLicenseConfirmed &&
+      busy !== 'batch',
   );
   const activeIndexing = $derived(indexingStatus.active ?? []);
   const abortedIndexing = $derived(indexingStatus.aborted ?? []);
@@ -188,17 +248,28 @@
   }
 
   onMount(async () => {
-    await Promise.all([loadQueue(), loadContradictions(), loadGaps(), loadPeers()]);
+    await Promise.all([
+      loadQueue(),
+      loadContradictions(),
+      loadGaps(),
+      loadPeers(),
+      loadBulkActions(),
+    ]);
     await loadIndexing();
+    void pollBulkActions();
     const requested = new URLSearchParams(window.location.search).get('document');
     if (requested) await openDocumentById(requested);
     progressTimer = setInterval(() => {
       if ((counts.approved ?? 0) + (counts.indexing ?? 0) > 0) void loadProgress();
     }, 5000);
+    bulkPollTimer = setInterval(() => {
+      void pollBulkActions();
+    }, 2500);
   });
 
   onDestroy(() => {
     if (progressTimer) clearInterval(progressTimer);
+    if (bulkPollTimer) clearInterval(bulkPollTimer);
   });
 
   async function loadPeers(): Promise<void> {
@@ -290,18 +361,25 @@
     await loadQueue();
   }
 
-  async function loadQueue(): Promise<void> {
+  async function loadQueue(options: { clearSelection?: boolean } = {}): Promise<void> {
     // Every state-switch entry point funnels through here; never keep a hidden code filter.
     if (filters.state !== 'warning') filters.warning_code = '';
+    const requestedFilters = { ...filters };
+    const clear = options.clearSelection !== false;
+    // Clear synchronously so a filter change cannot leave the previous scope actionable while
+    // the new page is still loading.
+    if (clear) clearSelectionState();
     try {
-      const result = await listReviewQueue({ ...filters, limit: 200 });
+      const result = await listReviewQueue({ ...requestedFilters, limit: 200 });
       queue = result.data;
       counts = result.counts;
       queueTotal = result.total;
-      // Any reload, including one triggered by a filter, leaves the all-matching mode.
-      allMatching = false;
-      selectedIds = [];
-      syncHeaderQuality();
+      appliedFilters = requestedFilters;
+      const loadedIds = result.data.map((document) => document.id);
+      if (!clear) {
+        selection = reconcileSelection(selection, loadedIds, result.total);
+        if (selection.kind === 'none') resetBatchApproval();
+      }
       await tick();
       updateQueueScrollHints();
       if (!detail && queue.length > 0) await selectDocument(queue[0]!);
@@ -358,6 +436,7 @@
     );
     licenseConfirmed = false;
     approvalQuality = '';
+    approvalRedistribution = asRedistribution(document.redistribution);
     note = '';
     rejectReason = '';
     withdrawReason = '';
@@ -436,67 +515,144 @@
     }
   }
 
-  async function refreshSelected(): Promise<void> {
-    if (!detail) return;
-    const fresh = await getDocument(detail.id);
-    detail = fresh;
-    if (!queue.some((item) => item.id === fresh.id)) return;
-    queue = queue.map((item) => (item.id === fresh.id ? fresh : item));
+  function asRedistribution(value: string): Redistribution {
+    return (REDISTRIBUTIONS as string[]).includes(value)
+      ? (value as Redistribution)
+      : 'metadata_only';
   }
 
-  function syncHeaderQuality(): void {
-    // Entering all-matching mode resets the selector explicitly; calls made while the
-    // mode is active (for example a row-level quality change) leave the choice alone.
-    if (allMatching) return;
-    const values = new Set(selectedDocuments.map((document) => document.source_quality));
-    headerQuality =
-      selectedDocuments.length === 0
-        ? ''
-        : values.size === 1
-          ? ([...values][0] as SourceGrade)
-          : 'mixed';
+  function resetBatchApproval(): void {
+    batchLicenseConfirmed = false;
+    batchQuality = '';
+    batchRedistribution = 'metadata_only';
   }
 
-  /** Select every document matching the current filters on the server. */
-  function selectAllMatching(): void {
+  /** Clear the selection and the batch approval fields bound to it. */
+  function clearSelectionState(): void {
+    selection = clearSelection();
+    resetBatchApproval();
+  }
+
+  /** Choosing the loaded-page scope selects the page's ids up front (at most 200). */
+  function selectVisibleScope(): void {
+    selection = selectVisiblePage(queue.map((document) => document.id));
+  }
+
+  /** Choosing the matching scope covers every filter match, including unloaded rows. */
+  function selectMatchingScope(): void {
     if (queueTotal === 0) return;
-    allMatching = true;
-    selectedIds = [];
-    headerQuality = '';
+    selection = matchingSelection();
+    resetBatchApproval();
   }
 
-  function clearSelection(): void {
-    allMatching = false;
-    selectedIds = [];
-    syncHeaderQuality();
+  function limitSelectionToVisible(): void {
+    selection = limitToVisible(selection, queue.map((document) => document.id));
   }
 
-  function toggle(document: DocumentInfo): void {
-    // Individual rows are checked and disabled in all-matching mode.
-    if (allMatching) return;
-    selectedIds = selectedIds.includes(document.id)
-      ? selectedIds.filter((id) => id !== document.id)
-      : [...selectedIds, document.id];
-    syncHeaderQuality();
+  function toggleRowSelection(document: DocumentInfo): void {
+    selection = toggleRow(
+      selection,
+      document.id,
+      queue.map((item) => item.id),
+    );
+    if (selection.kind === 'none') resetBatchApproval();
   }
 
-  function toggleAll(event: Event): void {
-    const checked = (event.currentTarget as HTMLInputElement).checked;
-    if (allMatching) {
-      if (!checked) clearSelection();
-      return;
+  function switchTab(next: Tab): void {
+    if (next === tab) return;
+    clearSelectionState();
+    tab = next;
+  }
+
+  async function showFailed(): Promise<void> {
+    filters.state = 'failed';
+    await loadQueue();
+  }
+
+  /** The applied queue filters as a bulk-action body; the server treats a missing state as pending. */
+  function matchingFilters(): ReviewQueueFiltersPayload {
+    const payload: ReviewQueueFiltersPayload = {};
+    if (appliedFilters.state) payload.state = appliedFilters.state;
+    if (appliedFilters.state === 'warning' && appliedFilters.warning_code) {
+      payload.warning_code = appliedFilters.warning_code;
     }
-    selectedIds = checked ? queue.map((document) => document.id) : [];
-    syncHeaderQuality();
+    if (appliedFilters.q) payload.q = appliedFilters.q;
+    if (appliedFilters.source_quality) payload.source_quality = appliedFilters.source_quality;
+    if (appliedFilters.publisher) payload.publisher = appliedFilters.publisher;
+    if (appliedFilters.language) payload.language = appliedFilters.language;
+    if (appliedFilters.origin) payload.origin = appliedFilters.origin;
+    return payload;
   }
 
-  async function approveOne(id: string, quality: SourceGrade): Promise<void> {
-    await approveDocument(id, {
-      license_confirmed: true,
-      redistribution,
-      source_quality: quality,
-      note: note || undefined,
-    });
+  function openBulkDialog(mode: BulkActionKind): void {
+    if (selection.kind === 'none') return;
+    const selector = selectorFor(
+      selection,
+      queue.map((document) => document.id),
+      matchingFilters(),
+    );
+    if (!selector) return;
+    bulkDialog = {
+      mode,
+      selector,
+      scopeKind: selection.kind,
+      selectedCount: countSelection(selection, queueTotal),
+      loadedCount: queue.length,
+      totalCount: queueTotal,
+      filterSummary: selection.kind === 'matching' ? matchingFilterSummary() : '',
+    };
+  }
+
+  /** The active queue filter in human terms, so "all matches" names what it covers. */
+  function matchingFilterSummary(): string {
+    const parts: string[] = [];
+    const stateKey = FILTER_STATE_LABEL_KEYS[appliedFilters.state] ?? 'editorial.filter_pending';
+    parts.push(`${tr('editorial.bulk_filter_state')}: ${tr(stateKey)}`);
+    if (appliedFilters.state === 'warning' && appliedFilters.warning_code) {
+      parts.push(
+        `${tr('editorial.filter_warning_type')}: ${warningLabel(tr, appliedFilters.warning_code)}`,
+      );
+    }
+    if (appliedFilters.q) parts.push(`${tr('editorial.search')}: ${appliedFilters.q}`);
+    if (appliedFilters.source_quality) {
+      parts.push(`${tr('editorial.source_quality')}: ${appliedFilters.source_quality}`);
+    }
+    if (appliedFilters.publisher) {
+      parts.push(`${tr('editorial.publisher')}: ${appliedFilters.publisher}`);
+    }
+    if (appliedFilters.language) {
+      parts.push(`${tr('editorial.language')}: ${appliedFilters.language}`);
+    }
+    if (appliedFilters.origin) {
+      const originKey =
+        appliedFilters.origin === 'local'
+          ? 'editorial.origin_local'
+          : 'editorial.origin_imported';
+      parts.push(`${tr('editorial.origin')}: ${tr(originKey)}`);
+    }
+    return parts.join(' · ');
+  }
+
+  /** Open the same redistribution dialog for the one document shown in the detail pane. */
+  function openSingleRedistribution(document: DocumentInfo): void {
+    bulkDialog = {
+      mode: 'redistribution',
+      selector: { document_ids: [document.id] },
+      scopeKind: 'visible',
+      selectedCount: 1,
+      loadedCount: queue.length,
+      totalCount: queueTotal,
+      singleTitle: document.title,
+      initialRedistribution: asRedistribution(document.redistribution),
+    };
+  }
+
+  function closeBulkDialog(): void {
+    bulkDialog = null;
+  }
+
+  function openDetailRedistribution(): void {
+    if (detail) openSingleRedistribution(detail);
   }
 
   async function approve(): Promise<void> {
@@ -513,7 +669,7 @@
     try {
       detail = await approveDocument(detail.id, {
         license_confirmed: true,
-        redistribution,
+        redistribution: approvalRedistribution,
         source_quality: approvalQuality,
         note: note || undefined,
       });
@@ -527,8 +683,17 @@
     }
   }
 
+  async function approveOne(id: string, quality: SourceGrade): Promise<void> {
+    await approveDocument(id, {
+      license_confirmed: true,
+      redistribution: batchRedistribution,
+      source_quality: quality,
+    });
+  }
+
   async function approveSelected(): Promise<void> {
-    if (!licenseConfirmed) {
+    if (selection.kind !== 'visible') return;
+    if (!batchLicenseConfirmed) {
       notify(tr('editorial.license_required'), 'danger');
       return;
     }
@@ -536,10 +701,12 @@
       notify(tr('editorial.quality_required'), 'danger');
       return;
     }
+    const ids = [...visibleSelectedIds];
+    if (ids.length === 0) return;
     busy = 'batch';
     try {
       let approved = 0;
-      for (const id of selectedIds) {
+      for (const id of ids) {
         try {
           await approveOne(id, batchQuality);
           approved += 1;
@@ -547,9 +714,7 @@
           fail(cause);
         }
       }
-      selectedIds = [];
-      batchQuality = '';
-      syncHeaderQuality();
+      clearSelectionState();
       notify(tr('editorial.approved_count', { count: approved }), 'success');
       await loadQueue();
     } finally {
@@ -557,194 +722,148 @@
     }
   }
 
-  async function deleteSelected(): Promise<void> {
-    if (!canDeleteSelected) return;
-    if (allMatching) {
-      await deleteAllMatching();
+  function upsertBulkAction(action: BulkActionView): void {
+    if (bulkActions.some((item) => item.id === action.id)) {
+      bulkActions = bulkActions.map((item) => (item.id === action.id ? action : item));
       return;
     }
-    const confirmed = await confirmAction({
-      title: tr('editorial.delete_selected_title'),
-      message: tr('editorial.delete_selected_confirm', { count: deletableSelected.length }),
-      confirmLabel: tr('common.delete'),
-      danger: true,
+    bulkActions = [action, ...bulkActions];
+  }
+
+  function removeBulkAction(id: string): void {
+    bulkActions = bulkActions.filter((item) => item.id !== id);
+  }
+
+  function bulkCompletionText(action: BulkActionView): string {
+    const kind = action.action.kind;
+    if (kind === 'delete') {
+      return tr('editorial.deleted_count', { count: action.changed, skipped: action.skipped });
+    }
+    if (kind === 'quality') {
+      return tr('editorial.quality_updated', { count: action.changed, skipped: action.skipped });
+    }
+    return tr('editorial.redistribution_updated', {
+      count: action.changed,
+      skipped: action.skipped,
     });
-    if (!confirmed) return;
-    busy = 'delete-bulk';
+  }
+
+  function bulkFailureText(action: BulkActionView): string {
+    const code = action.error?.code;
+    if (code === 'permission_revoked') return tr('editorial.bulk_error_permission_revoked');
+    if (code === 'bulk_action_failed') return tr('editorial.bulk_error_failed');
+    return action.error?.message || tr('editorial.bulk_error_unknown');
+  }
+
+  async function loadBulkActions(): Promise<void> {
     try {
-      const targets = deletableSelected.map((document) => document.id);
-      const skipped = selectedIds.length - targets.length;
-      let deleted = 0;
-      const failed: string[] = [];
-      for (const id of targets) {
-        try {
-          await deleteDocument(id);
-          deleted += 1;
-        } catch (cause) {
-          failed.push(id);
-          fail(cause);
+      bulkActions = await listBulkActions();
+    } catch {
+      /* the queue still works without the durable progress strip */
+    }
+  }
+
+  async function pollBulkActions(): Promise<void> {
+    if (bulkPolling) return;
+    const active = bulkActions.filter(
+      (action) => action.status === 'queued' || action.status === 'running',
+    );
+    if (active.length === 0) return;
+    bulkPolling = true;
+    try {
+      const results = await Promise.all(
+        active.map(async (action) => {
+          try {
+            return { previous: action, next: await getBulkAction(action.id) };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const completed: BulkActionView[] = [];
+      for (const result of results) {
+        if (!result) continue;
+        const { previous, next } = result;
+        if (next.status === 'completed') {
+          removeBulkAction(next.id);
+          completed.push(next);
+          continue;
+        }
+        upsertBulkAction(next);
+        if (
+          (next.status === 'failed' || next.status === 'paused') &&
+          next.status !== previous.status
+        ) {
+          notify(bulkFailureText(next), 'danger');
         }
       }
-      if (detail !== null && targets.includes(detail.id) && !failed.includes(detail.id)) {
+      if (completed.length > 0) {
+        for (const action of completed) notify(bulkCompletionText(action), 'success');
+        await refreshAfterBulk();
+      }
+    } finally {
+      bulkPolling = false;
+    }
+  }
+
+  async function refreshDetailAfterBulk(): Promise<void> {
+    if (!detail) return;
+    try {
+      const fresh = await getDocument(detail.id);
+      detail = fresh;
+      approvalRedistribution = asRedistribution(fresh.redistribution);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) {
+        // A delete action removed the document shown in the detail pane.
         detail = null;
         content = '';
         duplicateTarget = null;
         duplicateTargetMissing = false;
       }
-      // Keep the failures and the documents that cannot be deleted
-      // (approved/indexed ones) selected so they can be withdrawn or retried.
-      selectedIds = selectedIds.filter((id) => !targets.includes(id) || failed.includes(id));
-      syncHeaderQuality();
-      if (deleted > 0) {
-        notify(tr('editorial.deleted_count', { count: deleted, skipped }), 'success');
-      }
-      await loadQueue();
-    } finally {
-      busy = '';
     }
   }
 
-  async function applyHeaderQuality(): Promise<void> {
-    if (!canApplyQuality || headerQuality === '' || headerQuality === 'mixed') return;
-    const quality = headerQuality;
-    if (allMatching) {
-      await applyQualityToMatching(quality);
+  /** Refresh the detail and queue after a bulk action without clearing a new selection. */
+  async function refreshAfterBulk(): Promise<void> {
+    await refreshDetailAfterBulk();
+    await loadQueue({ clearSelection: false });
+  }
+
+  async function handleBulkStarted(action: BulkActionView): Promise<void> {
+    // Starting consumes the previewed selection; the toolbar starts from none again.
+    clearSelectionState();
+    if (action.status === 'completed') {
+      notify(bulkCompletionText(action), 'success');
+      await refreshAfterBulk();
       return;
     }
-    busy = 'quality-bulk';
+    upsertBulkAction(action);
+    if (action.status === 'failed' || action.status === 'paused') {
+      notify(bulkFailureText(action), 'danger');
+      return;
+    }
+    notify(tr('editorial.bulk_queued_ok'), 'success');
+    await pollBulkActions();
+  }
+
+  async function handleRetryBulk(action: BulkActionView): Promise<void> {
     try {
-      const result = await bulkUpdateDocumentQuality({
-        document_ids: selectedIds,
-        source_quality: quality,
-        note: 'Editorial quality change',
-      });
-      const updated = result.results.filter((item) => !item.error).length;
-      const skipped = result.results.filter((item) => item.error).length;
-      notify(tr('editorial.quality_updated', { count: updated, skipped }), 'success');
-      selectedIds = [];
-      syncHeaderQuality();
-      await loadQueue();
+      const updated = await retryBulkAction(action.id);
+      upsertBulkAction(updated);
+      notify(tr('editorial.bulk_retry_ok'), 'success');
+      await pollBulkActions();
     } catch (cause) {
       fail(cause);
-    } finally {
-      busy = '';
     }
   }
 
-  /** The active filters as a bulk-action body; the server treats a missing state as pending. */
-  function matchingFilters(): ReviewQueueFiltersPayload {
-    const payload: ReviewQueueFiltersPayload = {};
-    if (filters.state) payload.state = filters.state;
-    if (filters.state === 'warning' && filters.warning_code) {
-      payload.warning_code = filters.warning_code;
-    }
-    if (filters.q) payload.q = filters.q;
-    if (filters.source_quality) payload.source_quality = filters.source_quality;
-    if (filters.publisher) payload.publisher = filters.publisher;
-    if (filters.language) payload.language = filters.language;
-    if (filters.origin) payload.origin = filters.origin;
-    return payload;
-  }
-
-  /**
-   * Preview the filtered selection first, then apply the grade only to the count the
-   * editor confirmed; a changed count comes back as a 409 selection_changed.
-   */
-  async function applyQualityToMatching(quality: SourceGrade): Promise<void> {
-    const selection = matchingFilters();
-    busy = 'quality-bulk';
+  async function handleDismissBulk(action: BulkActionView): Promise<void> {
     try {
-      const preview = await bulkUpdateDocumentQuality({
-        filters: selection,
-        source_quality: quality,
-        note: 'Editorial quality change',
-        dry_run: true,
-      });
-      if (preview.eligible === 0) {
-        notify(tr('editorial.quality_all_none', { matched: preview.matched }));
-        return;
-      }
-      const confirmed = await confirmAction({
-        title: tr('editorial.quality_all_title'),
-        message: tr('editorial.quality_all_confirm', {
-          quality,
-          eligible: preview.eligible,
-          matched: preview.matched,
-          skipped: preview.skipped,
-        }),
-        confirmLabel: tr('editorial.quality_apply'),
-      });
-      if (!confirmed) return;
-      const result = await bulkUpdateDocumentQuality({
-        filters: selection,
-        source_quality: quality,
-        note: 'Editorial quality change',
-        expected_count: preview.eligible,
-      });
-      notify(
-        tr('editorial.quality_updated', {
-          count: result.changed,
-          skipped: result.skipped,
-        }),
-        'success',
-      );
-      allMatching = false;
-      selectedIds = [];
-      await loadQueue();
+      await dismissBulkAction(action.id);
+      removeBulkAction(action.id);
+      notify(tr('editorial.bulk_dismissed_ok'), 'success');
     } catch (cause) {
       fail(cause);
-    } finally {
-      busy = '';
-    }
-  }
-
-  async function deleteAllMatching(): Promise<void> {
-    const selection = matchingFilters();
-    busy = 'delete-bulk';
-    try {
-      const preview = await bulkDeleteDocuments({ filters: selection, dry_run: true });
-      if (preview.eligible === 0) {
-        notify(
-          tr('editorial.delete_all_none', {
-            matched: preview.matched,
-            skipped: preview.skipped,
-          }),
-        );
-        return;
-      }
-      const confirmed = await confirmAction({
-        title: tr('editorial.delete_selected_title'),
-        message: tr('editorial.delete_all_confirm', {
-          eligible: preview.eligible,
-          matched: preview.matched,
-          skipped: preview.skipped,
-        }),
-        confirmLabel: tr('common.delete'),
-        danger: true,
-      });
-      if (!confirmed) return;
-      const result = await bulkDeleteDocuments({
-        filters: selection,
-        expected_count: preview.eligible,
-      });
-      notify(
-        tr('editorial.deleted_count', {
-          count: result.deleted,
-          skipped: result.skipped,
-        }),
-        'success',
-      );
-      allMatching = false;
-      selectedIds = [];
-      detail = null;
-      content = '';
-      duplicateTarget = null;
-      duplicateTargetMissing = false;
-      await loadQueue();
-    } catch (cause) {
-      fail(cause);
-    } finally {
-      busy = '';
     }
   }
 
@@ -757,7 +876,6 @@
       });
       queue = queue.map((item) => (item.id === updated.id ? updated : item));
       if (detail?.id === updated.id) detail = updated;
-      syncHeaderQuality();
       notify(tr('editorial.quality_saved'), 'success');
     } catch (cause) {
       fail(cause);
@@ -1001,10 +1119,7 @@
             <button
               type="button"
               class="btn-link"
-              onclick={() => {
-                filters.state = 'failed';
-                loadQueue();
-              }}>{tr('editorial.progress_show_failed')}</button
+              onclick={() => void showFailed()}>{tr('editorial.progress_show_failed')}</button
             >
           </p>
         {/if}
@@ -1018,7 +1133,7 @@
           role="tab"
           class="tab"
           aria-selected={tab === 'queue'}
-          onclick={() => (tab = 'queue')}
+          onclick={() => switchTab('queue')}
         >
           {tr('editorial.tab_queue')}
         </button>
@@ -1027,7 +1142,7 @@
           role="tab"
           class="tab"
           aria-selected={tab === 'contradictions'}
-          onclick={() => (tab = 'contradictions')}
+          onclick={() => switchTab('contradictions')}
         >
           {tr('editorial.tab_contradictions')}
           <span class="tab-count">{contradictions.length}</span>
@@ -1037,7 +1152,7 @@
           role="tab"
           class="tab"
           aria-selected={tab === 'gaps'}
-          onclick={() => (tab = 'gaps')}
+          onclick={() => switchTab('gaps')}
         >
           {tr('editorial.tab_gaps')}
           <span class="tab-count">{gaps.length}</span>
@@ -1086,6 +1201,7 @@
             class="search-input"
             type="search"
             bind:value={filters.q}
+            oninput={() => clearSelectionState()}
             placeholder={tr('editorial.search_placeholder')}
           />
         </label>
@@ -1093,7 +1209,7 @@
         <div class="filter-fields">
           <label class="field">
             <span class="field-label">{tr('editorial.filter')}</span>
-            <select class="control" bind:value={filters.state} onchange={loadQueue}>
+            <select class="control" bind:value={filters.state} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.filter_pending')}</option>
               <option value="all">{tr('editorial.filter_all')}</option>
               <option value="ready">{tr('editorial.filter_ready')}</option>
@@ -1110,7 +1226,7 @@
           {#if filters.state === 'warning'}
             <label class="field">
               <span class="field-label">{tr('editorial.filter_warning_type')}</span>
-              <select class="control" bind:value={filters.warning_code} onchange={loadQueue}>
+              <select class="control" bind:value={filters.warning_code} onchange={() => void loadQueue()}>
                 <option value="">{tr('editorial.filter_any_warning_type')}</option>
                 {#each warningTypeOptions as code}
                   <option value={code}>{warningLabel(tr, code)}</option>
@@ -1120,25 +1236,30 @@
           {/if}
           <label class="field">
             <span class="field-label">{tr('editorial.source_quality')}</span>
-            <select class="control" bind:value={filters.source_quality} onchange={loadQueue}>
+            <select class="control" bind:value={filters.source_quality} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.filter_any')}</option>
               {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
             </select>
           </label>
           <label class="field">
             <span class="field-label">{tr('editorial.publisher')}</span>
-            <input class="control" type="text" bind:value={filters.publisher} />
+            <input
+              class="control"
+              type="text"
+              bind:value={filters.publisher}
+              oninput={() => clearSelectionState()}
+            />
           </label>
           <label class="field">
             <span class="field-label">{tr('editorial.language')}</span>
-            <select class="control" bind:value={filters.language} onchange={loadQueue}>
+            <select class="control" bind:value={filters.language} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.filter_any')}</option>
               {#each ['en', 'de', 'fr', 'es'] as code}<option value={code}>{code}</option>{/each}
             </select>
           </label>
           <label class="field">
             <span class="field-label">{tr('editorial.origin')}</span>
-            <select class="control" bind:value={filters.origin} onchange={loadQueue}>
+            <select class="control" bind:value={filters.origin} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.origin_all')}</option>
               <option value="local">{tr('editorial.origin_local')}</option>
               <option value="imported">{tr('editorial.origin_imported')}</option>
@@ -1150,6 +1271,11 @@
     </div>
 
     <section class="review" aria-label={tr('editorial.queue')}>
+      <BulkProgressStrip
+        actions={bulkActions}
+        onRetry={handleRetryBulk}
+        onDismiss={handleDismissBulk}
+      />
       {#if tab === 'queue'}
         <div class="review-grid">
           <section class="documents" aria-label={tr('editorial.queue')}>
@@ -1162,6 +1288,189 @@
                 {tr('editorial.showing_of_total', { shown: queue.length, total: queueTotal })}
               </p>
             {/if}
+            <div class="bulk-toolbar" role="region" aria-label={tr('editorial.bulk_toolbar')}>
+              <div class="toolbar-head">
+                <h3 class="section-label">{tr('editorial.bulk_toolbar')}</h3>
+                <div class="toolbar-controls">
+                  <span class="selected-count" aria-live="polite"
+                    >{selectedCount} {tr('editorial.selected')}</span
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-secondary bulk-toggle"
+                    aria-expanded={batchPanelOpen}
+                    aria-controls="batch-editing-panel"
+                    onclick={() => (batchPanelOpen = !batchPanelOpen)}
+                  >
+                    {batchPanelOpen ? tr('editorial.bulk_close') : tr('editorial.bulk_open')}
+                    <svg
+                      class="bulk-toggle-icon"
+                      class:open={batchPanelOpen}
+                      viewBox="0 0 16 16"
+                      width="14"
+                      height="14"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path
+                        d="M3 6l5 5 5-5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      ></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              {#if batchPanelOpen}
+                <div id="batch-editing-panel" class="bulk-panel">
+              <div class="scope-picker" role="group" aria-label={tr('editorial.selection_scope')}>
+                <button
+                  type="button"
+                  class="scope-btn"
+                  aria-pressed={selection.kind === 'visible'}
+                  disabled={queue.length === 0}
+                  onclick={selectVisibleScope}
+                >
+                  {tr('editorial.scope_visible')}
+                  <span class="count-badge">{queue.length}</span>
+                </button>
+                <button
+                  type="button"
+                  class="scope-btn"
+                  aria-pressed={selection.kind === 'matching'}
+                  disabled={queueTotal === 0}
+                  onclick={selectMatchingScope}
+                >
+                  {tr('editorial.scope_matching')}
+                  <span class="count-badge">{queueTotal}</span>
+                </button>
+              </div>
+              {#if selection.kind === 'matching'}
+                <div class="selection-banner" role="status">
+                  <span>
+                    {#if hasMore}
+                      {tr('editorial.matching_banner', {
+                        total: queueTotal,
+                        unloaded: unloadedMatches,
+                      })}
+                    {:else}
+                      {tr('editorial.matching_banner_all_loaded', { total: queueTotal })}
+                    {/if}
+                  </span>
+                  <div class="banner-actions">
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onclick={limitSelectionToVisible}
+                      disabled={queue.length === 0}
+                      >{tr('editorial.limit_to_visible')}</button
+                    >
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onclick={clearSelectionState}>{tr('editorial.clear_selection')}</button
+                    >
+                  </div>
+                </div>
+              {:else if selection.kind === 'visible'}
+                <div class="selection-banner" role="status">
+                  <span>
+                    {#if allVisibleSelected && hasMore}
+                      {tr('editorial.all_page_selected', { count: queue.length })}
+                    {:else if allVisibleSelected}
+                      {tr('editorial.visible_all_selected', { count: queue.length })}
+                    {:else}
+                      {tr('editorial.visible_selected', { count: selectedCount })}
+                    {/if}
+                  </span>
+                  <div class="banner-actions">
+                    {#if allVisibleSelected && hasMore}
+                      <button
+                        type="button"
+                        class="btn btn-secondary"
+                        onclick={selectMatchingScope}
+                        >{tr('editorial.select_all_matching', { count: queueTotal })}</button
+                      >
+                    {/if}
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onclick={clearSelectionState}>{tr('editorial.clear_selection')}</button
+                    >
+                  </div>
+                </div>
+              {:else}
+                <p class="helper">{tr('editorial.scope_none_hint')}</p>
+              {/if}
+              <div class="bulk-action-grid">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  disabled={selection.kind === 'none' || busy === 'batch'}
+                  onclick={() => openBulkDialog('quality')}>{tr('editorial.bulk_quality')}</button
+                >
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  disabled={selection.kind === 'none' || busy === 'batch'}
+                  onclick={() => openBulkDialog('redistribution')}
+                  >{tr('editorial.change_redistribution')}</button
+                >
+                <button
+                  type="button"
+                  class="btn btn-danger-outline"
+                  disabled={selection.kind === 'none' || busy === 'batch'}
+                  onclick={() => openBulkDialog('delete')}>{tr('editorial.delete_selected')}</button
+                >
+              </div>
+              {#if selection.kind !== 'matching'}
+                <div class="batch-approval">
+                  <h3 class="section-label">{tr('editorial.batch_approval')}</h3>
+                  <label class="check batch-license">
+                    <input type="checkbox" bind:checked={batchLicenseConfirmed} />
+                    <span>{tr('editorial.batch_license_confirm')}</span>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">{tr('editorial.batch_quality')}</span>
+                    <select class="control batch-quality-select" bind:value={batchQuality}>
+                      <option value="">{tr('editorial.quality_choose')}</option>
+                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">{tr('editorial.batch_redistribution')}</span>
+                    <select class="control batch-redistribution-select" bind:value={batchRedistribution}>
+                      {#each REDISTRIBUTIONS as value}
+                        <option value={value}>{redistributionLabel(tr, value)}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    class="btn btn-primary action-wide approve-selected"
+                    onclick={approveSelected}
+                    disabled={!canApproveSelected}
+                  >
+                    {busy === 'batch'
+                      ? tr('editorial.approving')
+                      : tr('editorial.approve_selected')}
+                    <span class="count-badge">{selectedCount}</span>
+                  </button>
+                  {#if selection.kind === 'visible' &&
+                    selectedDocuments.length > 0 &&
+                    !approvableSelected}
+                    <p class="helper">{tr('editorial.approve_only_pending')}</p>
+                  {/if}
+                </div>
+              {:else}
+                <p class="helper">{tr('editorial.approve_page_only')}</p>
+              {/if}
+                </div>
+              {/if}
+            </div>
             <div class="queue-wrap">
               <div class="queue-scroll" bind:this={queueScrollEl} onscroll={updateQueueScrollHints}>
                 {#if queue.length === 0}
@@ -1172,15 +1481,15 @@
                     <li
                       class="doc-card"
                       class:selected={detail?.id === document.id}
-                      class:checked={!allMatching && selectedIds.includes(document.id)}
+                      class:checked={isRowSelected(selection, document.id)}
                     >
                       <label class="row-select">
                         <input
                           type="checkbox"
-                          checked={allMatching || selectedIds.includes(document.id)}
-                          disabled={allMatching}
+                          checked={isRowSelected(selection, document.id)}
+                          disabled={selection.kind === 'matching'}
                           aria-label={`${tr('editorial.select')} ${document.title}`}
-                          onchange={() => toggle(document)}
+                          onchange={() => toggleRowSelection(document)}
                         />
                       </label>
                       <button
@@ -1311,15 +1620,16 @@
                 </div>
                 <div class="meta-row">
                   <dt>{tr('editorial.redistribution')}</dt>
-                  <dd>
-                    <label class="meta-select">
-                      <span class="visually-hidden">{tr('editorial.redistribution')}</span>
-                      <select class="control" bind:value={redistribution}>
-                        <option value="metadata_only">{tr('editorial.redistribution_metadata')}</option>
-                        <option value="excerpts_only">{tr('editorial.redistribution_excerpts')}</option>
-                        <option value="full_text">{tr('editorial.redistribution_full_text')}</option>
-                      </select>
-                    </label>
+                  <dd class="redistribution-readonly">
+                    <span class="redistribution-value"
+                      >{redistributionLabel(tr, detail.redistribution)}</span
+                    >
+                    <button
+                      type="button"
+                      class="btn btn-secondary change-redistribution"
+                      onclick={openDetailRedistribution}
+                      >{tr('editorial.change_redistribution')}</button
+                    >
                   </dd>
                 </div>
                 <div class="meta-row">
@@ -1469,6 +1779,18 @@
                       </select>
                     </label>
                     <label class="field">
+                      <span class="field-label">{tr('editorial.redistribution')}</span>
+                      <select
+                        class="control approval-redistribution"
+                        bind:value={approvalRedistribution}
+                        required
+                      >
+                        {#each REDISTRIBUTIONS as value}
+                          <option value={value}>{redistributionLabel(tr, value)}</option>
+                        {/each}
+                      </select>
+                    </label>
+                    <label class="field">
                       <span class="field-label">{tr('editorial.note')}</span>
                       <input class="control" type="text" bind:value={note} />
                     </label>
@@ -1520,99 +1842,6 @@
                     {tr('editorial.reparse')}
                   </button>
                 {/if}
-
-                <div class="selection-panel">
-                  {#if allMatching}
-                    <div class="selection-banner" role="status">
-                      <span>{tr('editorial.all_matching_selected', { count: queueTotal })}</span>
-                      <button type="button" class="btn btn-secondary" onclick={clearSelection}
-                        >{tr('editorial.clear_selection')}</button
-                      >
-                    </div>
-                  {:else if pageSelectionBanner}
-                    <div class="selection-banner" role="status">
-                      <span>{tr('editorial.all_page_selected', { count: queue.length })}</span>
-                      <button type="button" class="btn btn-secondary" onclick={selectAllMatching}
-                        >{tr('editorial.select_all_matching', { count: queueTotal })}</button
-                      >
-                    </div>
-                  {/if}
-                  {#if allMatching}
-                    <p class="helper">{tr('editorial.approve_page_only')}</p>
-                  {/if}
-                  {#if selectedIds.length > 0 && !qualityEligible}
-                    <p class="helper">{tr('editorial.quality_only_approved')}</p>
-                  {/if}
-                  {#if selectedIds.length > 0 && deletableSelected.length === 0}
-                    <p class="helper">{tr('editorial.delete_selected_hint')}</p>
-                  {/if}
-
-                  <div class="select-row">
-                    <label class="check">
-                      <input
-                        type="checkbox"
-                        checked={allMatching || allVisibleSelected}
-                        onchange={toggleAll}
-                      />
-                      <span>{tr('editorial.select_all')}</span>
-                    </label>
-                    <span class="selected-count">{selectionCount} {tr('editorial.selected')}</span>
-                  </div>
-
-                  <div class="quality-row">
-                    <span class="field-label quality-label">{tr('editorial.quality_override')}</span>
-                    <select
-                      class="control quality-select"
-                      aria-label={tr('editorial.quality_override')}
-                      bind:value={headerQuality}
-                      disabled={selectionCount === 0}
-                    >
-                      <option value="">—</option>
-                      {#if headerQuality === 'mixed'}
-                        <option value="mixed" disabled>{tr('editorial.quality_mixed')}</option>
-                      {/if}
-                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-                    </select>
-                    <button
-                      type="button"
-                      class="btn btn-secondary"
-                      onclick={applyHeaderQuality}
-                      disabled={!canApplyQuality || busy === 'quality-bulk'}
-                      >{tr('editorial.quality_apply')}</button
-                    >
-                  </div>
-
-                  <label class="field">
-                    <span class="field-label">{tr('editorial.batch_quality')}</span>
-                    <select class="control batch-quality-select" bind:value={batchQuality}>
-                      <option value="">{tr('editorial.quality_choose')}</option>
-                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
-                    </select>
-                  </label>
-
-                  <div class="bulk-actions">
-                    <button
-                      type="button"
-                      class="btn btn-primary action-wide approve-selected"
-                      onclick={approveSelected}
-                      disabled={allMatching || !approvableSelected || !batchQuality || busy === 'batch'}
-                    >
-                      {tr('editorial.approve_selected')}
-                      <span class="count-badge">{selectedIds.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-danger action-wide delete-selected"
-                      onclick={deleteSelected}
-                      disabled={!canDeleteSelected}
-                    >
-                      {tr('editorial.delete_selected')}
-                      <span class="count-badge"
-                        >{allMatching ? selectionCount : deletableSelected.length}</span
-                      >
-                    </button>
-                  </div>
-                </div>
 
                 {#if canDelete && detail.state !== 'duplicate'}
                   <div class="danger-zone">
@@ -1689,6 +1918,22 @@
       {/if}
     </section>
   </div>
+
+  {#if bulkDialog}
+    <BulkActionDialog
+      mode={bulkDialog.mode}
+      selector={bulkDialog.selector}
+      scopeKind={bulkDialog.scopeKind}
+      selectedCount={bulkDialog.selectedCount}
+      loadedCount={bulkDialog.loadedCount}
+      totalCount={bulkDialog.totalCount}
+      filterSummary={bulkDialog.filterSummary ?? ''}
+      singleTitle={bulkDialog.singleTitle ?? ''}
+      initialRedistribution={bulkDialog.initialRedistribution ?? ''}
+      onClose={closeBulkDialog}
+      onStarted={handleBulkStarted}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -1864,7 +2109,7 @@
     min-width: 0;
   }
   .aborted-item .btn {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0.3rem 0.7rem;
     font-size: 0.8rem;
   }
@@ -1893,6 +2138,9 @@
     gap: 12px;
   }
   .reset-filter {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     padding: 4px 2px;
     border: 0;
     background: none;
@@ -1970,6 +2218,122 @@
   }
   .queue-total {
     margin: 0 0 8px;
+  }
+  /* ---------- Selection toolbar ---------- */
+  .bulk-toolbar {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface-raised);
+    box-shadow: var(--panel-shadow);
+  }
+  .toolbar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .toolbar-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+  }
+  .bulk-toggle {
+    flex: none;
+    min-height: 44px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+  .bulk-toggle-icon {
+    flex: none;
+    transition: transform var(--motion-quick);
+  }
+  .bulk-toggle-icon.open {
+    transform: rotate(180deg);
+  }
+  .bulk-panel {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .scope-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .scope-btn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-quick),
+      border-color var(--motion-quick),
+      color var(--motion-quick);
+  }
+  .scope-btn:hover:not(:disabled) {
+    background: var(--surface-selected);
+  }
+  .scope-btn[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--surface-selected);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .scope-btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  .bulk-action-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 8px;
+  }
+  .bulk-action-grid .btn {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.84rem;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .batch-approval {
+    display: grid;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .batch-license {
+    align-items: flex-start;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .batch-license input {
+    margin-top: 2px;
   }
   .helper {
     margin: 0;
@@ -2114,7 +2478,7 @@
   }
   .row-quality {
     width: 4.1rem;
-    min-height: 40px;
+    min-height: 44px;
     padding: 4px 22px 4px 8px;
     font-size: 0.82rem;
   }
@@ -2221,13 +2585,19 @@
     font-family: var(--fs-mono);
     font-size: 0.82em;
   }
-  .meta-select {
-    display: block;
-    max-width: 16rem;
+  .redistribution-readonly {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
   }
-  .meta-select .control {
+  .redistribution-value {
+    font-weight: 600;
+  }
+  .redistribution-readonly .btn {
     min-height: 44px;
-    padding-block: 6px;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.82rem;
   }
   .warnings {
     display: grid;
@@ -2324,15 +2694,10 @@
   .action-wide {
     width: 100%;
   }
-  .selection-panel {
-    display: grid;
-    gap: 12px;
-    padding-top: 4px;
-  }
   .selection-banner {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
     padding: 12px;
@@ -2340,42 +2705,24 @@
     border-radius: var(--radius-small);
     background: var(--surface-selected);
     font-size: 0.84rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
-  .selection-banner .btn {
-    min-height: 36px;
-    padding: 0.3rem 0.75rem;
-    font-size: 0.8rem;
-  }
-  .select-row {
+  .banner-actions {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
     gap: 8px;
-    padding-top: 6px;
+    min-width: 0;
+  }
+  .selection-banner .btn {
+    min-height: 44px;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
   }
   .selected-count {
     color: var(--text-secondary);
     font-size: 0.78rem;
-  }
-  .quality-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-    align-items: end;
-  }
-  .quality-label {
-    grid-column: 1 / -1;
-  }
-  .quality-row .btn {
-    white-space: nowrap;
-  }
-  .bulk-actions {
-    display: grid;
-    gap: 10px;
-  }
-  .bulk-actions .count-badge {
-    background: var(--counter-surface);
   }
   .danger-zone {
     display: grid;

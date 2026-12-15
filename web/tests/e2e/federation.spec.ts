@@ -255,6 +255,9 @@ async function mockEditorial(page: Page): Promise<void> {
       body: JSON.stringify({ active: [], aborted: [] }),
     }),
   );
+  await page.route('**/v1/documents/bulk/actions**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"data":[]}' }),
+  );
   await page.route(/\/v1\/documents\/doc_imported$/, (route) =>
     route.fulfill({
       status: 200,
@@ -350,7 +353,7 @@ test('the editorial queue labels an imported document and its description', asyn
   await mockEditorial(page);
   await page.goto('/editorial');
   await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
-  await expect(page.locator('.imported').first()).toContainText('Peer Institute');
+  await expect(page.locator('.doc-meta .meta-accent').first()).toContainText('Peer Institute');
   await expect(page.getByText(/Federation needs attention: Old Peer is blocked/)).toBeVisible();
   await page.getByRole('button', { name: /Housing costs in the peer report/ }).first().click();
   await expect(page.getByText('Declared grade')).toBeVisible();

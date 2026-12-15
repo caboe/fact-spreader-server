@@ -1603,6 +1603,102 @@ class BulkDeleteResponse(ApiModel):
     results: list[BulkDeleteItem] = Field(default_factory=list)
 
 
+class BulkActionSelector(RequestModel):
+    """The two queue scopes: the loaded page's ids or every filter match.
+
+    A preview resolves the selector once and stores the result. The confirmed action
+    never re-evaluates these fields, so a document that starts matching later cannot join
+    a set the editor already reviewed (PROTOCOL §8.8).
+    """
+
+    document_ids: list[str] | None = Field(default=None, max_length=200)
+    filters: ReviewQueueFilters | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_scope(self) -> BulkActionSelector:
+        if (self.document_ids is None) == (self.filters is None):
+            raise ValueError("Provide exactly one of document_ids or filters.")
+        if self.document_ids is not None and not self.document_ids:
+            raise ValueError("document_ids must not be empty.")
+        return self
+
+
+class BulkDeleteSetting(RequestModel):
+    kind: Literal["delete"] = "delete"
+
+
+class BulkQualitySetting(RequestModel):
+    kind: Literal["quality"] = "quality"
+    source_quality: SourceGrade
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class BulkRedistributionSetting(RequestModel):
+    kind: Literal["redistribution"] = "redistribution"
+    redistribution: Literal["full_text", "excerpts_only", "metadata_only"]
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("A reason is required to change redistribution.")
+        return value.strip()
+
+
+BulkActionSetting = Annotated[
+    BulkDeleteSetting | BulkQualitySetting | BulkRedistributionSetting,
+    Field(discriminator="kind"),
+]
+
+BulkActionStatus = Literal[
+    "preview", "queued", "running", "completed", "failed", "paused", "expired"
+]
+BulkActionMode = Literal["immediate", "background"]
+
+
+class BulkActionError(ApiModel):
+    code: str
+    message: str
+
+
+class BulkActionView(ApiModel):
+    """One bulk-action snapshot and its durable progress.
+
+    ``matched`` counts the selector, ``eligible`` is what the preview could change and
+    ``skipped`` includes both documents the preview excluded and documents that stopped
+    being eligible before their turn. ``changed + skipped + failed`` reaches ``matched``
+    once terminal.
+    """
+
+    id: str
+    action: BulkActionSetting
+    status: BulkActionStatus
+    mode: BulkActionMode
+    matched: int = 0
+    eligible: int = 0
+    changed: int = 0
+    skipped: int = 0
+    failed: int = 0
+    skipped_reasons: dict[str, int] = Field(default_factory=dict)
+    filters: ReviewQueueFilters | None = None
+    error: BulkActionError | None = None
+    expires_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class BulkActionList(ApiModel):
+    data: list[BulkActionView] = Field(default_factory=list)
+
+
+class BulkActionPreviewRequest(RequestModel):
+    selector: BulkActionSelector
+    action: BulkActionSetting
+
+
 class IndexingStatusItem(ApiModel):
     document_id: str
     title: str
