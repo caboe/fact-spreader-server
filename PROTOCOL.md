@@ -111,7 +111,7 @@ creation.
 | Archive re-check/delete | `POST /v1/claims/{id}/recheck`, `DELETE /v1/claims/{id}` | bearer/session | `claims:recheck` / `quality:read` |
 | Documents | `/v1/documents…`, `/v1/documents/batches…` | bearer/session | `documents:submit` / `documents:review` by action |
 | Review queue | `GET /v1/review/queue` | bearer/session | `documents:review` |
-| Bulk document actions | `POST /v1/documents/quality`, `POST /v1/documents/delete`, `POST /v1/documents/bulk/previews` | bearer/session | `documents:review` |
+| Bulk document actions | `POST /v1/documents/quality`, `POST /v1/documents/delete`, `/v1/documents/bulk/previews`, `/v1/documents/bulk/actions…` | bearer/session | `documents:review` |
 | Delete document | `DELETE /v1/documents/{id}` | bearer/session | `documents:review` |
 | Indexing status | `GET /v1/review/indexing` | bearer/session | `documents:review` |
 | Restart indexing | `POST /v1/documents/{id}/restart-index` | bearer/session | `documents:review` |
@@ -1314,13 +1314,6 @@ Rows follow the OpenAI list shape and add an extension object:
       "created": 1763334000,
       "owned_by": "fact-spreader",
       "factcheck": {"kind": "substance", "persona_id": null, "streaming": true}
-    },
-    {
-      "id": "factcheck:research",
-      "object": "model",
-      "created": 1763334000,
-      "owned_by": "fact-spreader",
-      "factcheck": {"kind": "research", "persona_id": null, "streaming": true}
     }
   ]
 }
@@ -1328,8 +1321,8 @@ Rows follow the OpenAI list shape and add an extension object:
 
 `factcheck` is the default persona (configured; `analyst` unless changed). One row per
 enabled persona. Only personas the caller may use are listed. `factcheck:none` returns
-deterministic substance text and makes no rendering call. `factcheck:research` maps to
-`POST /v1/search`.
+deterministic substance text and makes no rendering call. Research is served by
+`POST /v1/search`, not by a chat model.
 
 These identifiers are the only accepted values for `model`. An unknown value is
 `404 model_not_found`; a missing or non-string value is `400 unsupported_parameter`. Both
@@ -1358,7 +1351,6 @@ Standard Chat Completions body. Semantics:
   "output_format": "substance",
   "response_language": null,
   "include_passages": true,
-  "include_narratives": false,
   "domain_hint": [],
   "fast": false,
   "summary": false
@@ -1399,19 +1391,8 @@ Standard Chat Completions body. Semantics:
 ```
 
 `usage` is the aggregate of pipeline and rendering tokens. For `factcheck:none` the
-`content` is the deterministic substance template and `rendering` is `null`. For
-`factcheck:research` the extension object is:
-
-```json
-"factcheck": {
-  "kind": "research",
-  "summary": true,
-  "filters": {"from": null, "to": null, "domains": [], "languages": [], "min_source_quality": null}
-}
-```
-
-and the response carries `factcheck.research` (a `ResearchResponse`) instead of
-`factcheck.result`.
+`content` is the deterministic substance template and `rendering` is `null`. Research is
+served by `POST /v1/search`, not by this endpoint.
 
 **Streaming.** Standard `chat.completion.chunk` events plus:
 

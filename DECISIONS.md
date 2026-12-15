@@ -3218,7 +3218,57 @@ integration tests passed (5 selected, 167 in the full suite) and no live model c
 acceptance belong to the main checkout and remain pending; see
 `docs/RETRIEVAL_GRAPH_REPORT.md` §5.
 
-## D157 — OpenAI sampling parameters are accepted and ignored
+## D157 — A provider can be deleted only while no model, role or setup state references it
+
+**What:** the admin console can add a provider with a connection test and delete an unused
+one after confirmation. `POST /v1/config/providers` refuses a duplicate name with
+`409 provider_exists` instead of overwriting the existing provider.
+`DELETE /v1/config/providers/{provider_id}` returns `204` and writes a `provider_deleted`
+audit row without the key only when no `ModelRecord` (base model or gateway role binding)
+and no setup-wizard setting names the provider; otherwise it returns `409 provider_in_use`
+with the references in `reasons`. Historical usage events and rollups keep the provider
+name and do not block deletion.
+
+**Why:** the models foreign key cascades, so a plain delete would silently remove base
+models, their tested capabilities and role bindings. Deleting a credential and endpoint
+must be predictable, and the usage history is accounting data, not a live reference. The
+duplicate-name guard prevents an add form from replacing another provider's URL and key
+through the setup wizard's upsert helper. Setup-wizard settings hold provider ids and would
+otherwise leave the setup steps pointing at a row that no longer exists.
+
+**Rejected:** cascading deletion of models and bindings (silent loss of tested capabilities
+and role assignments); blocking on historical usage events (prevents retiring a provider
+and conflates accounting with configuration); a soft-delete flag (setup lookup by name and
+provider reuse would need extra filtering for no operator benefit).
+
+## D158 — A bulk action runs over the selection the editor previewed, not a live query
+
+**What:** a queue selection preview resolves either the loaded ids or the queue filter
+once and stores the result as a bulk action with one item per eligible document. Starting
+the action applies only those items, re-checking each under a row lock; up to 200
+eligible documents finish in the request, larger actions run through a worker in committed
+chunks of 200. The action row and its items are durable, a retry resumes pending items,
+and losing `documents:review` pauses the action instead of finishing it. The existing
+synchronous quality and delete endpoints and their 5,000 cap remain for existing callers.
+The new lifecycle also adds a reason-required redistribution action; the editable field in
+the document detail only ever saved at approval and is now read-only, with the change
+available through the same previewed action for one document.
+
+**Why:** a live filter can gain documents between the count the editor confirmed and the
+action. Deleting or re-grading those would be an unreviewed change. A single synchronous
+transaction is the wrong shape for the thousands of matches the queue can show, and a
+job payload alone would lose whether an item already changed before a worker retry. The
+stored snapshot makes the confirmation exact and makes progress survive a reload. The
+redistribution permission is the enforceable licence decision; the free-text licence name
+is provenance and is not bulk-overwritten.
+
+**Rejected:** keeping a larger synchronous cap (still fails "all" at a threshold);
+re-evaluating the filter at execution and using `expected_count` (equal counts need not be
+the same documents); changing redistribution without an audit reason (it controls what a
+federation peer may receive); treating an imported document as local for widening
+(violates the receive-only-narrow rule).
+
+## D159 — OpenAI sampling parameters are accepted and ignored
 
 **What:** `POST /v1/chat/completions` accepts `top_p`, `frequency_penalty` and
 `presence_penalty` for OpenAI client compatibility, validates them against their OpenAI
@@ -3301,53 +3351,3 @@ for narratives but extracted none echoes false, because the result has no framin
 the layer and the plan keeps this change migration-free); a hidden copy in the pipeline
 JSONB (a second source of truth that can drift); reading the request payload from the job
 (redacted by retention).
-
-## D157 — A provider can be deleted only while no model, role or setup state references it
-
-**What:** the admin console can add a provider with a connection test and delete an unused
-one after confirmation. `POST /v1/config/providers` refuses a duplicate name with
-`409 provider_exists` instead of overwriting the existing provider.
-`DELETE /v1/config/providers/{provider_id}` returns `204` and writes a `provider_deleted`
-audit row without the key only when no `ModelRecord` (base model or gateway role binding)
-and no setup-wizard setting names the provider; otherwise it returns `409 provider_in_use`
-with the references in `reasons`. Historical usage events and rollups keep the provider
-name and do not block deletion.
-
-**Why:** the models foreign key cascades, so a plain delete would silently remove base
-models, their tested capabilities and role bindings. Deleting a credential and endpoint
-must be predictable, and the usage history is accounting data, not a live reference. The
-duplicate-name guard prevents an add form from replacing another provider's URL and key
-through the setup wizard's upsert helper. Setup-wizard settings hold provider ids and would
-otherwise leave the setup steps pointing at a row that no longer exists.
-
-**Rejected:** cascading deletion of models and bindings (silent loss of tested capabilities
-and role assignments); blocking on historical usage events (prevents retiring a provider
-and conflates accounting with configuration); a soft-delete flag (setup lookup by name and
-provider reuse would need extra filtering for no operator benefit).
-
-## D158 — A bulk action runs over the selection the editor previewed, not a live query
-
-**What:** a queue selection preview resolves either the loaded ids or the queue filter
-once and stores the result as a bulk action with one item per eligible document. Starting
-the action applies only those items, re-checking each under a row lock; up to 200
-eligible documents finish in the request, larger actions run through a worker in committed
-chunks of 200. The action row and its items are durable, a retry resumes pending items,
-and losing `documents:review` pauses the action instead of finishing it. The existing
-synchronous quality and delete endpoints and their 5,000 cap remain for existing callers.
-The new lifecycle also adds a reason-required redistribution action; the editable field in
-the document detail only ever saved at approval and is now read-only, with the change
-available through the same previewed action for one document.
-
-**Why:** a live filter can gain documents between the count the editor confirmed and the
-action. Deleting or re-grading those would be an unreviewed change. A single synchronous
-transaction is the wrong shape for the thousands of matches the queue can show, and a
-job payload alone would lose whether an item already changed before a worker retry. The
-stored snapshot makes the confirmation exact and makes progress survive a reload. The
-redistribution permission is the enforceable licence decision; the free-text licence name
-is provenance and is not bulk-overwritten.
-
-**Rejected:** keeping a larger synchronous cap (still fails "all" at a threshold);
-re-evaluating the filter at execution and using `expected_count` (equal counts need not be
-the same documents); changing redistribution without an audit reason (it controls what a
-federation peer may receive); treating an imported document as local for widening
-(violates the receive-only-narrow rule).
