@@ -14,7 +14,11 @@ export const sceneDurationMs = (clip: VoiceClip): number =>
   PRE_MS + clip.durationMs + POST_MS;
 
 export const normalizeWord = (text: string): string =>
-  text.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9']/g, '');
+  text
+    .toLowerCase()
+    .replace(/\u2019/g, "'")
+    .replace(/[^a-z0-9']/g, '')
+    .replace(/^'+|'+$/g, '');
 
 /** Millisecond of the first word of a phrase in the clip, or a fallback ratio. */
 export const findPhraseMs = (clip: VoiceClip, phrase: string, fallbackRatio = 0): number => {

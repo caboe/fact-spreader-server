@@ -43,7 +43,8 @@ def read_env(path: Path) -> dict[str, str]:
 
 def normalize_word(text: str) -> str:
     text = text.lower().replace("\u2019", "'")
-    return re.sub(r"[^a-z0-9']", "", text)
+    text = re.sub(r"[^a-z0-9']", "", text)
+    return text.strip("'" )
 
 
 def words_from_alignment(alignment: dict) -> list[dict]:

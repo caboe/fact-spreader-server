@@ -8,7 +8,9 @@ verify`, and its dependencies do not enter the application build.
 
 ## Status
 
-Prototype: scenes A1 (hook) and A4 (the code decides). Not yet built: A2, A3, A5-A7 and cut B.
+Prototype: scenes A1 (hook) and A4 (the code decides), rendered with ElevenLabs
+narration, a music bed and burned-in captions (48.9 s). Not yet built: A2, A3, A5-A7 and
+cut B.
 
 ## Setup
 
@@ -55,6 +57,12 @@ The script writes `public/audio/<clip>.mp3` and `src/data/voice.json` (word and 
 timings). Scene durations come from the audio, so picture and narration stay in sync.
 `narration.json` holds the voice-over text. A1 follows the recorded result: statement 1
 is true but misleading, not simply true.
+
+The generated clips under `public/audio/` are committed so the cut renders without an
+API key. The prototype voice is George (`JBFqnCBsd6RMkjVDRZzb`), available on the
+ElevenLabs free plan. Library voices such as `sEvGe9OwdHzYMnAxOHZM` return
+`402 paid_plan_required` on the free plan. Adam, Bella and Antoni are other free-plan
+voices that were tested.
 
 ## Preview and render
 

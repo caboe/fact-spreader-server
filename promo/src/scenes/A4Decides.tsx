@@ -164,7 +164,7 @@ export const A4Decides: React.FC = () => {
   const pureAt = findPhraseMs(clip, 'pure function', 0.3);
   const gateAt = findPhraseMs(clip, 'A gate checks', 0.4);
   const insuffAt = findPhraseMs(clip, 'No matching document', 0.52);
-  const contestedAt = findPhraseMs(clip, 'Approved sources disagree', 0.63);
+  const contestedAt = findPhraseMs(clip, 'Approved sources that disagree', 0.63);
   const dataAt = findPhraseMs(clip, 'Text in posts', 0.74);
   const explanationAt = findPhraseMs(clip, 'written explanation', 0.84);
   const checkedAt = findPhraseMs(clip, 'checked against', 0.89);
