@@ -1,24 +1,91 @@
 # Changelog
 
-## [Unreleased]
+## [0.11.0] - 2026-12-15
+
+The editorial queue's bulk controls become a reviewed batch-editing workspace: an editor
+chooses the loaded page or all matching documents, sees a frozen server-side preview with
+eligible and skipped counts, and only then starts the action. Up to 200 eligible documents
+finish in the request; larger selections continue in the worker in committed chunks of 200
+with durable per-item progress, retry and pause. A reason-required redistribution action is
+added. A migration adds the `document_bulk_actions` and `document_bulk_action_items`
+tables; it is additive and reversible (`make migrate-check` runs up/down/up), and no
+existing table, document or result is altered. No corpus model, methodology or publisher
+list changes, so no non-reversible upgrade step is needed.
+
+The admin console can add a provider with an optional connection test and delete an unused
+provider behind an in-use guard. The OpenAI-compatible chat endpoint accepts the sampling
+parameters standard clients send and names the valid model identifiers in its model errors.
 
 ### Added
 
+- A reviewed bulk-action lifecycle for the editorial queue. `POST /v1/documents/bulk/previews`
+  freezes either explicit `document_ids` (at most 200) or the queue `filters` without
+  changing anything and reports matched, eligible and skipped counts with skip reasons;
+  `POST /v1/documents/bulk/actions/{id}/start` starts the frozen set once, and the action is
+  read, retried and dismissed through `/v1/documents/bulk/actions`. Every route requires
+  `documents:review` and lists only the caller's actions. A second start is
+  `409 already_started`, an expired preview (15 minutes) is `410 preview_expired`, and a
+  preview with no eligible document is `409 no_eligible_documents`.
+- Up to 200 eligible documents apply synchronously. Larger selections run as a worker job in
+  committed chunks of 200; each document is re-checked under a row lock at its turn, a retry
+  resumes pending items only, and losing `documents:review` or an inactive account pauses the
+  action with `permission_revoked` instead of completing it. Per-document audit rows are
+  written in the same transaction as their change, with at most one summary audit row for a
+  filtered selection. The existing synchronous quality and delete endpoints and their 5,000
+  cap remain for existing callers.
+- A bulk redistribution action that requires a reason and records the previous and new
+  value. It affects future exports only and does not re-index, re-check or change the corpus
+  version; a local document may widen or narrow, while an imported document may only narrow
+  (`imported_narrowing` skips a wider request). The licence name is not changed, and the
+  redistribution field in document details is read-only so changes use the previewed action.
+- The collapsible **Batch editing** panel in the editorial queue (German: **Serienverarbeitung**),
+  closed by default and reopened from its header. It offers **Loaded page** and **All matches**
+  scopes, the **Change source quality**, **Change redistribution** and **Delete selected**
+  dialogs with a preview before confirmation (the quality dialog takes an optional note), a
+  progress strip for running, paused and failed actions that survives a reload, and
+  retry/dismiss. **Approve selected documents** remains page-scoped, and the same previewed
+  dialog changes redistribution for a single document. Copy is translated into en, de, fr
+  and es.
 - The admin **Providers and models** page can add a provider (name, base URL, optional API
   key, local flag and optional connection test) and delete an unused provider after
   confirmation. `DELETE /v1/config/providers/{provider_id}` answers `409 provider_in_use`
   with the referencing models, roles or setup state instead of cascading, records a
   `provider_deleted` audit row without the key when it succeeds, and keeps historical usage.
-- Creating a provider with a name that already exists is refused with `409 provider_exists`
-  instead of overwriting the existing provider.
 
 ### Changed
 
-- The provider add and delete actions use the shared confirmation dialog and toast live
-  region, and show the connection-test model count for a newly added provider.
+- The editorial queue replaces its page-selection and all-matching bulk controls with the
+  batch-editing panel. Selecting **Loaded page** or **All matches** sets the scope
+  explicitly; changing a filter or search, or switching tabs, clears the selection, while
+  reloading the same filters keeps it. A document that starts matching after the preview is
+  never added, and one that stops being eligible before its turn is skipped with a reason.
+- A filtered selection in the queue is no longer capped at 5,000 eligible documents: up to
+  200 finish in the request and larger selections run in background chunks. The existing
+  synchronous `POST /v1/documents/quality` and `POST /v1/documents/delete` endpoints keep
+  their 5,000 cap for existing callers.
+- Deleting a provider asks in the shared confirmation dialog; adding and deleting report
+  through the toast live region, and adding shows the connection-test model count.
+- Creating a provider with a name that already exists is now refused with `409
+  provider_exists` instead of overwriting the existing provider; callers that relied on that
+  upsert must use `PATCH /v1/config/providers/{provider_id}`.
 - `POST /v1/chat/completions` names the valid model identifiers
   (`factcheck`, `factcheck:<persona>`, `factcheck:none`) in the error for an unknown or
-  missing model.
+  missing model. It also accepts the OpenAI sampling parameters `top_p`,
+  `frequency_penalty` and `presence_penalty` for client compatibility, validates them
+  against their OpenAI ranges and ignores them; every other unknown or semantics-changing
+  top-level field is still `400 unsupported_parameter`.
+- The editorial, federation, signing-in and install-linux handbook pages document the batch
+  workflow, progress and redistribution rules, the session recheck on return, and the day-two
+  add/delete-provider steps.
+
+### Fixed
+
+- The web application rechecks the session when a page regains focus, becomes visible again
+  or is restored from the back-forward cache, instead of only after five minutes in the
+  background. Concurrent checks are coalesced and a reply overtaken by a newer sign-in or
+  sign-out is ignored. The sign-in overlay therefore appears when a session ended while the
+  tab was out of view; pages that work without a session check only for visitors who were
+  signed in on them.
 
 ## [0.10.1] - 2026-12-15
 

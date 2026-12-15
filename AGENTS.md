@@ -89,8 +89,11 @@ retrieval run was not performed separately). The narrative statements plan's pha
 complete (`docs/PLAN_NARRATIVE_STATEMENTS.md`, `docs/PHASE_NARRATIVE_2_REPORT.md` through
 `docs/PHASE_NARRATIVE_4_REPORT.md`); the 0.10.0 feature set is tagged `v0.10.1` and
 released on 2026-12-15 (the `v0.10.0` tag's workflow failed before publishing; 0.10.1 fixes
-the fresh-checkout unit test sync). At every `[human]` check, stop and ask; do not continue
-on your own.
+the fresh-checkout unit test sync). 0.11.0 is tagged `v0.11.0` and released on 2026-12-15;
+it adds reviewed batch editing in the editorial queue (D158, migration `9b1f4c2d7a80`) and
+provider add/delete with an in-use guard (D157), and fixes the session recheck on focus and
+OpenAI chat compatibility. At every `[human]` check, stop and ask; do not continue on your
+own.
 
 ## Where the truth lives
 
