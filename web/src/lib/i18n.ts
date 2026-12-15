@@ -460,6 +460,16 @@ const en: Catalog = {
   'admin.documents': 'Documents',
 
   'admin.probe': 'Probe capabilities',
+  'admin.add_provider': 'Add provider',
+  'admin.provider_added': 'Provider added',
+  'admin.test_before_save': 'Test connection before saving',
+  'admin.add_provider_hint':
+    'When testing is enabled, the model list is checked before the provider is saved. The API key is stored encrypted and never returned.',
+  'admin.delete_provider': 'Delete provider',
+  'admin.delete_provider_title': 'Delete provider?',
+  'admin.delete_provider_message':
+    'Delete the provider “{name}”? This cannot be undone. A provider that is still in use is not deleted.',
+  'admin.provider_deleted': 'Provider deleted.',
   'admin.provider_hint': 'A reachable provider can still reject completions (for example without credit). Probe a model to run a real completion.',
 
   'nav.editorial': 'Editorial',
@@ -1485,6 +1495,16 @@ const de: Catalog = {
   'admin.documents': 'Dokumente',
 
   'admin.probe': 'Fähigkeiten testen',
+  'admin.add_provider': 'Provider hinzufügen',
+  'admin.provider_added': 'Provider hinzugefügt',
+  'admin.test_before_save': 'Verbindung vor dem Speichern testen',
+  'admin.add_provider_hint':
+    'Wenn der Verbindungstest aktiv ist, wird die Modellliste vor dem Speichern geprüft. Der API-Key wird verschlüsselt gespeichert und nie zurückgegeben.',
+  'admin.delete_provider': 'Provider löschen',
+  'admin.delete_provider_title': 'Provider löschen?',
+  'admin.delete_provider_message':
+    'Den Provider „{name}“ löschen? Das kann nicht rückgängig gemacht werden. Ein Provider, der noch verwendet wird, wird nicht gelöscht.',
+  'admin.provider_deleted': 'Provider gelöscht.',
   'admin.provider_hint': 'Ein erreichbarer Provider kann Completions trotzdem ablehnen (z. B. ohne Guthaben). Teste ein Modell für einen echten Aufruf.',
 
   'nav.editorial': 'Redaktion',
@@ -2520,6 +2540,16 @@ const fr: Catalog = {
   'admin.documents': 'Documents',
 
   'admin.probe': 'Tester les capacités',
+  'admin.add_provider': 'Ajouter un fournisseur',
+  'admin.provider_added': 'Fournisseur ajouté',
+  'admin.test_before_save': 'Tester la connexion avant d’enregistrer',
+  'admin.add_provider_hint':
+    "Lorsque le test est activé, la liste des modèles est vérifiée avant l'enregistrement du fournisseur. La clé API est stockée chiffrée et n'est jamais renvoyée.",
+  'admin.delete_provider': 'Supprimer le fournisseur',
+  'admin.delete_provider_title': 'Supprimer le fournisseur ?',
+  'admin.delete_provider_message':
+    "Supprimer le fournisseur « {name} » ? Cette action est irréversible. Un fournisseur encore utilisé n'est pas supprimé.",
+  'admin.provider_deleted': 'Fournisseur supprimé.',
   'admin.provider_hint': 'Un fournisseur joignable peut quand même refuser les complétions (par exemple sans crédit). Testez un modèle pour un appel réel.',
 
   'nav.editorial': 'Rédaction',
@@ -3554,6 +3584,16 @@ const es: Catalog = {
   'admin.documents': 'Documentos',
 
   'admin.probe': 'Probar capacidades',
+  'admin.add_provider': 'Añadir proveedor',
+  'admin.provider_added': 'Proveedor añadido',
+  'admin.test_before_save': 'Probar conexión antes de guardar',
+  'admin.add_provider_hint':
+    'Cuando la prueba está activada, la lista de modelos se comprueba antes de guardar el proveedor. La clave API se guarda cifrada y nunca se devuelve.',
+  'admin.delete_provider': 'Eliminar proveedor',
+  'admin.delete_provider_title': '¿Eliminar proveedor?',
+  'admin.delete_provider_message':
+    '¿Eliminar el proveedor «{name}»? No se puede deshacer. Un proveedor que siga en uso no se elimina.',
+  'admin.provider_deleted': 'Proveedor eliminado.',
   'admin.provider_hint': 'Un proveedor accesible puede rechazar las completions (por ejemplo sin saldo). Prueba un modelo para una llamada real.',
 
   'nav.editorial': 'Redacción',

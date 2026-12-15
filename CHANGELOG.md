@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The admin **Providers and models** page can add a provider (name, base URL, optional API
+  key, local flag and optional connection test) and delete an unused provider after
+  confirmation. `DELETE /v1/config/providers/{provider_id}` answers `409 provider_in_use`
+  with the referencing models, roles or setup state instead of cascading, records a
+  `provider_deleted` audit row without the key when it succeeds, and keeps historical usage.
+- Creating a provider with a name that already exists is refused with `409 provider_exists`
+  instead of overwriting the existing provider.
+
+### Changed
+
+- The provider add and delete actions use the shared confirmation dialog and toast live
+  region, and show the connection-test model count for a newly added provider.
+
 ## [0.10.1] - 2026-12-15
 
 First published release of the 0.10.0 feature set. The `v0.10.0` tag's release workflow

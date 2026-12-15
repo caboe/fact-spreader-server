@@ -3283,3 +3283,26 @@ for narratives but extracted none echoes false, because the result has no framin
 the layer and the plan keeps this change migration-free); a hidden copy in the pipeline
 JSONB (a second source of truth that can drift); reading the request payload from the job
 (redacted by retention).
+
+## D157 — A provider can be deleted only while no model, role or setup state references it
+
+**What:** the admin console can add a provider with a connection test and delete an unused
+one after confirmation. `POST /v1/config/providers` refuses a duplicate name with
+`409 provider_exists` instead of overwriting the existing provider.
+`DELETE /v1/config/providers/{provider_id}` returns `204` and writes a `provider_deleted`
+audit row without the key only when no `ModelRecord` (base model or gateway role binding)
+and no setup-wizard setting names the provider; otherwise it returns `409 provider_in_use`
+with the references in `reasons`. Historical usage events and rollups keep the provider
+name and do not block deletion.
+
+**Why:** the models foreign key cascades, so a plain delete would silently remove base
+models, their tested capabilities and role bindings. Deleting a credential and endpoint
+must be predictable, and the usage history is accounting data, not a live reference. The
+duplicate-name guard prevents an add form from replacing another provider's URL and key
+through the setup wizard's upsert helper. Setup-wizard settings hold provider ids and would
+otherwise leave the setup steps pointing at a row that no longer exists.
+
+**Rejected:** cascading deletion of models and bindings (silent loss of tested capabilities
+and role assignments); blocking on historical usage events (prevents retiring a provider
+and conflates accounting with configuration); a soft-delete flag (setup lookup by name and
+provider reuse would need extra filtering for no operator benefit).

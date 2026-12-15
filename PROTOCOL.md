@@ -2137,6 +2137,17 @@ for corpus figure descriptions. Chat rendering models are not locked.
 - Streaming is passed through; usage is recorded when the stream completes or is aborted.
 - Errors use the OpenAI error shape.
 
+### 12.6 Provider registry administration
+
+`GET`/`POST /v1/config/providers`, `PATCH`/`DELETE /v1/config/providers/{provider_id}` and
+`POST /v1/config/providers/{provider_id}/test` require `config:manage`; create, update,
+test and delete write audit rows without the key. The API refuses to create a second
+provider with an existing name with `409 provider_exists` instead of overwriting the
+existing row. `DELETE` returns `204` and writes `provider_deleted`, but only while no model
+record (including a gateway role binding) references the provider and no setup-wizard
+setting names it; otherwise it returns `409 provider_in_use` with the references in a
+`reasons` list. Historical usage events and rollups retain the provider name.
+
 ---
 
 ## 13. Limits, quotas and budgets

@@ -191,6 +191,11 @@ async def create_provider(
     actor_id: str | None = None,
 ) -> tuple[ProviderInfo, list[str]]:
     body.base_url = _validate_provider_base_url(body.base_url, is_local=body.is_local)
+    existing = (
+        await session.execute(select(Provider).where(Provider.name == body.name))
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise AppError(409, "provider_exists", "A provider with this name already exists.")
     models: list[str] = []
     if body.test_connection:
         models = await probe_provider(body.base_url, body.api_key)
@@ -273,6 +278,83 @@ async def update_provider(
     )
     await session.commit()
     return _provider_info(provider)
+
+
+async def _provider_usage(session: AsyncSession, provider_id: str) -> list[str]:
+    """Every registry or setup reference that still keeps a provider in use."""
+    models = (
+        (
+            await session.execute(
+                select(ModelRecord)
+                .where(ModelRecord.provider_id == provider_id)
+                .order_by(ModelRecord.created_at, ModelRecord.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    reasons = [
+        f"role {model.gateway_alias}"
+        if model.gateway_alias is not None
+        else f"model {model.model_name}"
+        for model in models
+    ]
+    setup_keys = (
+        "setup.provider",
+        "setup.provider_embedding",
+        "setup.embedding_test",
+        "setup.models",
+    )
+    setup_rows = (
+        (await session.execute(select(Setting).where(Setting.key.in_(setup_keys)))).scalars().all()
+    )
+    if any(
+        isinstance(row.value, dict)
+        and (
+            row.value.get("provider_id") == provider_id
+            or row.value.get("embedding_provider_id") == provider_id
+        )
+        for row in setup_rows
+    ):
+        reasons.append("setup wizard")
+    return reasons
+
+
+async def delete_provider(
+    session: AsyncSession,
+    provider_id: str,
+    *,
+    actor_id: str | None = None,
+) -> None:
+    provider = (
+        await session.execute(select(Provider).where(Provider.id == provider_id).with_for_update())
+    ).scalar_one_or_none()
+    if provider is None:
+        raise AppError(404, "not_found", "The provider does not exist.")
+    reasons = await _provider_usage(session, provider.id)
+    if reasons:
+        raise AppError(
+            409,
+            "provider_in_use",
+            "The provider is still in use: "
+            + ", ".join(reasons)
+            + ". Remove or reassign these references first.",
+            extra={"reasons": reasons},
+        )
+    _registry_audit(
+        session,
+        actor_id=actor_id,
+        action="provider_deleted",
+        object_type="provider",
+        object_id=provider.id,
+        detail={
+            "name": provider.name,
+            "base_url": provider.base_url,
+            "is_local": provider.is_local,
+        },
+    )
+    await session.delete(provider)
+    await session.commit()
 
 
 async def test_provider(

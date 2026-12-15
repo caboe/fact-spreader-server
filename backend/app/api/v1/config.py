@@ -133,6 +133,15 @@ async def update_provider(
     )
 
 
+@router.delete("/providers/{provider_id}", status_code=204)
+async def delete_provider(
+    provider_id: str,
+    principal: ConfigManage,
+    session: SessionDep,
+) -> None:
+    await registry.delete_provider(session, provider_id, actor_id=principal.user_id)
+
+
 @router.post("/providers/{provider_id}/test", response_model=ProviderTestResult)
 async def test_provider(
     provider_id: str,

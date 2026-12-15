@@ -330,6 +330,8 @@ export async function confirmTotp(
 }
 
 export type ProviderInfo = components['schemas']['ProviderInfo'];
+export type ProviderCreate = components['schemas']['ProviderCreate'];
+export type ProviderCreated = components['schemas']['ProviderCreated'];
 export type ModelInfo = components['schemas']['ModelInfo'];
 export type RoleInfo = components['schemas']['RoleInfo'];
 export type UserInfo = components['schemas']['UserInfo'];
@@ -352,6 +354,17 @@ export type ReindexAccepted = components['schemas']['ReindexAccepted'];
 
 export async function listProviders(): Promise<ProviderInfo[]> {
   return request('/v1/config/providers');
+}
+
+export async function createProvider(body: ProviderCreate): Promise<ProviderCreated> {
+  return request('/v1/config/providers', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteProvider(id: string): Promise<void> {
+  await request<void>(`/v1/config/providers/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export async function testProvider(id: string): Promise<{ models: string[]; latency_ms: number }> {

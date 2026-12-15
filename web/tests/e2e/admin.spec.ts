@@ -81,6 +81,9 @@ const PROVIDERS = [
     created_at: '2026-11-17T00:00:00Z',
   },
 ];
+let providersState = PROVIDERS.map((provider) => ({ ...provider }));
+let providerPosts: Record<string, unknown>[] = [];
+let providerDeletes: string[] = [];
 
 const MODELS = [
   {
@@ -327,6 +330,9 @@ const USAGE = {
 
 test.beforeEach(async ({ page }) => {
   fourEyesState = { ...FOUR_EYES };
+  providersState = PROVIDERS.map((provider) => ({ ...provider }));
+  providerPosts = [];
+  providerDeletes = [];
   gateState = { ...GATE };
   gatePuts = [];
   directIndexState = { ...DIRECT_INDEX };
@@ -341,9 +347,58 @@ test.beforeEach(async ({ page }) => {
       body: JSON.stringify(sessionState),
     }),
   );
-  await page.route('**/v1/config/providers', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROVIDERS) }),
-  );
+  await page.route(/\/v1\/config\/providers$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      providerPosts.push(body);
+      const created = {
+        id: 'prv_added',
+        name: String(body.name),
+        base_url: String(body.base_url),
+        is_local: Boolean(body.is_local),
+        enabled: true,
+        has_key: Boolean(body.api_key),
+        created_at: '2026-12-15T00:00:00Z',
+      };
+      providersState = [...providersState, created];
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ provider: created, models: ['model-x'] }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(providersState),
+    });
+  });
+  await page.route(/\/v1\/config\/providers\/[^/]+$/, async (route) => {
+    if (route.request().method() !== 'DELETE') {
+      await route.fallback();
+      return;
+    }
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? '');
+    providerDeletes.push(id);
+    if (id === 'prv_1') {
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({
+          type: 'https://fact-spreader.org/problems/provider_in_use',
+          title: 'Provider in use',
+          status: 409,
+          code: 'provider_in_use',
+          detail: 'The provider is still in use: model deepseek-flash, model bge-m3.',
+          reasons: ['model deepseek-flash', 'model bge-m3'],
+        }),
+      });
+      return;
+    }
+    providersState = providersState.filter((provider) => provider.id !== id);
+    await route.fulfill({ status: 204, body: '' });
+  });
   await page.route('**/v1/config/models', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MODELS) }),
   );
@@ -621,6 +676,58 @@ test('providers, roles, users and usage render the operator data', async ({ page
   await page.goto('/admin/usage');
   await expect(page.getByText('$0.0123')).toBeVisible();
   await expect(page.getByText('pipeline')).toBeVisible();
+});
+
+test('providers can be added and deleted, and one in use is protected', async ({ page }) => {
+  await page.goto('/admin/providers');
+  await expect(
+    page.getByRole('heading', { name: 'Providers and models', level: 1 }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete provider deepseek' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Delete provider?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('deepseek');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(providerDeletes).toEqual([]);
+
+  await page.getByRole('button', { name: 'Delete provider deepseek' }).click();
+  dialog = page.getByRole('dialog', { name: 'Delete provider?' });
+  await dialog.getByRole('button', { name: 'Delete provider' }).click();
+  await expect(page.getByText('The provider is still in use: model deepseek-flash')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'deepseek', exact: true })).toBeVisible();
+  expect(providerDeletes).toEqual(['prv_1']);
+
+  await page.getByLabel('Provider name').fill('openrouter');
+  await page.getByLabel('Base URL').fill('https://openrouter.ai/api/v1');
+  await page.getByLabel('API key', { exact: true }).fill('sk-new-secret');
+  await page.getByRole('button', { name: 'Add provider' }).click();
+  await expect(page.getByText(/Provider added/)).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'openrouter', exact: true })).toBeVisible();
+  expect(providerPosts).toEqual([
+    {
+      name: 'openrouter',
+      base_url: 'https://openrouter.ai/api/v1',
+      api_key: 'sk-new-secret',
+      is_local: false,
+      test_connection: true,
+    },
+  ]);
+  await expect(page.getByLabel('Provider name')).toHaveValue('');
+
+  await page.getByRole('button', { name: 'Delete provider openrouter' }).click();
+  dialog = page.getByRole('dialog', { name: 'Delete provider?' });
+  await dialog.getByRole('button', { name: 'Delete provider' }).click();
+  await expect(page.getByText('Provider deleted.')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'openrouter', exact: true })).toHaveCount(0);
+  expect(providerDeletes).toEqual(['prv_1', 'prv_added']);
+
+  const axe = await new AxeBuilder({ page }).analyze();
+  const serious = axe.violations.filter(
+    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
+  );
+  expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
 test('settings expose the data-flow policy and re-index stays disabled until confirmed', async ({

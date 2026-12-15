@@ -133,6 +133,153 @@ async def test_provider_keys_stay_encrypted_and_role_assignment_uses_tested_capa
     assert base["gateway_alias"] is None
 
 
+@pytest.mark.asyncio
+async def test_deleting_an_unused_provider_succeeds_and_is_audited(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.db.models import AuditLog, Provider
+
+    created = await client.post(
+        "/v1/config/providers",
+        json={
+            "name": "unused-provider",
+            "base_url": "https://unused.example.invalid/v1",
+            "api_key": "sk-unused",
+            "test_connection": False,
+        },
+    )
+    assert created.status_code == 201, created.text
+    provider = created.json()["provider"]
+
+    deleted = await client.delete(f"/v1/config/providers/{provider['id']}")
+    assert deleted.status_code == 204, deleted.text
+    assert deleted.content == b""
+
+    listed = await client.get("/v1/config/providers")
+    assert all(row["id"] != provider["id"] for row in listed.json())
+    async with app.state.db.session_factory() as session:
+        assert await session.get(Provider, provider["id"]) is None
+        audits = (
+            (
+                await session.execute(
+                    select(AuditLog).where(
+                        AuditLog.action == "provider_deleted",
+                        AuditLog.object_id == provider["id"],
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(audits) == 1
+    assert audits[0].detail == {
+        "name": "unused-provider",
+        "base_url": "https://unused.example.invalid/v1",
+        "is_local": False,
+    }
+    assert audits[0].actor_id is not None
+    assert "sk-unused" not in str(audits[0].detail)
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_provider_with_models_or_roles_is_refused_with_the_usage(
+    app: Any, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.db.models import ModelRecord, Provider
+
+    monkeypatch.setattr("app.services.registry.probe_provider", _fake_provider_list)
+    monkeypatch.setattr("app.services.capability_probes.probe_capability", _fake_probe)
+    provider = await _provider(client, "used-provider")
+    model = await _model(client, provider["id"], "model-a")
+    probed = await client.post(f"/v1/config/models/{model['id']}/probe", json={})
+    assert probed.status_code == 200, probed.text
+    assigned = await client.put("/v1/config/roles/fs-extract", json={"model_id": model["id"]})
+    assert assigned.status_code == 200, assigned.text
+
+    refused = await client.delete(f"/v1/config/providers/{provider['id']}")
+    assert refused.status_code == 409, refused.text
+    body = refused.json()
+    assert body["code"] == "provider_in_use"
+    assert "model model-a" in body["reasons"]
+    assert "role fs-extract" in body["reasons"]
+    assert "model-a" in body["detail"]
+
+    async with app.state.db.session_factory() as session:
+        assert await session.get(Provider, provider["id"]) is not None
+        assert await session.get(ModelRecord, model["id"]) is not None
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_provider_referenced_by_the_setup_wizard_is_refused(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    from app.core.ids import utcnow
+    from app.db.models import Provider, Setting
+
+    created = await client.post(
+        "/v1/config/providers",
+        json={
+            "name": "setup-provider",
+            "base_url": "https://setup.example.invalid/v1",
+            "test_connection": False,
+        },
+    )
+    assert created.status_code == 201, created.text
+    provider = created.json()["provider"]
+    async with app.state.db.session_factory() as session:
+        session.add(
+            Setting(
+                key="setup.provider",
+                value={"provider_id": provider["id"], "name": "setup-provider"},
+                updated_at=utcnow(),
+            )
+        )
+        await session.commit()
+
+    refused = await client.delete(f"/v1/config/providers/{provider['id']}")
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "provider_in_use"
+    assert refused.json()["reasons"] == ["setup wizard"]
+    async with app.state.db.session_factory() as session:
+        assert await session.get(Provider, provider["id"]) is not None
+
+
+@pytest.mark.asyncio
+async def test_creating_a_second_provider_with_the_same_name_is_refused(
+    client: httpx.AsyncClient,
+) -> None:
+    created = await client.post(
+        "/v1/config/providers",
+        json={
+            "name": "duplicate-provider",
+            "base_url": "https://first.example.invalid/v1",
+            "test_connection": False,
+        },
+    )
+    assert created.status_code == 201, created.text
+    duplicate = await client.post(
+        "/v1/config/providers",
+        json={
+            "name": "duplicate-provider",
+            "base_url": "https://second.example.invalid/v1",
+            "test_connection": False,
+        },
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    assert duplicate.json()["code"] == "provider_exists"
+    listed = await client.get("/v1/config/providers")
+    matching = [row for row in listed.json() if row["name"] == "duplicate-provider"]
+    assert len(matching) == 1
+    assert matching[0]["base_url"] == "https://first.example.invalid/v1"
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_missing_provider_answers_not_found(client: httpx.AsyncClient) -> None:
+    missing = await client.delete("/v1/config/providers/prv_missing")
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "not_found"
+
+
 class _FakeHTTP:
     calls: ClassVar[list[str]] = []
 

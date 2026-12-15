@@ -425,6 +425,22 @@ without internet access.
 
 ## Day-two operations
 
+### Add or remove a model provider
+
+Open **Admin → Providers and models** to change the provider list after setup. **Add
+provider** registers another OpenAI-compatible endpoint: enter a name, its base URL, an
+optional API key and whether it is local. Leave **Test connection before saving** checked
+so the model list is queried with the entered key first; the status message reports how many
+models answered. A provider name is unique, so adding an existing name is refused rather
+than replacing the stored endpoint or key.
+
+**Delete provider** asks for confirmation and removes the provider together with its
+encrypted key. A provider that still has models, a role binding or setup-wizard state
+referencing it is not deleted; the error names those references (for example `model
+deepseek-flash` or `role fs-extract`). Historical usage keeps the provider name, so past
+spend and call counts remain readable. Use **Replace API key** to rotate a key without
+changing the endpoint; the new key is stored encrypted and never shown again.
+
 Run a backup before every change and copy it off the server:
 
 ```bash
