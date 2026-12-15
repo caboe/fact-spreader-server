@@ -16,6 +16,9 @@
 
 - The provider add and delete actions use the shared confirmation dialog and toast live
   region, and show the connection-test model count for a newly added provider.
+- `POST /v1/chat/completions` names the valid model identifiers
+  (`factcheck`, `factcheck:<persona>`, `factcheck:none`) in the error for an unknown or
+  missing model.
 
 ## [0.10.1] - 2026-12-15
 

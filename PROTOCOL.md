@@ -1331,6 +1331,10 @@ enabled persona. Only personas the caller may use are listed. `factcheck:none` r
 deterministic substance text and makes no rendering call. `factcheck:research` maps to
 `POST /v1/search`.
 
+These identifiers are the only accepted values for `model`. An unknown value is
+`404 model_not_found`; a missing or non-string value is `400 unsupported_parameter`. Both
+error messages list the currently valid identifiers.
+
 ### 6.2 `POST /v1/chat/completions`
 
 Standard Chat Completions body. Semantics:

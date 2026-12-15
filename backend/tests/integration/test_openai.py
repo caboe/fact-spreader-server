@@ -119,6 +119,41 @@ async def test_models_list_personas_and_none(client: httpx.AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
+async def test_unknown_model_error_names_the_valid_models(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "gpt-4o",
+            "messages": [{"role": "user", "content": "A claim."}],
+        },
+    )
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "model_not_found"
+    assert "gpt-4o" in error["message"]
+    for model_id in (
+        "factcheck",
+        "factcheck:analyst",
+        "factcheck:straight-talker",
+        "factcheck:none",
+    ):
+        assert model_id in error["message"]
+
+
+@pytest.mark.asyncio
+async def test_missing_model_error_names_the_valid_models(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "A claim."}]},
+    )
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "unsupported_parameter"
+    assert "model" in error["message"]
+    assert "factcheck:none" in error["message"]
+
+
+@pytest.mark.asyncio
 async def test_non_streaming_persona_check(
     app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

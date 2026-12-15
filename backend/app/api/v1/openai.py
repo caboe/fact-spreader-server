@@ -158,6 +158,14 @@ def _resolve_persona(
     return persona_id, output_format
 
 
+def _valid_model_ids(personas: PersonaRegistry) -> list[str]:
+    return [
+        "factcheck",
+        *(f"factcheck:{persona.id}" for persona in personas.enabled()),
+        "factcheck:none",
+    ]
+
+
 async def _aggregate_usage(session: AsyncSession, job_id: str) -> dict[str, int]:
     tokens_in, tokens_out = (
         await session.execute(
@@ -294,7 +302,12 @@ async def chat_completions(
     try:
         body = OpenAIChatRequest.model_validate(raw)
     except ValidationError as exc:
-        return _error(400, "unsupported_parameter", _validation_message(exc))
+        message = _validation_message(exc)
+        if any(error["loc"] == ("model",) for error in exc.errors()):
+            message += (
+                " Valid models: " + ", ".join(_valid_model_ids(request.app.state.personas)) + "."
+            )
+        return _error(400, "unsupported_parameter", message)
     async with request.app.state.db.session_factory() as setup_session:
         try:
             await setup_gate(setup_session)
@@ -308,7 +321,12 @@ async def chat_completions(
             personas=request.app.state.personas,
         )
     except LookupError:
-        return _error(404, "model_not_found", f"Unknown model {body.model!r}.")
+        valid = ", ".join(_valid_model_ids(request.app.state.personas))
+        return _error(
+            404,
+            "model_not_found",
+            f"Unknown model {body.model!r}. Valid models: {valid}.",
+        )
     except ValueError as exc:
         return _error(400, "unsupported_parameter", str(exc))
     if not body.messages or body.messages[-1].role != "user":
