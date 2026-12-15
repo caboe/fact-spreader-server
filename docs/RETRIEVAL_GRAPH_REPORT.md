@@ -4,9 +4,10 @@
 **Plan:** `docs/PLAN_RETRIEVAL_GRAPH.md` (the approved task plan; it stays untracked in the
 main checkout and is not part of this commit)
 **Decision:** `DECISIONS.md` D156
-**Status:** implemented in an isolated worktree. All worktree-scope `[agent]` checks are
-recorded in §3; the built-stack live acceptance and the `[human]` visual/semantic acceptance
-from plan step 5 remain pending on the main checkout (§5).
+**Status:** merged to `main` and released in 0.10.0. All worktree-scope `[agent]` checks are
+recorded in §3. The operator accepted the pending `[human]` visual/semantic gate on
+2026-12-15 as part of the 0.10.0 release request; the separate live built-stack retrieval
+run in §5 was not performed.
 
 This slice is presentation only. It replaces the Retrieval page's graph-specific raw-JSON
 disclosure with an interactive, read-only graph and an equivalent accessible list view over
@@ -197,7 +198,12 @@ the editorial queue's `.imported` badge, which this slice does not touch, so it 
 rather than fixed here (it belongs to the concurrent editorial work). All 12 retrieval graph
 tests and all other mocked tests pass.
 
-## 5. Live built-stack acceptance — pending
+## 5. Live built-stack acceptance — accepted with the release, live run not performed
+
+**Operator decision, 2026-12-15:** the operator accepted the open visual/semantic gate and
+requested release 0.10.0 without a separate live built-stack retrieval run. The steps below
+record what was not run; the mocked-contract Playwright evidence and captures above remain
+the evidence of record.
 
 Plan step 5 requires the main checkout, a rebuilt built image stack and a small live-retrieval
 budget, and ends with a `[human]` visual/semantic acceptance. This delivery comes from an

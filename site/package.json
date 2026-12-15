@@ -1,7 +1,7 @@
 {
   "name": "fact-spreader-site",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "predev": "node scripts/sync-handbook.mjs && node scripts/sync-app-assets.mjs",

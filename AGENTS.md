@@ -83,7 +83,12 @@ shell and the editorial queue follow the binding v1.0 design requirements; the o
 keep their layouts until their own slice (`docs/PLAN_DESIGN_ROLLOUT.md`). The retrieval
 graph visualization is presentation-only too: its graph and accessible list view are
 implemented on the Retrieval page and its agent checks are in
-`docs/RETRIEVAL_GRAPH_REPORT.md`; the `[human]` visual and semantic acceptance is pending. At every `[human]` check, stop and ask; do not continue on your own.
+`docs/RETRIEVAL_GRAPH_REPORT.md`; the operator accepted the pending `[human]` visual and
+semantic gate on 2026-12-15 as part of the 0.10.0 release request (the live built-stack
+retrieval run was not performed separately). The narrative statements plan's phases 1–4 are
+complete (`docs/PLAN_NARRATIVE_STATEMENTS.md`, `docs/PHASE_NARRATIVE_2_REPORT.md` through
+`docs/PHASE_NARRATIVE_4_REPORT.md`); 0.10.0 is tagged `v0.10.0` and released on
+2026-12-15. At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 

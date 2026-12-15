@@ -62,5 +62,6 @@ run.
 
 ## [human] gate
 
-The final acceptance review is open; this phase does not claim it. No tag or release was
-created.
+The operator accepted the open final acceptance on 2026-12-15 and requested release 0.10.0;
+the phase ships in `v0.10.0`. The disposable-stack live smoke above is the live evidence for
+this phase; the regular suite uses fakes and recorded responses.

@@ -3636,7 +3636,7 @@ export interface components {
             setup_complete: boolean;
             /**
              * Software Version
-             * @default 0.9.0
+             * @default 0.10.0
              */
             software_version: string;
             /** Supported Corpus Languages */
@@ -4158,7 +4158,7 @@ export interface components {
             publisher_list_version?: string | null;
             /**
              * Software Version
-             * @default 0.9.0
+             * @default 0.10.0
              */
             software_version: string;
         };

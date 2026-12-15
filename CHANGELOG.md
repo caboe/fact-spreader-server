@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.10.0] - 2026-12-15
 
 Claim checks separate measurable fact statements from narrative framing statements. The
 opt-in request field `include_narratives` (checkbox **Include narrative analysis**) adds a
@@ -18,6 +18,11 @@ request field, API schema, backend change, permission change or model call. The 
 Cytoscape.js 3.35.1, bundled locally as an exact dependency; Vitest 5.1.2 is added as a
 development dependency for the adapter unit suite.
 
+The editorial queue can filter documents by warning type. `GET /v1/review/queue` accepts a
+`warning_code` parameter that matches documents whose warnings contain that code; the SPA
+shows the **Warning type** dropdown only with `state=warning`, and the same predicate backs
+filtered bulk actions. No migration is added in this release.
+
 ### Added
 
 - A `Statement` layer (`fact` / `narrative`) with a structured `NarrativeAnalysis` (pattern,
@@ -31,6 +36,10 @@ development dependency for the adapter unit suite.
   strings for the new labels.
 - Narrative eval labels for the working-time and crime-statistics cases, with pattern hit
   rate, layer hit rate and token-subset missing-context coverage reported by the eval runner.
+- The editorial queue's **Warning type** filter: `GET /v1/review/queue` accepts
+  `warning_code`, matching warnings by their stable code through JSONB containment. The
+  dropdown appears only with **With warnings** and clears when leaving that state; filtered
+  bulk actions use the same predicate.
 - A read-only graph panel on `/retrieval`: it draws only the entities and relationships from
   the current `POST /v1/retrieval` response and issues no request of its own. The **Graph**
   and **List** views contain the same records and details; the list is the keyboard-operable
