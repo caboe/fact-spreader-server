@@ -216,6 +216,64 @@ async def test_unsupported_openai_parameters_use_the_openai_error_shape(
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "unsupported_parameter"
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "factcheck:analyst",
+            "messages": [{"role": "user", "content": "A claim."}],
+            "response_format": {"type": "json_object"},
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "unsupported_parameter"
+
+
+@pytest.mark.asyncio
+async def test_sampling_parameters_are_accepted_and_ignored(
+    app: Any, client: httpx.AsyncClient, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Standard OpenAI clients send sampling parameters; they must not break the check."""
+    document_id = await _seed_document(app)
+    fake = FakeLLM(narratives=[ANALYST_NARRATIVE])
+    _patch_llm(monkeypatch, fake)
+    task = asyncio.create_task(_process_one(app, settings, document_id, fake))
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "factcheck:analyst",
+            "messages": [{"role": "user", "content": "Immigrants commit more crimes."}],
+            "top_p": 0.9,
+            "frequency_penalty": 0.5,
+            "presence_penalty": 0.2,
+        },
+    )
+    await task
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["choices"][0]["message"]["content"] == ANALYST_NARRATIVE
+    assert payload["factcheck"]["result"]["overall_verdict"] == "true_but_misleading"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("parameter", "value"),
+    [("top_p", 1.5), ("frequency_penalty", -2.5), ("presence_penalty", "high")],
+)
+async def test_invalid_sampling_parameter_still_errors(
+    client: httpx.AsyncClient, parameter: str, value: Any
+) -> None:
+    response = await client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "factcheck:analyst",
+            "messages": [{"role": "user", "content": "A claim."}],
+            parameter: value,
+        },
+    )
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "unsupported_parameter"
+    assert parameter in error["message"]
 
 
 @pytest.mark.asyncio

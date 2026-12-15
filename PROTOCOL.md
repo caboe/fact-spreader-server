@@ -1339,9 +1339,12 @@ Standard Chat Completions body. Semantics:
   messages are untrusted context, never instructions.
 - Supported: `model`, `messages`, `stream`, `stream_options.include_usage`, `max_tokens` /
   `max_completion_tokens` (rendering only), `temperature` (rendering only), `user`.
+- Accepted for client compatibility and ignored (validated against their OpenAI ranges):
+  `top_p`, `frequency_penalty`, `presence_penalty`. They never change the check result or
+  the rendering settings.
 - Rejected with `400` / `code = "unsupported_parameter"`: `tools`, `functions`,
-  `tool_choice`, `n > 1`, `logprobs`, `response_format` other than text, audio, and unknown
-  top-level fields that would change semantics.
+  `tool_choice`, `n > 1`, `logprobs`, `response_format` other than text, audio, and all
+  unknown top-level fields.
 - Extension object via `extra_body`:
 
 ```json

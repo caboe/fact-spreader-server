@@ -3218,6 +3218,24 @@ integration tests passed (5 selected, 167 in the full suite) and no live model c
 acceptance belong to the main checkout and remain pending; see
 `docs/RETRIEVAL_GRAPH_REPORT.md` §5.
 
+## D157 — OpenAI sampling parameters are accepted and ignored
+
+**What:** `POST /v1/chat/completions` accepts `top_p`, `frequency_penalty` and
+`presence_penalty` for OpenAI client compatibility, validates them against their OpenAI
+ranges (type and bounds) and ignores them. Every other unknown or semantics-changing
+top-level field is still rejected with `400 unsupported_parameter`; responses are unchanged.
+
+**Why:** Standard OpenAI clients and browser plugins send these parameter defaults
+unconditionally. The check result is deterministic and the rendering generation settings
+are fixed per request, so accepting the fields neither changes the verdict nor the
+rendering. Rejecting them turns a compatibility endpoint into a client-specific one for no
+semantic gain.
+
+**Rejected:** blanket `extra="ignore"` (would silently swallow typos and contract-changing
+fields such as `tools` or `response_format`); keeping strict rejection of these three
+(breaks unmodified OpenAI clients); forwarding them to the provider (would imply that they
+control a pipeline whose settings are fixed and checked).
+
 ## D-H — Statement layer separates narrative framing from fact analysis
 
 **What:** statements carry a `layer` (`fact` / `narrative`) with an optional
