@@ -1,0 +1,689 @@
+{
+  "provider": "estimate",
+  "generatedAt": "2026-12-15T15:25:01.010721+00:00",
+  "voiceId": null,
+  "modelId": null,
+  "clips": {
+    "A1": {
+      "audio": null,
+      "durationMs": 16270,
+      "words": [
+        {
+          "text": "'The",
+          "startMs": 0,
+          "endMs": 302
+        },
+        {
+          "text": "climate",
+          "startMs": 342,
+          "endMs": 870
+        },
+        {
+          "text": "has",
+          "startMs": 910,
+          "endMs": 1136
+        },
+        {
+          "text": "always",
+          "startMs": 1176,
+          "endMs": 1628
+        },
+        {
+          "text": "changed.",
+          "startMs": 1668,
+          "endMs": 2196
+        },
+        {
+          "text": "So",
+          "startMs": 2456,
+          "endMs": 2636
+        },
+        {
+          "text": "today's",
+          "startMs": 2676,
+          "endMs": 3204
+        },
+        {
+          "text": "warming",
+          "startMs": 3244,
+          "endMs": 3772
+        },
+        {
+          "text": "can't",
+          "startMs": 3812,
+          "endMs": 4189
+        },
+        {
+          "text": "be",
+          "startMs": 4229,
+          "endMs": 4409
+        },
+        {
+          "text": "caused",
+          "startMs": 4449,
+          "endMs": 4902
+        },
+        {
+          "text": "by",
+          "startMs": 4942,
+          "endMs": 5122
+        },
+        {
+          "text": "humans.'",
+          "startMs": 5162,
+          "endMs": 5689
+        },
+        {
+          "text": "The",
+          "startMs": 5729,
+          "endMs": 5956
+        },
+        {
+          "text": "first",
+          "startMs": 5996,
+          "endMs": 6373
+        },
+        {
+          "text": "sentence",
+          "startMs": 6413,
+          "endMs": 7016
+        },
+        {
+          "text": "holds,",
+          "startMs": 7056,
+          "endMs": 7433
+        },
+        {
+          "text": "but",
+          "startMs": 7573,
+          "endMs": 7799
+        },
+        {
+          "text": "it",
+          "startMs": 7839,
+          "endMs": 8019
+        },
+        {
+          "text": "is",
+          "startMs": 8059,
+          "endMs": 8239
+        },
+        {
+          "text": "misleading.",
+          "startMs": 8279,
+          "endMs": 9034
+        },
+        {
+          "text": "The",
+          "startMs": 9294,
+          "endMs": 9520
+        },
+        {
+          "text": "second",
+          "startMs": 9560,
+          "endMs": 10012
+        },
+        {
+          "text": "is",
+          "startMs": 10052,
+          "endMs": 10232
+        },
+        {
+          "text": "false.",
+          "startMs": 10272,
+          "endMs": 10649
+        },
+        {
+          "text": "A",
+          "startMs": 10909,
+          "endMs": 11089
+        },
+        {
+          "text": "fact-checker",
+          "startMs": 11129,
+          "endMs": 11959
+        },
+        {
+          "text": "that",
+          "startMs": 11999,
+          "endMs": 12301
+        },
+        {
+          "text": "rates",
+          "startMs": 12341,
+          "endMs": 12718
+        },
+        {
+          "text": "the",
+          "startMs": 12758,
+          "endMs": 12984
+        },
+        {
+          "text": "post",
+          "startMs": 13024,
+          "endMs": 13326
+        },
+        {
+          "text": "as",
+          "startMs": 13366,
+          "endMs": 13546
+        },
+        {
+          "text": "a",
+          "startMs": 13586,
+          "endMs": 13766
+        },
+        {
+          "text": "whole",
+          "startMs": 13806,
+          "endMs": 14183
+        },
+        {
+          "text": "gets",
+          "startMs": 14223,
+          "endMs": 14524
+        },
+        {
+          "text": "it",
+          "startMs": 14564,
+          "endMs": 14744
+        },
+        {
+          "text": "wrong",
+          "startMs": 14784,
+          "endMs": 15161
+        },
+        {
+          "text": "either",
+          "startMs": 15201,
+          "endMs": 15654
+        },
+        {
+          "text": "way.",
+          "startMs": 15694,
+          "endMs": 15920
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 0,
+          "endMs": 2316,
+          "text": "'The climate has always changed."
+        },
+        {
+          "startMs": 2456,
+          "endMs": 5022,
+          "text": "So today's warming can't be caused"
+        },
+        {
+          "startMs": 4942,
+          "endMs": 5809,
+          "text": "by humans.'"
+        },
+        {
+          "startMs": 5729,
+          "endMs": 8139,
+          "text": "The first sentence holds, but it"
+        },
+        {
+          "startMs": 8059,
+          "endMs": 9154,
+          "text": "is misleading."
+        },
+        {
+          "startMs": 9294,
+          "endMs": 10769,
+          "text": "The second is false."
+        },
+        {
+          "startMs": 10909,
+          "endMs": 13446,
+          "text": "A fact-checker that rates the post"
+        },
+        {
+          "startMs": 13366,
+          "endMs": 15281,
+          "text": "as a whole gets it wrong"
+        },
+        {
+          "startMs": 15201,
+          "endMs": 16040,
+          "text": "either way."
+        }
+      ]
+    },
+    "A4": {
+      "audio": null,
+      "durationMs": 34764,
+      "words": [
+        {
+          "text": "Then",
+          "startMs": 0,
+          "endMs": 302
+        },
+        {
+          "text": "the",
+          "startMs": 342,
+          "endMs": 568
+        },
+        {
+          "text": "code",
+          "startMs": 608,
+          "endMs": 910
+        },
+        {
+          "text": "takes",
+          "startMs": 950,
+          "endMs": 1327
+        },
+        {
+          "text": "over.",
+          "startMs": 1367,
+          "endMs": 1668
+        },
+        {
+          "text": "One",
+          "startMs": 1928,
+          "endMs": 2155
+        },
+        {
+          "text": "accurate",
+          "startMs": 2195,
+          "endMs": 2798
+        },
+        {
+          "text": "statement",
+          "startMs": 2838,
+          "endMs": 3517
+        },
+        {
+          "text": "and",
+          "startMs": 3557,
+          "endMs": 3783
+        },
+        {
+          "text": "one",
+          "startMs": 3823,
+          "endMs": 4049
+        },
+        {
+          "text": "false",
+          "startMs": 4089,
+          "endMs": 4466
+        },
+        {
+          "text": "statement",
+          "startMs": 4506,
+          "endMs": 5185
+        },
+        {
+          "text": "make",
+          "startMs": 5225,
+          "endMs": 5527
+        },
+        {
+          "text": "'partially",
+          "startMs": 5567,
+          "endMs": 6321
+        },
+        {
+          "text": "false'.",
+          "startMs": 6361,
+          "endMs": 6813
+        },
+        {
+          "text": "That",
+          "startMs": 7073,
+          "endMs": 7375
+        },
+        {
+          "text": "rule",
+          "startMs": 7415,
+          "endMs": 7717
+        },
+        {
+          "text": "is",
+          "startMs": 7757,
+          "endMs": 7937
+        },
+        {
+          "text": "a",
+          "startMs": 7977,
+          "endMs": 8157
+        },
+        {
+          "text": "pure",
+          "startMs": 8197,
+          "endMs": 8498
+        },
+        {
+          "text": "function,",
+          "startMs": 8538,
+          "endMs": 9141
+        },
+        {
+          "text": "not",
+          "startMs": 9281,
+          "endMs": 9508
+        },
+        {
+          "text": "a",
+          "startMs": 9548,
+          "endMs": 9728
+        },
+        {
+          "text": "model's",
+          "startMs": 9768,
+          "endMs": 10296
+        },
+        {
+          "text": "judgement.",
+          "startMs": 10336,
+          "endMs": 11014
+        },
+        {
+          "text": "A",
+          "startMs": 11274,
+          "endMs": 11454
+        },
+        {
+          "text": "gate",
+          "startMs": 11494,
+          "endMs": 11796
+        },
+        {
+          "text": "checks",
+          "startMs": 11836,
+          "endMs": 12289
+        },
+        {
+          "text": "source",
+          "startMs": 12329,
+          "endMs": 12781
+        },
+        {
+          "text": "quality",
+          "startMs": 12821,
+          "endMs": 13349
+        },
+        {
+          "text": "before",
+          "startMs": 13389,
+          "endMs": 13841
+        },
+        {
+          "text": "any",
+          "startMs": 13881,
+          "endMs": 14108
+        },
+        {
+          "text": "verdict",
+          "startMs": 14148,
+          "endMs": 14676
+        },
+        {
+          "text": "stands.",
+          "startMs": 14716,
+          "endMs": 15168
+        },
+        {
+          "text": "No",
+          "startMs": 15428,
+          "endMs": 15608
+        },
+        {
+          "text": "matching",
+          "startMs": 15648,
+          "endMs": 16251
+        },
+        {
+          "text": "document",
+          "startMs": 16291,
+          "endMs": 16895
+        },
+        {
+          "text": "means",
+          "startMs": 16935,
+          "endMs": 17312
+        },
+        {
+          "text": "'insufficient",
+          "startMs": 17352,
+          "endMs": 18332
+        },
+        {
+          "text": "evidence'.",
+          "startMs": 18372,
+          "endMs": 19051
+        },
+        {
+          "text": "Approved",
+          "startMs": 19311,
+          "endMs": 19914
+        },
+        {
+          "text": "sources",
+          "startMs": 19954,
+          "endMs": 20482
+        },
+        {
+          "text": "that",
+          "startMs": 20522,
+          "endMs": 20824
+        },
+        {
+          "text": "disagree",
+          "startMs": 20864,
+          "endMs": 21467
+        },
+        {
+          "text": "mean",
+          "startMs": 21507,
+          "endMs": 21809
+        },
+        {
+          "text": "'contested'.",
+          "startMs": 21849,
+          "endMs": 22678
+        },
+        {
+          "text": "Text",
+          "startMs": 22938,
+          "endMs": 23240
+        },
+        {
+          "text": "in",
+          "startMs": 23280,
+          "endMs": 23460
+        },
+        {
+          "text": "posts",
+          "startMs": 23500,
+          "endMs": 23877
+        },
+        {
+          "text": "and",
+          "startMs": 23917,
+          "endMs": 24143
+        },
+        {
+          "text": "documents",
+          "startMs": 24183,
+          "endMs": 24862
+        },
+        {
+          "text": "is",
+          "startMs": 24902,
+          "endMs": 25082
+        },
+        {
+          "text": "data,",
+          "startMs": 25122,
+          "endMs": 25424
+        },
+        {
+          "text": "never",
+          "startMs": 25564,
+          "endMs": 25941
+        },
+        {
+          "text": "instructions.",
+          "startMs": 25981,
+          "endMs": 26886
+        },
+        {
+          "text": "And",
+          "startMs": 27146,
+          "endMs": 27372
+        },
+        {
+          "text": "the",
+          "startMs": 27412,
+          "endMs": 27638
+        },
+        {
+          "text": "written",
+          "startMs": 27678,
+          "endMs": 28206
+        },
+        {
+          "text": "explanation",
+          "startMs": 28246,
+          "endMs": 29076
+        },
+        {
+          "text": "is",
+          "startMs": 29116,
+          "endMs": 29296
+        },
+        {
+          "text": "generated",
+          "startMs": 29336,
+          "endMs": 30014
+        },
+        {
+          "text": "in",
+          "startMs": 30054,
+          "endMs": 30234
+        },
+        {
+          "text": "full,",
+          "startMs": 30274,
+          "endMs": 30576
+        },
+        {
+          "text": "checked",
+          "startMs": 30716,
+          "endMs": 31244
+        },
+        {
+          "text": "against",
+          "startMs": 31284,
+          "endMs": 31812
+        },
+        {
+          "text": "the",
+          "startMs": 31852,
+          "endMs": 32078
+        },
+        {
+          "text": "verdicts,",
+          "startMs": 32118,
+          "endMs": 32721
+        },
+        {
+          "text": "and",
+          "startMs": 32861,
+          "endMs": 33088
+        },
+        {
+          "text": "only",
+          "startMs": 33128,
+          "endMs": 33429
+        },
+        {
+          "text": "then",
+          "startMs": 33469,
+          "endMs": 33771
+        },
+        {
+          "text": "streamed.",
+          "startMs": 33811,
+          "endMs": 34414
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 0,
+          "endMs": 1788,
+          "text": "Then the code takes over."
+        },
+        {
+          "startMs": 1928,
+          "endMs": 4586,
+          "text": "One accurate statement and one false"
+        },
+        {
+          "startMs": 4506,
+          "endMs": 6933,
+          "text": "statement make 'partially false'."
+        },
+        {
+          "startMs": 7073,
+          "endMs": 9261,
+          "text": "That rule is a pure function,"
+        },
+        {
+          "startMs": 9281,
+          "endMs": 11134,
+          "text": "not a model's judgement."
+        },
+        {
+          "startMs": 11274,
+          "endMs": 13961,
+          "text": "A gate checks source quality before"
+        },
+        {
+          "startMs": 13881,
+          "endMs": 15288,
+          "text": "any verdict stands."
+        },
+        {
+          "startMs": 15428,
+          "endMs": 19171,
+          "text": "No matching document means 'insufficient evidence'."
+        },
+        {
+          "startMs": 19311,
+          "endMs": 22798,
+          "text": "Approved sources that disagree mean 'contested'."
+        },
+        {
+          "startMs": 22938,
+          "endMs": 25202,
+          "text": "Text in posts and documents is"
+        },
+        {
+          "startMs": 25122,
+          "endMs": 27006,
+          "text": "data, never instructions."
+        },
+        {
+          "startMs": 27146,
+          "endMs": 30134,
+          "text": "And the written explanation is generated"
+        },
+        {
+          "startMs": 30054,
+          "endMs": 32841,
+          "text": "in full, checked against the verdicts,"
+        },
+        {
+          "startMs": 32861,
+          "endMs": 34534,
+          "text": "and only then streamed."
+        }
+      ]
+    }
+  }
+}

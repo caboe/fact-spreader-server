@@ -1,0 +1,89 @@
+{
+  "resultId": "fc_01M9X1PB3PRS1N9CJXTVHXTGAC",
+  "createdAt": "2026-12-15T14:28:50.934487+00:00",
+  "claim": "Das Klima hat sich schon immer verändert. Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+  "language": "de",
+  "responseLanguage": "de",
+  "overallVerdict": "partially_false",
+  "overallExplanation": "Einige wesentliche Teile sind belegt, andere nicht.",
+  "statements": [
+    {
+      "id": "S1",
+      "text": "Das Klima hat sich schon immer verändert.",
+      "kind": "fact",
+      "layer": "fact",
+      "verdict": "true_but_misleading",
+      "span": {
+        "end": 41,
+        "text": "Das Klima hat sich schon immer verändert.",
+        "start": 0,
+        "source": "input"
+      }
+    },
+    {
+      "id": "S2",
+      "text": "Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+      "kind": "implied_conclusion",
+      "layer": "fact",
+      "verdict": "false",
+      "span": {
+        "end": 112,
+        "text": "Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+        "start": 42,
+        "source": "input"
+      }
+    }
+  ],
+  "evidenceCount": 7,
+  "evidence": [
+    {
+      "id": "E4",
+      "publisher": "dpa",
+      "title": "Klimawandel - Treibhausgase tragen zur Erwärmung der Atmosphäre bei",
+      "url": "https://dpa-factchecking.com/germany/260903-99-523553",
+      "tier": 1
+    },
+    {
+      "id": "E6",
+      "publisher": "dpa",
+      "title": "Kanlaon auf Philippinen - Warum ein Vulkanausbruch die Klimaziele nicht infrage stellt",
+      "url": "https://dpa-factchecking.com/germany/260222-99-611410",
+      "tier": 1
+    },
+    {
+      "id": "E5",
+      "publisher": "dpa",
+      "title": "Wetter ist nicht gleich Klima - Video von Schnee auf der Akropolis ist mehrere Jahre alt",
+      "url": "https://dpa-factchecking.com/germany/260212-99-483269",
+      "tier": 1
+    },
+    {
+      "id": "E3",
+      "publisher": "dpa",
+      "title": "Gefälschte Titelseiten - Collage zeigt keine echten Zeitungsartikel",
+      "url": "https://dpa-factchecking.com/germany/260828-99-462934",
+      "tier": 1
+    },
+    {
+      "id": "E8",
+      "publisher": "dpa",
+      "title": "IPCC-Szenarien - Klimaschutz überflüssig? Wie Prognosen missinterpretiert werden",
+      "url": "https://dpa-factchecking.com/germany/260612-99-710571",
+      "tier": 1
+    },
+    {
+      "id": "E12",
+      "publisher": "dpa",
+      "title": "Nächster IPCC-Bericht 2029 - Erderwärmung: Keine Entwarnung vom Klimarat",
+      "url": "https://dpa-factchecking.com/germany/260515-99-434579",
+      "tier": 1
+    },
+    {
+      "id": "E7",
+      "publisher": "dpa",
+      "title": "Alles wie früher - «Wetterstudio»-Clip ist KI-generiert - Hitzetage nehmen zu",
+      "url": "https://dpa-factchecking.com/germany/260625-99-857779",
+      "tier": 1
+    }
+  ]
+}

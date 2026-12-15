@@ -1,0 +1,15 @@
+{
+  "_comment": "Voice-over text per scene clip. Shown in SCRIPTS.md. A1 wording follows the recorded result: the first statement is true but misleading, not simply true.",
+  "clips": [
+    {
+      "id": "A1",
+      "scene": "Hook",
+      "text": "'The climate has always changed. So today's warming can't be caused by humans.' The first sentence holds, but it is misleading. The second is false. A fact-checker that rates the post as a whole gets it wrong either way."
+    },
+    {
+      "id": "A4",
+      "scene": "The code decides",
+      "text": "Then the code takes over. One accurate statement and one false statement make 'partially false'. That rule is a pure function, not a model's judgement. A gate checks source quality before any verdict stands. No matching document means 'insufficient evidence'. Approved sources that disagree mean 'contested'. Text in posts and documents is data, never instructions. And the written explanation is generated in full, checked against the verdicts, and only then streamed."
+    }
+  ]
+}
