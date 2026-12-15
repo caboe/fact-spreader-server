@@ -36,12 +36,39 @@ const EMPTY_QUEUE = {
  * Serves the session endpoint and the editorial endpoints from one `signedIn` flag, so a
  * test can expire the session while the page is open.
  */
-async function mockEditorial(page: Page, state: { signedIn: boolean }): Promise<void> {
+interface SessionState {
+  signedIn: boolean;
+  requests: number;
+  unavailable: boolean;
+  name: string;
+  /** Delays the response already selected for a request, like a reply that arrives late. */
+  hold: Promise<void> | null;
+}
+
+function sessionState(signedIn: boolean): SessionState {
+  return { signedIn, requests: 0, unavailable: false, name: 'Editor', hold: null };
+}
+
+async function mockEditorial(page: Page, state: SessionState): Promise<void> {
   const session = () =>
-    state.signedIn
-      ? { status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }
+    state.unavailable
+      ? { status: 503, contentType: 'application/problem+json', body: '{}' }
+      : state.signedIn
+      ? {
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ...SESSION,
+            user: { ...SESSION.user, display_name: state.name },
+          }),
+        }
       : { status: 401, contentType: 'application/problem+json', body: JSON.stringify(UNAUTHORIZED) };
-  await page.route('**/api/auth/session', (route) => route.fulfill(session()));
+  await page.route('**/api/auth/session', async (route) => {
+    state.requests += 1;
+    const answer = session();
+    await state.hold;
+    return route.fulfill(answer);
+  });
   for (const pattern of ['**/v1/review/queue**', '**/v1/review/indexing**']) {
     await page.route(pattern, (route) =>
       state.signedIn
@@ -83,7 +110,7 @@ async function mockEditorial(page: Page, state: { signedIn: boolean }): Promise<
 test('a page that needs a session raises the sign-in overlay over a greyed backdrop', async ({
   page,
 }) => {
-  const state = { signedIn: false };
+  const state = sessionState(false);
   await mockEditorial(page, state);
   await page.route('**/api/auth/login', (route) => {
     state.signedIn = true;
@@ -132,7 +159,7 @@ test('a page that needs a session raises the sign-in overlay over a greyed backd
 });
 
 test('closing the overlay without signing in returns to the start page', async ({ page }) => {
-  await mockEditorial(page, { signedIn: false });
+  await mockEditorial(page, sessionState(false));
 
   await page.goto('/editorial');
   await expect(page.getByRole('dialog', { name: 'Sign in to continue' })).toBeVisible();
@@ -172,7 +199,7 @@ test('an action that needs a session opens the overlay instead of the inline hin
 test('an expired session raises the overlay on the next request and names the expiry', async ({
   page,
 }) => {
-  const state = { signedIn: true };
+  const state = sessionState(true);
   await mockEditorial(page, state);
   await page.route('**/api/auth/login', (route) => {
     state.signedIn = true;
@@ -199,4 +226,120 @@ test('an expired session raises the overlay on the next request and names the ex
   await dialog.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+});
+
+test('returning to a page checks an ended session at once and shows the expiry', async ({
+  page,
+}) => {
+  const state = sessionState(true);
+  await mockEditorial(page, state);
+  await page.goto('/editorial');
+  await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+
+  state.signedIn = false;
+  const before = state.requests;
+  // A focus and the visibility change of the same return share one request.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  const dialog = page.getByRole('dialog', { name: 'Your session has expired' });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/editorial$/);
+  expect(state.requests - before).toBe(1);
+});
+
+test('a signed-in public page checks the session on focus and asks again after expiry', async ({
+  page,
+}) => {
+  const state = sessionState(true);
+  await mockEditorial(page, state);
+  await page.goto('/');
+  await expect(page.locator('header').getByRole('button', { name: 'Editor' })).toBeVisible();
+
+  state.signedIn = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+  await expect(page.getByRole('dialog', { name: 'Your session has expired' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check a claim' })).toBeVisible();
+});
+
+test('focus neither checks nor prompts a visitor who never signed in', async ({ page }) => {
+  const state = sessionState(false);
+  await mockEditorial(page, state);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Check a claim' })).toBeVisible();
+
+  const before = state.requests;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(150);
+
+  expect(state.requests).toBe(before);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a valid session on focus refreshes the header without a prompt or reload', async ({ page }) => {
+  const state = sessionState(true);
+  await mockEditorial(page, state);
+  await page.goto('/editorial');
+  await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+
+  state.name = 'Editor Renamed';
+  const answer = page.waitForResponse('**/api/auth/session');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await answer;
+
+  await expect(
+    page.locator('header').getByRole('button', { name: 'Editor Renamed' }),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+});
+
+test('a failed session check keeps the sign-in and shows no prompt', async ({ page }) => {
+  const state = sessionState(true);
+  await mockEditorial(page, state);
+  await page.goto('/editorial');
+  await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+
+  state.unavailable = true;
+  const answer = page.waitForResponse('**/api/auth/session');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await answer).status()).toBe(503);
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('header').getByRole('button', { name: 'Editor' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Editorial queue' })).toBeVisible();
+});
+
+test('a late session reply cannot sign a tab back in after signing out', async ({ page }) => {
+  const state = sessionState(true);
+  await mockEditorial(page, state);
+  await page.route('**/api/auth/logout', (route) =>
+    route.fulfill({ status: 204, body: '' }),
+  );
+  await page.goto('/');
+  await expect(page.locator('header').getByRole('button', { name: 'Editor' })).toBeVisible();
+
+  let release = () => {};
+  state.hold = new Promise<void>((resolve) => (release = resolve));
+  const before = state.requests;
+  const late = page.waitForResponse('**/api/auth/session');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => state.requests).toBe(before + 1);
+
+  await page.locator('header').getByRole('button', { name: 'Editor' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  state.signedIn = false;
+  release();
+  await late;
+  await page.waitForTimeout(100);
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('header').getByRole('button', { name: 'Editor' })).toHaveCount(0);
 });

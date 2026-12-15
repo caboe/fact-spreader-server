@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { afterNavigate, goto } from '$app/navigation';
   import { dev } from '$app/environment';
   import { page } from '$app/stores';
@@ -66,26 +67,8 @@
   $effect(() => {
     if (!$authenticationFailed) return;
     authenticationFailed.set(false);
-    void confirmSignInRequired();
+    if (!$loginRequired) void verifySession();
   });
-
-  async function confirmSignInRequired(): Promise<void> {
-    const believedSignedIn = $session !== null;
-    if (!believedSignedIn && !requiresLogin(window.location.pathname)) return;
-    if ($loginRequired) return;
-    let current: SessionInfo | null;
-    try {
-      current = await getSession();
-    } catch {
-      return; // the backend is unreachable or the status is hidden; the page reports it
-    }
-    if (current) {
-      // The session is still valid; the failed request was not an expired credential.
-      session.set(current);
-      return;
-    }
-    promptLogin();
-  }
 
   // Until the first-run setup is complete, an administrator is sent to the wizard from any
   // page. The server already refuses checks, research and chat with 503 setup_required
@@ -129,42 +112,59 @@
   onMount(() => {
     document.addEventListener('pointerdown', closeOnOutside);
     document.addEventListener('keydown', closeOnEscape);
-    document.addEventListener('visibilitychange', recheckAfterBackground);
+    window.addEventListener('focus', checkOnReturn);
+    document.addEventListener('visibilitychange', checkOnReturn);
+    window.addEventListener('pageshow', checkOnReturn);
   });
 
-  // A tab left open overnight keeps yesterday's session in memory. When it comes back
-  // after a while, ask the server once: an expired session then shows before the first
-  // click fails, which was the confusing part of the reported bug.
-  const BACKGROUND_RECHECK_MS = 5 * 60_000;
-  let hiddenSince = 0;
-
-  function recheckAfterBackground(): void {
-    if (document.visibilityState === 'hidden') {
-      hiddenSince = Date.now();
-      return;
-    }
-    const hiddenFor = hiddenSince ? Date.now() - hiddenSince : 0;
-    hiddenSince = 0;
-    if (hiddenFor >= BACKGROUND_RECHECK_MS) void refreshSession();
+  // A tab left open keeps yesterday's session in memory. Whenever the window or tab
+  // becomes active again, ask the server before the first click can fail. Focus covers
+  // switching windows or tabs, visibility covers mobile restores, and pageshow covers a
+  // page restored from the back-forward cache. One request serves all three triggers.
+  function checkOnReturn(event: Event): void {
+    if (event.type === 'visibilitychange' && document.visibilityState !== 'visible') return;
+    if (event.type === 'pageshow' && !(event as PageTransitionEvent).persisted) return;
+    void verifySession();
   }
 
-  async function refreshSession(): Promise<void> {
-    try {
-      const current = await getSession();
+  let sessionCheck: Promise<void> | null = null;
+
+  /**
+   * Ask the server whether the session this tab holds still exists. Only a definitive 401
+   * ends the session; a failed request leaves the page as it is for the next request to
+   * judge. A check that overlaps a sign-in or sign-out must not overrule it, so a result
+   * is applied only while the session it started with is still the current one.
+   */
+  function verifySession(): Promise<void> {
+    if (sessionCheck) return sessionCheck;
+    const before = get(session);
+    // A visitor who never signed in has no session to validate on a public page. Pages
+    // that need one already raise the prompt through the route guard.
+    if (before === null && !requiresLogin(window.location.pathname)) return Promise.resolve();
+    sessionCheck = (async () => {
+      let current: SessionInfo | null;
+      try {
+        current = await getSession();
+      } catch {
+        return; // unreachable or hidden status; the next real request decides
+      }
+      if (get(session) !== before) return;
       if (current) {
         session.set(current);
         clearLoginPrompt();
         return;
       }
-    } catch {
-      return; // the backend is unreachable; the next real request decides
-    }
-    if (requiresLogin(window.location.pathname)) {
-      // promptLogin reads the stale session still in the store for the expired copy.
+      // promptLogin reads the stale session still in the store for the expired copy. An
+      // open dialog may be mid-sign-in: keep its copy and let the result of that try win.
+      if (get(loginRequired)) {
+        session.set(null);
+        return;
+      }
       promptLogin();
-    } else {
-      session.set(null);
-    }
+    })().finally(() => {
+      sessionCheck = null;
+    });
+    return sessionCheck;
   }
 
   onMount(async () => {
@@ -208,7 +208,9 @@
   onDestroy(() => {
     document.removeEventListener('pointerdown', closeOnOutside);
     document.removeEventListener('keydown', closeOnEscape);
-    document.removeEventListener('visibilitychange', recheckAfterBackground);
+    window.removeEventListener('focus', checkOnReturn);
+    document.removeEventListener('visibilitychange', checkOnReturn);
+    window.removeEventListener('pageshow', checkOnReturn);
     removePromptListener?.();
   });
 

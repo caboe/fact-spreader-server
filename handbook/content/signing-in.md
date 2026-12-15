@@ -31,9 +31,13 @@ If a page needs a session and there is none, the application covers the page wit
 box and greys out what is behind it. Signing in there continues on the page you were on; the
 address stays the same, including a link to a specific document or report.
 
-The box also appears when a request reports that the session has ended, for example after a
-page sat in the background overnight. It says that the session expired, so the reason is
-visible instead of the page failing quietly.
+The box also appears when the tab or browser window becomes active again and the session
+has ended while it was out of view. The application checks every such return, not only
+after a long time in the background, and it checks pages that otherwise work without a
+session as long as you were signed in on them. A visitor who never signed in is not asked
+until an action needs a session. The box says that the session expired, so the reason is
+visible instead of the page failing quietly. A request that reports an ended session opens
+the same box.
 
 Closing the box without signing in leaves a page that works without a session as it is. On a
 page that needs a session, it sends you to the check page, because that page cannot show

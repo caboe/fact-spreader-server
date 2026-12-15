@@ -4,8 +4,8 @@
  * A page that only reads approved corpus data can be shown to an anonymous visitor; a page
  * whose first request answers `401 authentication_required` (PROTOCOL §1.1) cannot. The
  * overlay is raised from three places: the route guard for those pages, a 401 on any
- * request while this tab believed it was signed in, and a session re-check when the tab
- * returns from the background after a long time.
+ * request while this tab believed it was signed in, and a session re-check when the tab or
+ * window becomes active again.
  */
 import { get, writable } from 'svelte/store';
 import { session } from './session';
