@@ -87,8 +87,10 @@ implemented on the Retrieval page and its agent checks are in
 semantic gate on 2026-12-15 as part of the 0.10.0 release request (the live built-stack
 retrieval run was not performed separately). The narrative statements plan's phases 1–4 are
 complete (`docs/PLAN_NARRATIVE_STATEMENTS.md`, `docs/PHASE_NARRATIVE_2_REPORT.md` through
-`docs/PHASE_NARRATIVE_4_REPORT.md`); 0.10.0 is tagged `v0.10.0` and released on
-2026-12-15. At every `[human]` check, stop and ask; do not continue on your own.
+`docs/PHASE_NARRATIVE_4_REPORT.md`); the 0.10.0 feature set is tagged `v0.10.1` and
+released on 2026-12-15 (the `v0.10.0` tag's workflow failed before publishing; 0.10.1 fixes
+the fresh-checkout unit test sync). At every `[human]` check, stop and ask; do not continue
+on your own.
 
 ## Where the truth lives
 

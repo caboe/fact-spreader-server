@@ -1,6 +1,10 @@
 # Changelog
 
-## [0.10.0] - 2026-12-15
+## [0.10.1] - 2026-12-15
+
+First published release of the 0.10.0 feature set. The `v0.10.0` tag's release workflow
+failed in `make web-check` before building images or creating a GitHub release, so 0.10.1
+carries the same changes plus the fix under **Fixed**.
 
 Claim checks separate measurable fact statements from narrative framing statements. The
 opt-in request field `include_narratives` (checkbox **Include narrative analysis**) adds a
@@ -74,6 +78,17 @@ filtered bulk actions. No migration is added in this release.
   at 5.1.2; development) (D156). No live model calls are added: the graph is drawn in the
   browser from the existing retrieval response, and drawing, selecting and switching views
   make no request.
+
+### Fixed
+
+- `pnpm test:unit` runs `svelte-kit sync` before Vitest, so the unit suite works on a fresh
+  checkout without a pre-generated `.svelte-kit/tsconfig.json`. Both the `v0.10.0` CI and
+  release workflows failed with `TSConfckParseError` before any unit test ran.
+
+## [0.10.0] - 2026-12-15
+
+Tagged but not published: the release workflow failed in `make web-check` before building
+images or creating a GitHub release. The release notes are under 0.10.1.
 
 ## [0.9.0] - 2026-12-14
 

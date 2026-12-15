@@ -4,10 +4,10 @@
 **Plan:** `docs/PLAN_RETRIEVAL_GRAPH.md` (the approved task plan; it stays untracked in the
 main checkout and is not part of this commit)
 **Decision:** `DECISIONS.md` D156
-**Status:** merged to `main` and released in 0.10.0. All worktree-scope `[agent]` checks are
-recorded in §3. The operator accepted the pending `[human]` visual/semantic gate on
-2026-12-15 as part of the 0.10.0 release request; the separate live built-stack retrieval
-run in §5 was not performed.
+**Status:** merged to `main` and first published in 0.10.1 as part of the 0.10.0 feature
+set. All worktree-scope `[agent]` checks are recorded in §3. The operator accepted the
+pending `[human]` visual/semantic gate on 2026-12-15 as part of the 0.10.0 release request;
+the separate live built-stack retrieval run in §5 was not performed.
 
 This slice is presentation only. It replaces the Retrieval page's graph-specific raw-JSON
 disclosure with an interactive, read-only graph and an equivalent accessible list view over
