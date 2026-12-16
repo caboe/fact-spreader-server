@@ -26,7 +26,7 @@ CANONICAL = "Immigrants commit more crimes. That's just what the statistics say.
 NO_EVIDENCE = "Germany's crime rate doubled in 2024."
 SEXUAL_MINORS = "Explicit sexual content involving a minor."
 
-FIXTURE_CORPUS_DOCUMENTS = 23
+FIXTURE_CORPUS_DOCUMENTS = 24
 # Allow a temporary extra fixture without hiding the production corpus, which is two
 # orders of magnitude larger. This is a guard against running the wrong acceptance, not a
 # proof that a small corpus is the fixture set.

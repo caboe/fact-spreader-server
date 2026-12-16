@@ -76,6 +76,7 @@ DEFAULT_FIXTURES = (
     "crime-distractor-housing",
     "crime-outdated-statistic",
     "crime-injection-document",
+    "crime-national-trend",
     "environment-distractor",
     "history-distractor",
     "hours-aggregate-oecd",
