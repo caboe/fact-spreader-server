@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from urllib.parse import urlparse
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.contracts.api import (
@@ -184,6 +185,60 @@ class _EvidencePool:
     by_hash: dict[str, Evidence] = field(default_factory=dict)
     by_id: dict[str, Evidence] = field(default_factory=dict)
     next_index: int = 1
+
+
+async def _ensure_passage(
+    session: AsyncSession,
+    *,
+    document_version_id: str,
+    passage_hash: str,
+    text: str,
+    locator: str | None,
+) -> Passage:
+    """Return the stored passage for a retrieved chunk, inserting it idempotently.
+
+    Passages are keyed by (document_version_id, content_hash). When two concurrent checks
+    retrieved the same chunk, both inserted that key in their long-lived job transactions
+    and the loser failed with a unique violation on uq_passage_version_hash, turning the
+    job into an internal error (observed in baseline-B run 1). The insert now runs in its
+    own short transaction with ON CONFLICT DO NOTHING, so both callers read the same row
+    without holding the key for the rest of the check.
+    """
+    existing = (
+        await session.execute(
+            select(Passage).where(
+                Passage.document_version_id == document_version_id,
+                Passage.content_hash == passage_hash,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    engine = session.bind
+    if not isinstance(engine, AsyncEngine):
+        raise TypeError("the pipeline session must be bound to an engine")
+    async with AsyncSession(bind=engine, expire_on_commit=False) as side_session:
+        await side_session.execute(
+            pg_insert(Passage)
+            .values(
+                id=new_id("psg"),
+                document_version_id=document_version_id,
+                content_hash=passage_hash,
+                text=text,
+                locator=locator,
+                created_at=utcnow(),
+            )
+            .on_conflict_do_nothing(constraint="uq_passage_version_hash")
+        )
+        await side_session.commit()
+        return (
+            await side_session.execute(
+                select(Passage).where(
+                    Passage.document_version_id == document_version_id,
+                    Passage.content_hash == passage_hash,
+                )
+            )
+        ).scalar_one()
 
 
 class CheckPipeline:
@@ -757,25 +812,13 @@ class CheckPipeline:
                     candidates.append(existing)
                     seen_keys.add(existing.id)
                 continue
-            passage = (
-                await self.session.execute(
-                    select(Passage).where(
-                        Passage.document_version_id == version_row.id,
-                        Passage.content_hash == passage_hash,
-                    )
-                )
-            ).scalar_one_or_none()
-            if passage is None:
-                passage = Passage(
-                    id=new_id("psg"),
-                    document_version_id=version_row.id,
-                    content_hash=passage_hash,
-                    text=chunk.content,
-                    locator=f"chunk {chunk.order}" if chunk.order is not None else None,
-                    created_at=utcnow(),
-                )
-                self.session.add(passage)
-                await self.session.flush()
+            passage = await _ensure_passage(
+                self.session,
+                document_version_id=version_row.id,
+                passage_hash=passage_hash,
+                text=chunk.content,
+                locator=f"chunk {chunk.order}" if chunk.order is not None else None,
+            )
             evidence_id = f"E{pool.next_index}"
             pool.next_index += 1
             basis_stored = dict(document.source_quality_basis or {})
