@@ -1,22 +1,25 @@
 # Evaluation improvement report
 
-**Status:** Phase 1 complete up to operator acceptance. Both fixture documents are approved,
-committed and indexed on the disposable fixture stack; baseline B is recorded (three
-complete full-pipeline runs on current code with the 25-document corpus). No dual-stance,
-rubric, prompt, gate or label change is implemented yet. Baseline B awaits operator
-acceptance before Phase 2 and the code experiments start.
+**Status:** Phase 1 accepted; Phase 2 diagnostics are implemented and the acceptance
+thresholds are proposed below, awaiting operator confirmation. Baseline B is accepted and
+committed as three runs (`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`);
+`make eval-recorded` now scores multi-run baselines with per-run metrics, mean/min/max, a
+confusion matrix, per-flag accuracy and per-case stability. No dual-stance, rubric, prompt,
+gate or label change is implemented yet.
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
 **Date:** 2026-12-16
 **Branch:** `feat/eval-improvement` (based on `main` at `309ca02`, 0.11.0)
 **Commits:** `4143817` (plan), `35bb620` (this report), `bfc4b92` (claim-030 fixture),
 `1357514` (claim-001 fixture), `6970ae2` (Phase 1 docs), `537fb4b` (passage-concurrency
-fix found by baseline B)
+fix), `4fed7ce` (baseline-B runs, multi-run replay, EVALUATION docs), `e5db61a` (baseline B
+report)
 
 ## Operator decisions recorded (2026-12-16)
 
 - **Dual-stance links:** approved. One evidence id may carry one `supports` and one
-  `refutes` link; the gate rules stay unchanged. Implementation follows baseline B.
+  `refutes` link; the gate rules stay unchanged. Implementation follows baseline B
+  acceptance.
 - **Claim-030 fixture:** wording, numbers (5,900,000 → 6,124,200, +3.8%), BKA publisher
   and shared `dataset_id` approved; committed in `bfc4b92`.
 - **Claim-001:** Option B2 — add the raw suspect counts fixture, keep the label
@@ -29,11 +32,15 @@ fix found by baseline B)
 - **Baseline-B stack:** disposable fixture project with its own ports, volumes and image
   tag; main stack and live corpus untouched; three fresh runs saved per case; committed
   baseline replaced only after operator acceptance.
+- **Baseline B acceptance (2026-12-16):** accepted as the comparison base, including both
+  proposals: the three runs are committed as the new baseline and the offline replay scores
+  multiple runs with diagnostics; `docs/EVALUATION.md` updated.
 
 ## Method and limits
 
 - Read the seven stored baseline results from the running Postgres by `result_id` from
-  `tests/eval/predictions.baseline.jsonl`. No model calls and no network calls.
+  the archived 2026-11-18 predictions
+  (`tests/eval/predictions.baseline-2026-11-18.jsonl`). No model calls and no network calls.
 - For each result: extracted statements, kinds, verdicts, gate reasons, evidence links and
   stances, evidence grades, `what_is_missing` and `what_is_unverifiable`. Code references
   are to the current tree's pure functions (`gate.py`, `verification.py`, `extraction.py`,
@@ -413,8 +420,11 @@ unchanged; the note now cites the raw-count document:
   markdown files in `tests/fixtures/corpus/` in sync, so the silent-ignore failure cannot
   recur.
 - Both claim notes cite their new documents; only the notes change.
-- Leave `tests/eval/predictions.baseline.jsonl` and the baseline section of
-  `docs/EVALUATION.md` untouched until baseline B is accepted; then Phase 5 replaces them.
+- Baseline B was accepted: the three runs are committed as
+  `tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`, the old baseline is
+  archived as `tests/eval/predictions.baseline-2026-11-18.jsonl`, and `docs/EVALUATION.md`
+  now describes baseline B (commit `4fed7ce`). Phase 5 updates both again after the final
+  accepted baseline.
 - No publisher-list change: "Federal Criminal Police Office (BKA)" already resolves to
   grade A. Shared `dataset_id: fixture-pks-dataset` marks the PKS fixtures as one dataset;
   omit it for either new document if the operator prefers a separate independent source.
@@ -425,8 +435,9 @@ Recorded on the disposable fixture project `fs-eval-fixture`: 25 indexed documen
 new fixtures), code = `main` 0.11.0 + the fixture commits + the passage-concurrency fix
 `537fb4b`. No dual-stance, rubric, prompt, gate or label change. Three fresh full-pipeline
 runs (`--live --fresh`) against the fixture backend; files
-`.local/eval-baseline-b-run{1,2,3}.jsonl` (git-ignored). Run 2 had one failed case and was
-completed by a single retry (see Incidents).
+`.local/eval-baseline-b-run{1,2,3}.jsonl` (git-ignored), committed as
+`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl` after acceptance. Run 2 had
+one failed case and was completed by a single retry (see Incidents).
 
 | Metric | Run 1 | Run 2 | Run 3 | Mean (sd) | Old baseline (2026-11-18) |
 | --- | --- | --- | --- | --- | --- |
@@ -527,21 +538,83 @@ IE = insufficient_evidence, NC = not_checkable.
    file reports $0.083404; run 3 $0.068825). Remaining budget: **$19.59 of $20**. The
    disposable stack is still running on `127.0.0.1:18001`; the main stack is untouched.
 
-### Baseline B acceptance requested
+### Baseline B acceptance (resolved 2026-12-16)
 
-1. **Accept baseline B** as the reference for Phase 2 and all later experiments: three
-   runs on current code with 25 documents, means accuracy 0.587, macro-F1 0.549,
-   TBM recall 0.278, with the per-case variance above. Say if you want more baseline runs
-   before accepting.
-2. **Baseline representation.** The committed `tests/eval/predictions.baseline.jsonl` is
-   still the old 23-document file. Proposed for Phase 2: commit the three baseline-B runs
-   as the new baseline, extend offline replay to score multiple runs (confusion matrix,
-   per-flag results, per-case stability, mean/min/max) and update `docs/EVALUATION.md`
-   after acceptance. Say if you prefer one canonical run file instead.
-3. **Next:** after acceptance, Phase 2 adds those diagnostics and proposes concrete
-   acceptance thresholds (mean TBM recall over three runs above baseline B; no material
-   drop in `true` and TBM precision; no new failure on claim-030/032; gate-downgrade rate
-   not rising), then stops for your threshold confirmation.
+The operator accepted baseline B and both proposals: the three runs are committed as
+`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl` (old baseline archived as
+`tests/eval/predictions.baseline-2026-11-18.jsonl`), the offline replay scores multiple
+runs with the diagnostics below, and `docs/EVALUATION.md` is updated. `make eval-recorded`
+now reproduces the baseline table above.
+
+## Phase 2 — Measurement prerequisites and proposed thresholds
+
+### What the replay now reports (commit `4fed7ce`)
+
+- `--predictions` accepts one or more files. One file keeps the single-run report and
+  appends the confusion matrix and per-flag results; several files use the multi-run
+  report.
+- Multi-run report: per-run headline metrics, run-to-run mean/min/max for accuracy,
+  macro-F1, misleadingness recall, per-verdict precision/recall/F1, gate-downgrade rate,
+  latency, cache-hit rate and cost; a confusion matrix summed over runs (expected rows,
+  predicted columns, `none` for failed jobs); accuracy by required flag with per-run
+  correct counts; and per-case stability (each run's verdict, hits, gate downgrades, failed
+  jobs).
+- `--live` now requires `--out`. `make eval-live` passes `--fresh` and writes `EVAL_OUT`
+  (default `.local/eval-live.jsonl`), so a live run no longer overwrites the committed
+  baseline or silently resumes an old file. `EVAL_PREDICTIONS` overrides the
+  `make eval-recorded` set.
+- New tests: `backend/tests/unit/test_eval_multirun.py` (confusion matrix, flags, stability,
+  mean/min/max, empty runs, committed baseline coverage).
+
+Verified: `make eval-recorded` reproduces the table above; `make verify-fast` (404 passed,
+239 deselected); `make verify` green (unit, integration, federation, migrate, compose, web
+and site checks).
+
+### Proposed acceptance thresholds (awaiting operator confirmation)
+
+A candidate configuration is accepted only after three fresh runs on the same 25-document
+fixture stack/index, compared with baseline B. Gate and verdict rules stay unchanged; no
+label or fixture change is part of an experiment unless the operator approves it.
+
+**Primary goal — TBM recall**
+- Mean `true_but_misleading` recall over three runs **≥ 0.444** (baseline 0.278; 8 of 18
+  case-runs vs 5), with at least two of the three runs **≥ 0.333** (baseline's best run).
+- Per-case targets: claim-003, claim-006 and claim-009 each correct in **≥ 2 of 3** runs
+  (baseline 0/3, 0/3, 1/3); claim-001 correct in **≥ 2 of 3** (baseline 2/3); no TBM case
+  below 1/3.
+
+**Precision and other verdict classes (no regression)**
+- Mean `true` precision **≥ 0.800** (baseline 0.867) and mean `true` recall **≥ 0.667**
+  (baseline 0.667).
+- Mean `true_but_misleading` precision **≥ 0.500** (baseline 0.500).
+- Mean accuracy **≥ 0.587** and mean macro-F1 **≥ 0.549** (baseline means).
+- Stable anchors — claim-010, 026, 048 (`true`), 016, 017 (`false`), 020, 021
+  (`insufficient_evidence`), 024, 025 (`not_checkable`), 044 (`contested`) — correct in
+  **≥ 2 of 3** runs each (baseline 3/3).
+- Precision guards: claim-013 (expected `true`; currently TBM 3/3) and claim-045
+  (`true`; baseline 2/3) correct in **≥ 2 of 3** runs each.
+
+**Partially false (Phase 3 target)**
+- claim-030 and claim-032 each predicted `partially_false` in **≥ 2 of 3** runs (baseline
+  0/3 each; both currently `false`). Gate rule unchanged.
+
+**Gate and run hygiene**
+- Mean gate-downgrade rate **≤ 0.080** (baseline 0.080); no run above 0.160 (baseline max).
+- No failed jobs (`no verdict: 0`) in accepted runs. A single `invalid_model_output` may be
+  retried once and documented (as in run 2); a repeated failure stops the experiment.
+- Each configuration is a separate run set against the same fixture index; spend and
+  latency are reported (mean cost baseline $0.0798/run; stop and report as experiments
+  approach $5 of the $20 budget).
+
+These thresholds are a proposal; any change needs the operator's confirmation. If the
+target cases cannot reach the primary bar without a gate-rule change, the experiment stops
+and reports instead of relaxing the gate.
+
+### Open label/note decisions (not part of the thresholds)
+
+claim-036 (cross-lingual note "decisive passage is German-only"; 1/3 correct) and claim-047
+(note "only the 2015 figure exists"; 0/3 correct) remain open. No label, flag or note was
+changed; the operator can decide separately whether to revise the notes or leave them.
 
 ### Risks
 

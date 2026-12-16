@@ -2,12 +2,10 @@
 
 **Date:** 2026-12-16.
 **Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0 is
-complete and reported in `docs/EVAL_IMPROVEMENT_REPORT.md`. The claim-030 fixture is approved
-and committed (`bfc4b92`); the claim-001 raw-count fixture is approved and committed
-(`1357514`). Both are indexed on the disposable fixture stack, and baseline B is recorded
-(three full-pipeline runs, 25 documents, current code plus the passage-concurrency fix
-`537fb4b`). Awaiting operator acceptance of baseline B; no dual-stance or rubric change is
-implemented yet.
+complete, both Phase 1 fixtures are indexed and baseline B is accepted and committed
+(`4fed7ce`). Phase 2 diagnostics are implemented; the proposed acceptance thresholds are in
+`docs/EVAL_IMPROVEMENT_REPORT.md` and await operator confirmation. No dual-stance or rubric
+change is implemented yet.
 
 ## Goal
 
@@ -37,12 +35,27 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
 - **Baseline-B stack:** disposable fixture Compose project with its own ports, volumes and
   image tag; the main stack and its live corpus stay untouched. Three fresh runs, saved per
   case; the committed baseline is replaced only after operator acceptance.
+- **Baseline B accepted (2026-12-16):** three runs committed as
+  `tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`; the old baseline is
+  archived; the offline replay scores multiple runs and reports diagnostics; acceptance
+  thresholds proposed for operator confirmation (report, Phase 2).
 - Changes to the promo film (A5 wording and numbers) are **out of scope** until the operator
   decides separately.
 
-## Baseline (2026-11-18, 25 cases)
+## Baseline B (2026-12-16, 25 cases, three runs) — current comparison base
 
-Recorded in `docs/EVALUATION.md` and `tests/eval/predictions.baseline.jsonl`:
+Committed as `tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`; details in
+`docs/EVALUATION.md` and `docs/EVAL_IMPROVEMENT_REPORT.md`. Mean (min–max) over the three
+runs: accuracy **0.587** (0.560–0.600), macro-F1 **0.549** (0.509–0.571), misleadingness
+recall **0.278** (0.167–0.333), TBM precision 0.500, gate-downgrade rate 0.080
+(0.040–0.160), cost **$0.0798/run**. Only 13 of 25 cases have the same verdict in all three
+runs, so comparisons use the three-run mean and per-case stability. The previous baseline
+is archived as `tests/eval/predictions.baseline-2026-11-18.jsonl`.
+
+## Previous baseline (2026-11-18, 25 cases, archived)
+
+Recorded in `docs/EVALUATION.md` (historical section) and
+`tests/eval/predictions.baseline-2026-11-18.jsonl`:
 
 | Metric | Value |
 | --- | --- |
@@ -143,15 +156,22 @@ recorded with spend; the operator accepts baseline B. `[human]`
 
 ## Phase 2 — Measurement prerequisites
 
-- Confirm that the evaluation replay reports confusion matrix, per-verdict precision,
-  recall and F1, misleadingness recall, gate-downgrade rate, and results by flag
-  (cross-lingual, stale, injection).
-- If the replay does not show these yet, add them as offline reporting; no model calls.
-- Decide the acceptance thresholds for the experiment series, for example:
-  - mean `true_but_misleading` recall over three runs above baseline B;
-  - no material drop in `true` precision or `true_but_misleading` precision;
-  - no new failure on the fixed `partially_false` cases;
-  - gate-downgrade rate does not rise.
+The offline replay now scores multi-run baselines and reports per-run metrics,
+mean/min/max, a confusion matrix (summed over runs), accuracy by required flag and per-case
+stability; `--live` requires `--out` and the Makefile writes live runs to
+`.local/eval-live.jsonl` with `--fresh` instead of overwriting the baseline (`4fed7ce`).
+`make eval-recorded` reproduces baseline B offline.
+
+Proposed acceptance thresholds (awaiting operator confirmation; full text in the report):
+
+- primary: mean TBM recall over three runs **≥ 0.444** (baseline 0.278), at least two runs
+  ≥ 0.333, claim-003/006/009 ≥ 2/3 each, claim-001 ≥ 2/3, no TBM case below 1/3;
+- precision/other classes: mean `true` precision ≥ 0.800, `true` recall ≥ 0.667, TBM
+  precision ≥ 0.500, accuracy ≥ 0.587, macro-F1 ≥ 0.549; stable anchors ≥ 2/3 each;
+  claim-013 and claim-045 correct in ≥ 2/3 each;
+- `partially_false`: claim-030 and claim-032 ≥ 2/3 each;
+- gate/hygiene: mean gate-downgrade rate ≤ 0.080; no failed jobs (one documented retry
+  for `invalid_model_output` allowed); spend and latency reported.
 
 **Done when:** the diagnostics are reproducible offline; the operator confirms the
 acceptance thresholds. `[human]`
@@ -230,20 +250,25 @@ runs. Five configurations cost under $1.70 in model spend of the $20 budget. Sto
 report if experiments approach $5, and do not exceed $20. Latency per full run matters more
 than cost: budget time for repeated runs on the fixture stack.
 
-The $0.081 figure is the recorded 2026-11-18 baseline. A full-pipeline run on 2026-12-15
-(0.9.0, including narratives) cost $0.213575; measure the first baseline-B run and use the
-actual figure for the rest of the budget. The $20 ceiling and the $5 stop threshold stand.
+The $0.081 figure is the recorded 2026-11-18 baseline. Baseline B cost $0.0798 per run on
+average; total stack spend so far is $0.405354 (seed $0.0653, discarded failed attempt
+$0.0975, valid baseline-B runs $0.2426, retry included), leaving $19.59 of the $20 budget.
+The $5 stop threshold stands.
 
 ## Progress
 
 1. Phase 0: stored results read and cause report written. Done (`docs/EVAL_IMPROVEMENT_REPORT.md`). `[agent]`
-2. Claim-030 fixture and note: approved, committed in `bfc4b92`. Not yet indexed. `[human]`
+2. Claim-030 fixture and note: approved, committed in `bfc4b92`, indexed. `[human]`
 3. Claim-001 raw-count fixture and note: approved, committed in `1357514`, indexed.
    `[agent]` then `[human]`
 4. Baseline B: seeded the disposable fixture stack with the 25-document corpus and recorded
    three fresh runs on current code. Done; results in `docs/EVAL_IMPROVEMENT_REPORT.md`
    ("Baseline B"). The first attempt hit a passage-insert race; fixed in `537fb4b`. One run
    had an `invalid_model_output` failure on claim-013 and was completed by one retry.
-   Awaiting operator acceptance. `[agent]` then `[human]`
-5. Dual-stance links, claim-032, claim-045 precision guard and the claim-003/006/009 rubric
-   experiments: after baseline B acceptance. `[agent]`
+   Accepted by the operator and committed as three run files in `4fed7ce`. `[agent]` then
+   `[human]`
+5. Phase 2 diagnostics: multi-run replay, confusion matrix, per-flag results and per-case
+   stability implemented in `4fed7ce`; thresholds proposed in the report. Done; awaiting
+   operator threshold confirmation. `[agent]` then `[human]`
+6. Dual-stance links, claim-032/030, claim-013/045 precision guards and the
+   claim-003/006/009 rubric experiments: after threshold confirmation. `[agent]`
