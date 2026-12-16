@@ -2,8 +2,10 @@
 
 **Date:** 2026-12-16.
 **Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0 is
-complete and reported in `docs/EVAL_IMPROVEMENT_REPORT.md`; the Phase 1 fixture is proposed
-there and awaits operator approval before indexing.
+complete and reported in `docs/EVAL_IMPROVEMENT_REPORT.md`. The claim-030 fixture is approved
+and committed (`bfc4b92`); the claim-001 raw-count fixture is committed (`1357514`) and
+awaits operator approval of its wording and numbers before indexing. Baseline B has not
+run yet.
 
 ## Goal
 
@@ -21,6 +23,17 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
 - **Claim-030 gets Option A:** add one fixture document so the claim can become
   `partially_false`. Claim-032 needs no new fixture document; the existing
   `environment-distractor.md` already contains the decisive passage.
+- **Claim-001 gets Option B2:** keep `true_but_misleading`, read the first clause as a
+  raw-count claim, and add one fixture document with the raw suspect counts; the existing
+  fixtures only give rates per 100,000, which fell. The label stays unchanged.
+- **Dual-stance links:** one evidence id may carry one `supports` and one `refutes` link;
+  the gate rule stays unchanged. The validator/prompt change comes after baseline B.
+- **Ordering (Variante A):** baseline B is recorded on current code with the new fixture
+  corpus before the dual-stance and rubric experiments. The claim-045 precision guard is
+  approved for the Phase 4 series.
+- **Baseline-B stack:** disposable fixture Compose project with its own ports, volumes and
+  image tag; the main stack and its live corpus stay untouched. Three fresh runs, saved per
+  case; the committed baseline is replaced only after operator acceptance.
 - Changes to the promo film (A5 wording and numbers) are **out of scope** until the operator
   decides separately.
 
@@ -87,27 +100,43 @@ recommended experiment per case.
 
 **Done when:** every target case has a traced cause; no code changed. `[agent]`
 
-## Phase 1 — Fixture and label changes for claim-030 (Option A)
+## Phase 1 — Fixture and label-note changes for claim-030 and claim-001 (Options A and B2)
 
-**Fixture document (proposed):** `tests/fixtures/corpus/crime-national-trend.md`
+**Fixture document 1 (claim-030, approved and committed in `bfc4b92`):**
+`tests/fixtures/corpus/crime-national-trend.md`
 
 - Title: "Registered crime: national totals, reporting year 2025 (fixture)".
-- Publisher: Federal Criminal Police Office (BKA), or another fixture publisher.
-- English, domain target `racism` / `politics`, fixture licence metadata as in the other
-  fixture documents.
-- Content must do both things:
-  1. support the direction: nationwide registered crime **rose** in 2025 compared with 2024;
-  2. refute the magnitude: the rise was **not twelve percent** (for example 3.8 percent),
-     with a note on recording changes and on suspects not being convictions.
-- `claim-030` keeps `expected_verdict: partially_false`; its `note` is updated to cite the
-  new fixture document.
-- Stop for operator approval of the wording, number and label before indexing. `[human]`
+- Publisher: Federal Criminal Police Office (BKA); English; domain target `racism` /
+  `politics`; fixture licence metadata as in the other fixture documents.
+- Content supports the direction (nationwide registered crime rose in 2025 compared with
+  2024) and refutes the magnitude (3.8 percent, not twelve percent), with a note on
+  recording changes and on suspects not being convictions.
+- `claim-030` keeps `expected_verdict: partially_false`; its `note` cites the new document.
 
-After approval: seed the fixture stack with the new 24-document corpus and record a new
-reference baseline (three live runs, saved per case). This new baseline replaces the old
-comparison base for every later experiment because the corpus changed.
+**Fixture document 2 (claim-001, Option B2; committed in `1357514`, awaiting approval before
+indexing):**
+`tests/fixtures/corpus/crime-raw-suspect-counts.md`
 
-**Done when:** the fixture document is approved and indexed; three baseline-B runs are
+- Title: "Registered non-German suspects: raw counts, 2015 to 2024 (fixture)".
+- Publisher: Federal Criminal Police Office (BKA); English; domain target `racism` /
+  `politics`; same PKS dataset as the other PKS fixtures.
+- Content supports the raw-count core: 600,000 non-German suspects in 2015 to 900,000 in
+  2024 (+50 percent), split into resident and non-resident suspects (568,000 + 32,000 and
+  650,000 + 250,000), not divided by the resident population, while the recorded rate per
+  100,000 non-citizen residents fell. This makes the label note "raw suspect counts
+  presented as a causal claim" true against the fixture corpus without a relabel.
+- `claim-001` keeps `expected_verdict: true_but_misleading`; its `note` cites the new
+  document.
+- Stop for operator approval of the wording and numbers before indexing. `[human]`
+
+Both documents are in the corpus before baseline B: a baseline recorded on only one of them
+would be invalidated by the second corpus change. After approval: seed the fixture stack
+with the new 25-document corpus and record a new reference baseline (three live runs, saved
+per case). This new baseline replaces the old comparison base for every later experiment
+because the corpus changed. It runs on current code without the dual-stance or rubric
+changes (Variante A), so corpus effects and later code effects stay separable.
+
+**Done when:** both fixture documents are approved and indexed; three baseline-B runs are
 recorded with spend; the operator accepts baseline B. `[human]`
 
 ## Phase 2 — Measurement prerequisites
@@ -147,7 +176,9 @@ Diagnosis-driven experiments, one configuration at a time:
 
 1. **Truth core versus conclusion:** tighten the extraction and verification rubric so
    "the factual core is accurate but the implied conclusion does not follow" is not
-   classified as `partially_false`. Target claim-001 and claim-003 first.
+   classified as `partially_false`. Target claim-003 first; for claim-001, check whether the
+   new raw-count fixture already supports the core and add a measure-matching clarification
+   only if rate evidence still refutes the count claim.
 2. **Gate downgrades on missing context:** for claim-006 and claim-009, inspect which
    `what_is_missing` item lacks a qualifying source. Improve the source mapping and, if
    the failure is cross-lingual, retrieval/evidence linking for German documents in an
@@ -185,22 +216,29 @@ across the repeated runs and meets the agreed precision/guardrail thresholds. `[
 - A5 promo wording ("hardest class" / "lowest recall") and new metrics in the film:
   operator decides later.
 - Any change to the 25-case count.
-- Any fixture document other than the one approved in Phase 1, unless Phase 0/3 proves
-  the current corpus has no solution for a specific case and the operator approves it.
+- Any further fixture document beyond the two approved for Phase 1 (claim-030 totals,
+  claim-001 raw counts), unless Phase 0/3 proves the current corpus has no solution for a
+  specific case and the operator approves it.
 
 ## Budget estimate
 
-At ~$0.081 per full 25-case live run: three control runs + three baseline-B runs + three
-runs per tested configuration. Five configurations cost under $1.70 in model spend of the
-$20 budget. Stop and report if experiments approach $5, and do not exceed $20. Latency per
-full run matters more than cost: budget time for repeated runs on the fixture stack.
+At ~$0.081 per full 25-case live run: three baseline-B runs + three runs per tested
+configuration. The operator chose Variante A, so there are no separate 23-document control
+runs. Five configurations cost under $1.70 in model spend of the $20 budget. Stop and
+report if experiments approach $5, and do not exceed $20. Latency per full run matters more
+than cost: budget time for repeated runs on the fixture stack.
 
 The $0.081 figure is the recorded 2026-11-18 baseline. A full-pipeline run on 2026-12-15
 (0.9.0, including narratives) cost $0.213575; measure the first baseline-B run and use the
 actual figure for the rest of the budget. The $20 ceiling and the $5 stop threshold stand.
 
-## First actions after approval
+## Progress
 
-1. Phase 0: read the stored results and write the cause report. `[agent]`
-2. Draft the claim-030 fixture document and the updated note for approval. `[agent]` then
-   `[human]`
+1. Phase 0: stored results read and cause report written. Done (`docs/EVAL_IMPROVEMENT_REPORT.md`). `[agent]`
+2. Claim-030 fixture and note: approved, committed in `bfc4b92`. Not yet indexed. `[human]`
+3. Claim-001 raw-count fixture and note: committed in `1357514`; awaiting operator approval
+   of wording and numbers before indexing. `[agent]` then `[human]`
+4. Baseline B: after step 3 approval, seed a disposable fixture stack with the 25-document
+   corpus and record three fresh runs. `[agent]`
+5. Dual-stance links, claim-032, claim-045 precision guard and the claim-003/006/009 rubric
+   experiments: after baseline B. `[agent]`

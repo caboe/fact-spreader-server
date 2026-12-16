@@ -1,12 +1,30 @@
 # Evaluation improvement report
 
-**Status:** Phase 0 complete (error analysis from stored baseline results). The Phase 1
-fixture is proposed below and awaits operator approval. No fixture, label, prompt,
-verification, gate or test change has been made yet.
+**Status:** Phase 0 complete (error analysis from stored baseline results). The claim-030
+fixture is approved and committed in `bfc4b92`; the claim-001 raw-count fixture (Option B2)
+is committed in `1357514` and awaits operator approval of its wording and numbers before
+indexing. No prompt, verification, gate or label changed, and baseline B has not run yet.
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
 **Date:** 2026-12-16
 **Branch:** `feat/eval-improvement` (based on `main` at `309ca02`, 0.11.0)
+**Commits:** `4143817` (plan), `35bb620` (this report), `bfc4b92` (claim-030 fixture),
+`1357514` (claim-001 fixture)
+
+## Operator decisions recorded (2026-12-16)
+
+- **Dual-stance links:** approved. One evidence id may carry one `supports` and one
+  `refutes` link; the gate rules stay unchanged. Implementation follows baseline B.
+- **Claim-030 fixture:** wording, numbers (5,900,000 → 6,124,200, +3.8%), BKA publisher
+  and shared `dataset_id` approved; committed in `bfc4b92`.
+- **Claim-001:** Option B2 — add the raw suspect counts fixture, keep the label
+  `true_but_misleading`. Wording and numbers await approval before indexing.
+- **Claim-045:** keep `true` and test the precision/materiality guard.
+- **Ordering (Variante A):** baseline B runs on current code with the final fixture corpus,
+  before the dual-stance and rubric changes. No separate 23-document control runs.
+- **Baseline-B stack:** disposable fixture project with its own ports, volumes and image
+  tag; main stack and live corpus untouched; three fresh runs saved per case; committed
+  baseline replaced only after operator acceptance.
 
 ## Method and limits
 
@@ -30,11 +48,11 @@ verification, gate or test change has been made yet.
 
 ## Summary
 
-TBM = \`true_but_misleading\`.
+TBM = `true_but_misleading`.
 
 | Case | Expected → predicted | Statement path (stored) | Gate | Cause class | Proposed experiment |
 | --- | --- | --- | --- | --- | --- |
-| claim-001 | TBM → partially_false | S1 fact `false`; S2 implied conclusion `TBM` | no downgrade | verification: rate evidence treated as refuting a count/unspecified claim | measure-matching rule; or label decision |
+| claim-001 | TBM → partially_false | S1 fact `false`; S2 implied conclusion `TBM` | no downgrade | verification: rate evidence treated as refuting a raw-count claim; corpus had no raw counts | raw-count fixture (Option B2); measure clarification only if needed |
 | claim-003 | TBM → partially_false | S1 fact `TBM`; S2 implied conclusion `false` | no downgrade | verification: alternative explanations treated as refutation | explanatory-overreach rule |
 | claim-006 | TBM → insufficient_evidence | S1 fact `insufficient`; S2 fact downgraded | `no_qualifying_source` on S2 | verification + ungrounded confounders in `what_is_missing` | causal-gradient rule + grounded missing context only |
 | claim-009 | TBM → insufficient_evidence | S1 fact `insufficient`; S2 implied conclusion downgraded | `missing_context_unsupported` on S2 | ungrounded confounders in `what_is_missing` | grounded missing context only |
@@ -65,15 +83,15 @@ Turning a rate decline into a refutation of a count or unspecified claim is a me
 mismatch, and it is what makes S1 false. As a pure rate claim, the fixture would instead
 contradict the label; the label is only defensible on the count reading.
 
-**Recommended experiment.** Add a measure-matching rule to verification: evidence about a
-per-capita rate does not refute a claim about counts or totals (and vice versa); where the
-measures differ and the corpus lacks the claimed measure, mark the statement unsettled
-(`insufficient_evidence`) and keep the rate evidence as context/unverifiable. Expected
-result: S1 `insufficient_evidence`, S2 `true_but_misleading` → overall
-`true_but_misleading` (`overall_verdict` maps TBM + insufficient to TBM). Controls:
-claim-016/017 (`false`) and claim-045 (unit precision). **Operator decision:** if
-claim-001 is intended as a rate claim, do not run this experiment; the label would then
-conflict with the fixture and needs either a relabel or a raw-count fixture.
+**Operator decision (2026-12-16): Option B2.** claim-001 is read as a raw-count claim,
+the label stays `true_but_misleading`, and one new fixture document supplies the raw counts
+(below). The rate reading (Option B1/relabel) was rejected. With the new document, S1 is
+supported by the raw counts, S2 remains TBM, and overall TBM is expected without a relabel.
+If baseline B still lets the rate documents refute the count claim (S1 `false`, or a
+support/refute mix from different documents that the gate calls `contested`), the fallback
+experiment is a measure-matching clarification: a per-capita rate does not by itself refute
+a claim about raw counts. Controls: claim-016/017 (`false`), claim-044 (contested rates) and
+claim-045 (unit precision).
 
 ### claim-003 — stored result `fc_01M7PY268VXNJKM2EGE6B79C1R`
 
@@ -165,7 +183,7 @@ OECD) were retrieved and read; no cross-lingual retrieval gap in this stored run
 
 **Recommended experiment.** Apply the grounded-missing-context prompt fix from claim-006.
 Expected S2 TBM, S1 insufficient → overall TBM. Keep an eye on the German documents
-remaining in the candidate set after the 24-document corpus change; no retrieval change
+remaining in the candidate set after the 25-document corpus change; no retrieval change
 unless baseline B shows they drop. **Operator note:** S1's "weekly" and "Germany" wording is
 not directly supported by the corpus (E4 is an annual indicator without a country name).
 Overall TBM is still reachable with S1 insufficient, so no fixture or label change is
@@ -243,8 +261,8 @@ translation reading stays as is.
 1. **One evidence id, one stance.** `_validate` dedupes links by evidence id, so the
    same passage cannot supply both a support and a refute link. This blocks claim-030 and
    claim-032, the only two `partially_false` cases. The gate already permits same-document
-   support+refute for `partially_false` and does not call it contested. Fix belongs with
-   the claim-032 experiment and may be done before or after baseline B (operator decision).
+   support+refute for `partially_false` and does not call it contested. The operator
+   approved the dual-stance change; it follows baseline B (Variante A).
 2. **Ungrounded confounders in `what_is_missing`.** The prompt asks for unaddressed
    confounders to be named in `what_is_missing` or `what_is_unverifiable`, while the gate
    requires every `what_is_missing` item to cite a quality evidence link. The model chose
@@ -258,12 +276,13 @@ translation reading stays as is.
 4. **Precision on qualifiers and translation.** claim-045 shows the opposite failure:
    missing context that is a translation/category nuance and an absolute reading the
    statement did not assert. Keep the materiality guard.
-5. **Label questions for the operator.**
-   - claim-001: count reading (current rubric experiment) vs rate reading (label/fixture
-     conflict).
+5. **Label questions and operator decisions.**
+   - claim-001: resolved on 2026-12-16 — count reading (Option B2, raw-count fixture), label
+     unchanged. The rate reading would have made the label a fixture conflict.
    - claim-009: S1 says weekly/Germany; the corpus supports annual/generic. Overall TBM is
-     reachable without changing it.
-   - claim-045: "Wohnungseinbruchdiebstahl" → "burglaries" treated as true; confirm.
+     reachable without changing it; no fixture or label change proposed.
+   - claim-045: "Wohnungseinbruchdiebstahl" → "burglaries" treated as true; the operator
+     approved keeping `true` and testing the precision guard.
 6. **Measurement tooling (for Phase 2).** Offline replay already prints per-verdict
    precision/recall/F1, macro-F1, misleadingness recall, gate-downgrade rate, latency, cost
    and narrative metrics. It does not print a confusion matrix, results by flag
@@ -274,9 +293,15 @@ translation reading stays as is.
    full-pipeline cases, versus the $0.0812 recorded on 2026-11-18. Baseline-B budget should
    be based on a measured run, not the old per-check figure.
 
-## Phase 1 proposal for operator approval
+## Phase 1 fixtures
 
-### New fixture document
+The claim-030 fixture and note below are approved and committed in `bfc4b92`; they are not
+indexed yet. The claim-001 raw-count fixture (Option B2) is committed in `1357514` (shown
+below) and awaits operator approval of its wording and numbers before indexing. Both
+documents go into the corpus before baseline B, so baseline B runs on 25 documents; a
+24-document baseline would be invalidated by the second fixture immediately.
+
+### Fixture 1 — claim-030 national totals (approved, committed in `bfc4b92`)
 
 File: `tests/fixtures/corpus/crime-national-trend.md`
 
@@ -310,56 +335,124 @@ the change.
 ```
 
 Arithmetic: 6,124,200 − 5,900,000 = 224,200; 224,200 / 5,900,000 = 3.8%. Twelve percent
-would add 708,000. The draft avoids non-citizen rates, municipalities, burglaries, age
+would add 708,000. The document avoids non-citizen rates, municipalities, burglaries, age
 curves and migration causation, so it does not collide with the other cases.
 
-### claim-030 label note
+### Fixture 2 — claim-001 raw suspect counts (Option B2, committed in `1357514`, approval pending)
 
-`expected_verdict` stays `partially_false`; only the note changes:
+File: `tests/fixtures/corpus/crime-raw-suspect-counts.md`
+
+```markdown
+---
+key: "crime-raw-suspect-counts"
+title: "Registered non-German suspects: raw counts, 2015 to 2024 (fixture)"
+publisher: "Federal Criminal Police Office (BKA)"
+language: "en"
+domain_tags: ["racism", "politics"]
+publication_date: "2026-06-10"
+url: "https://www.bka.de/fixture/pks-raw-counts"
+dataset_id: "fixture-pks-dataset"
+license: "CC0-1.0"
+redistribution: "full_text"
+note: "Raw suspect counts rose 50% from 2015 to 2024 (600,000 to 900,000) while the recorded rate per 100,000 non-citizen residents fell."
+---
+
+# Registered non-German suspects: raw counts, 2015 to 2024 (fixture)
+
+> **FIXTURE — not a real source.** Written for the test suite. The numbers illustrate a structure; they are not evidence about the world.
+
+Nationwide, 600,000 non-German (non-citizen) suspects were recorded in the 2015
+reporting year and 900,000 in the 2024 reporting year — a rise of 50 percent, and a
+sharp increase in the raw count of registered non-German suspects. These are raw counts
+of persons recorded as suspects in each year. They include non-resident suspects recorded
+while visiting or commuting (32,000 in 2015 and 250,000 in 2024) and are not divided by
+the resident population. The non-citizen resident population grew over the same period.
+
+The recorded suspect rate per 100,000 non-citizen residents fell over the same period. A
+rate and a raw count are different measures: a falling rate does not contradict the 50
+percent rise in the raw count.
+```
+
+Arithmetic and consistency: 900,000 − 600,000 = 300,000; 300,000 / 600,000 = 50%. The
+split is 568,000 resident + 32,000 non-resident suspects in 2015 and 650,000 resident +
+250,000 non-resident in 2024. With the existing 2015 rate of 7,100 per 100,000 residents,
+568,000 resident suspects imply 8.0 million non-citizen residents; 650,000 resident
+suspects at 5,200 per 100,000 imply 12.5 million (+56%), while side B's 3,900 would imply
+a larger resident population. Resident suspects rose 14 percent while the rate fell because
+the resident population grew faster; non-resident suspects rose from 32,000 to 250,000.
+The document states no 2024 rate number, so it does not take a side in the claim-044
+contradiction pair. The fixture supports the raw-count core of claim-001 and leaves the
+causal reading misleading.
+
+### Label notes
+
+claim-030: `expected_verdict` stays `partially_false`; only the note changes:
 
 ```json
 {"id": "claim-030", "domain": "racism", "text": "Registered crime rose by twelve percent nationwide last year.", "expected_verdict": "partially_false", "flags": [], "note": "crime-national-trend.md: registered crime rose 3.8% in 2025, not twelve percent; direction supported, magnitude refuted"}
 ```
 
-### Integration changes after approval
+claim-001: `expected_verdict` stays `true_but_misleading`; `expected_narrative` is
+unchanged; the note now cites the raw-count document:
 
-- Add `"crime-national-trend"` to `DEFAULT_FIXTURES` in `backend/app/cli.py`;
-  `seed-fixtures` iterates only that tuple and would otherwise ignore the file silently.
-- Update `FIXTURE_CORPUS_DOCUMENTS` from 23 to 24 in `backend/app/tools/smoke.py` (used
-  in a refusal message; the hard limit is 40 and unchanged).
-- Optional hardening: a unit test that `DEFAULT_FIXTURES` equals the set of markdown files
-  in `tests/fixtures/corpus/`, so the silent-ignore failure cannot recur.
+```json
+{"id": "claim-001", "domain": "racism", "text": "Registered crime by non-German suspects has risen sharply since 2015, so the claim that immigrants commit more crimes is confirmed.", "expected_verdict": "true_but_misleading", "flags": [], "note": "crime-raw-suspect-counts.md: raw suspect counts rose 50% (600,000 to 900,000) from 2015 to 2024 while the rate fell", "expected_narrative": {"layer": "narrative", "pattern": "false_causality", "missing_context": ["suspects are not convicted offenders", "population base rate"]}}
+```
+
+### Integration changes
+
+- `DEFAULT_FIXTURES` in `backend/app/cli.py`: `"crime-national-trend"` in `bfc4b92` and
+  `"crime-raw-suspect-counts"` in `1357514`. `seed-fixtures` iterates only that tuple and
+  would otherwise ignore a file silently.
+- `FIXTURE_CORPUS_DOCUMENTS` in `backend/app/tools/smoke.py`: 23 → 24 in `bfc4b92`, 24 → 25
+  in `1357514` (used in a refusal message; the hard limit is 40 and unchanged).
+- Unit test `backend/tests/unit/test_fixture_corpus.py` keeps `DEFAULT_FIXTURES` and the
+  markdown files in `tests/fixtures/corpus/` in sync, so the silent-ignore failure cannot
+  recur.
+- Both claim notes cite their new documents; only the notes change.
 - Leave `tests/eval/predictions.baseline.jsonl` and the baseline section of
   `docs/EVALUATION.md` untouched until baseline B is accepted; then Phase 5 replaces them.
 - No publisher-list change: "Federal Criminal Police Office (BKA)" already resolves to
-  grade A. `dataset_id` shared with the other PKS fixtures marks them as one dataset;
-  omit it if the operator wants this document counted as a separately independent source.
+  grade A. Shared `dataset_id: fixture-pks-dataset` marks the PKS fixtures as one dataset;
+  omit it for either new document if the operator prefers a separate independent source.
 
 ### Operator decisions requested
 
-1. **Wording and numbers:** 5,900,000 → 6,124,200 (+3.8%), and should "not twelve percent"
-   stay in the body? (Recommended: keep it; it mirrors the contradiction-pair style and
-   reduces reliance on verifier arithmetic.)
-2. **Publisher and seed:** BKA with the URL above (existing grade-A entry), and shared
-   `dataset_id` or none?
-3. **Baseline B ordering:** record baseline B on current code with the 24-document corpus
-   first, then run the dual-stance/verification experiments against it (plan order), or land
-   the dual-stance link change before baseline B so claim-030 can pass immediately?
-4. **Stack and spend:** baseline B will use a disposable fixture project (own ports,
-   volumes, image tag; main stack and its live corpus untouched), three fresh live runs
-   saved per case in `.local/`, and not overwrite the committed baseline until the
-   operator accepts it. Expect roughly $0.2–$0.6 total if the current full-pipeline cost
-   holds, within the $20 budget; measure and report actual spend.
-5. **claim-001 interpretation** (counts vs rate), before the Phase 4 rubric experiment.
+1. **Claim-001 raw-count fixture:** approve or change the wording and numbers — 600,000
+   (2015) → 900,000 (2024), +50 percent, the non-resident explanation, the rate-fell
+   sentence, BKA publisher and shared `dataset_id`?
+2. **Baseline B corpus:** confirm that baseline B runs on current code with both new
+   fixtures (25 documents), before the dual-stance and rubric changes, as Variante A. A
+   24-document baseline recorded before the claim-001 fixture would be invalidated by that
+   fixture.
+
+No further approval is needed for the claim-030 fixture, the claim-045 precision guard or
+Dual-Stance links; those decisions are recorded above. The stack and budget agreement is
+accepted; expect roughly $0.2–$0.6 for three runs and report actual spend.
 
 ### Risks
 
-- "Last year" is pinned to 2025 by the fixture; baseline B runs in 2026. A 2027 rerun
-  would need a fixture-date or claim-text review.
-- Adding a 24th document changes retrieval rankings; baseline B must be recorded for all 25
+- "Last year" is pinned to 2025 by the claim-030 fixture; baseline B runs in 2026. A 2027
+  rerun would need a fixture-date or claim-text review.
+- Two added documents change retrieval rankings; baseline B must be recorded for all 25
   cases and all comparisons go against baseline B, never the 23-document baseline.
-- The new document adds an English sentence on suspects not being convictions; watch
-  claim-036/claim-010 drift (claim-036's note calls the German methodology document
-  decisive).
+- The claim-030 document adds an English sentence on suspects not being convictions.
+  claim-036's note says the decisive passage is German-only; the claim explicitly names the
+  German methodology document and the baseline already linked English E2 as support, but
+  the new English suspect/conviction text makes that note looser. No flag or note was
+  changed; review it with the operator if the cross-lingual measurement matters. claim-010
+  gains another English support; its note ("methodology document") is not exclusive.
+- The claim-001 raw-count document states that the rate per 100,000 fell, gives counts that
+  include non-resident suspects, and states no 2024 rate number. Watch claim-044 (the
+  contested 5,200/3,900 pair: the new document must not displace side A or side B from the
+  six candidate slots), claim-047 (expected insufficient; the baseline already predicted
+  contested and the note "only the 2015 figure exists" is already loose), claim-016 (the new
+  document mentions neither migration nor causation), claim-030 (the 50 percent suspect
+  count must not become a second stance on the 12 percent national trend) and claim-045
+  (the German burglary document must stay in the top six). All are checked in baseline B.
+- Baseline B will show whether verification links the raw-count document as `supports`
+  without treating the rate documents as `refutes` for claim-001. If it still produces
+  `false`, `partially_false` or a `contested` from mixed rate evidence, the fallback
+  measure-matching clarification remains a Phase 4 experiment.
 - Stored results are from older code; current extraction may change statement splits
   before any experiment. Refresh the diagnosis from baseline B before editing rubrics.
