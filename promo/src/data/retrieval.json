@@ -1,0 +1,432 @@
+{
+  "query": "The climate has always changed. So today's warming can't be caused by humans.",
+  "tookMs": 549,
+  "nodes": [
+    {
+      "id": "Global Warming",
+      "type": "concept"
+    },
+    {
+      "id": "Humans",
+      "type": "other"
+    },
+    {
+      "id": "Anthropogenic Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "Human Health",
+      "type": "concept"
+    },
+    {
+      "id": "Human Influence on Climate",
+      "type": "concept"
+    },
+    {
+      "id": "Humanity",
+      "type": "concept"
+    },
+    {
+      "id": "Abrupt Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "Analysis of Over 88,000 Climate Studies",
+      "type": "content"
+    },
+    {
+      "id": "Climate Warming",
+      "type": "concept"
+    },
+    {
+      "id": "Observed Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "Extreme Weather Events",
+      "type": "concept"
+    },
+    {
+      "id": "Sea Level Rise",
+      "type": "entity"
+    },
+    {
+      "id": "Carbon Dioxide",
+      "type": "entity"
+    },
+    {
+      "id": "Greenhouse Effect",
+      "type": "entity"
+    },
+    {
+      "id": "Methane",
+      "type": "entity"
+    },
+    {
+      "id": "Deforestation",
+      "type": "entity"
+    },
+    {
+      "id": "Helmholtz-Zentrum für Ozeanforschung",
+      "type": "entity"
+    },
+    {
+      "id": "Solar Radiation",
+      "type": "entity"
+    },
+    {
+      "id": "Pre-Industrial Period",
+      "type": "entity"
+    },
+    {
+      "id": "Volcanic Activity",
+      "type": "entity"
+    },
+    {
+      "id": "Net Zero",
+      "type": "entity"
+    },
+    {
+      "id": "Fluorinated Gases",
+      "type": "entity"
+    },
+    {
+      "id": "2015–2024 Warmest Decade",
+      "type": "entity"
+    },
+    {
+      "id": "Emissions Reductions",
+      "type": "entity"
+    },
+    {
+      "id": "Fossil Fuels",
+      "type": "entity"
+    },
+    {
+      "id": "European Commission",
+      "type": "entity"
+    },
+    {
+      "id": "IPCC Assessment Reports",
+      "type": "entity"
+    },
+    {
+      "id": "Climate Change Skepticism",
+      "type": "entity"
+    },
+    {
+      "id": "Global Mean Near-Surface Air Temperature",
+      "type": "entity"
+    },
+    {
+      "id": "Scientific Consensus on Anthropogenic Climate Change",
+      "type": "entity"
+    },
+    {
+      "id": "Snow Cover",
+      "type": "entity"
+    },
+    {
+      "id": "Mountain Glaciers",
+      "type": "entity"
+    },
+    {
+      "id": "Beobachteter Klimawandel",
+      "type": "entity"
+    },
+    {
+      "id": "Observation and Measurement Data",
+      "type": "entity"
+    },
+    {
+      "id": "Scientific Research",
+      "type": "entity"
+    },
+    {
+      "id": "2°C Limit",
+      "type": "entity"
+    },
+    {
+      "id": "Helmholtz-Zentrum",
+      "type": "entity"
+    }
+  ],
+  "edges": [
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Climate Change",
+      "keywords": "classification,human cause",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Change",
+      "target": "Human Influence on Climate",
+      "keywords": "causation,evidence",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Humans",
+      "keywords": "cause,human responsibility",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Change",
+      "target": "Humanity",
+      "keywords": "anthropogenic influence,causation",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Sea Level Rise",
+      "keywords": "causes",
+      "weight": 1.0
+    },
+    {
+      "source": "Abrupt Climate Change",
+      "target": "Anthropogenic Climate Change",
+      "keywords": "abruptness,possibility",
+      "weight": 1.0
+    },
+    {
+      "source": "Analysis of Over 88,000 Climate Studies",
+      "target": "Climate Change",
+      "keywords": "consensus,evidence",
+      "weight": 1.0
+    },
+    {
+      "source": "Carbon Dioxide",
+      "target": "Global Warming",
+      "keywords": "Largest Contributor",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Change",
+      "target": "Extreme Weather Events",
+      "keywords": "causal link,causes,long-term climate impact",
+      "weight": 2.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Greenhouse Effect",
+      "keywords": "Causes,warming mechanism",
+      "weight": 2.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Methane",
+      "keywords": "Mitigation",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Change",
+      "target": "Human Health",
+      "keywords": "Negative Consequences",
+      "weight": 1.0
+    },
+    {
+      "source": "Deforestation",
+      "target": "Global Warming",
+      "keywords": "Contribution,Emissions",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Helmholtz-Zentrum für Ozeanforschung",
+      "keywords": "attribution,warning",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Solar Radiation",
+      "keywords": "Contribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Pre-Industrial Period",
+      "keywords": "Comparison Baseline",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Volcanic Activity",
+      "keywords": "Contribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Warming",
+      "target": "Net Zero",
+      "keywords": "Mitigation",
+      "weight": 1.0
+    },
+    {
+      "source": "Fluorinated Gases",
+      "target": "Global Warming",
+      "keywords": "Strong Warming Effect",
+      "weight": 1.0
+    },
+    {
+      "source": "2015–2024 Warmest Decade",
+      "target": "Global Warming",
+      "keywords": "Evidence",
+      "weight": 1.0
+    },
+    {
+      "source": "Emissions Reductions",
+      "target": "Global Warming",
+      "keywords": "Mitigation",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Warming",
+      "target": "Sea Level Rise",
+      "keywords": "causation,climate impact",
+      "weight": 1.0
+    },
+    {
+      "source": "Fossil Fuels",
+      "target": "Humanity",
+      "keywords": "combustion,use",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Warming",
+      "target": "European Commission",
+      "keywords": "institutional source,reference",
+      "weight": 1.0
+    },
+    {
+      "source": "IPCC Assessment Reports",
+      "target": "Observed Climate Change",
+      "keywords": "consequences,observations",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "IPCC Assessment Reports",
+      "keywords": "anthropogenic change,scientific basis",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Climate Change Skepticism",
+      "keywords": "debate,doubt",
+      "weight": 1.0
+    },
+    {
+      "source": "Extreme Weather Events",
+      "target": "Observed Climate Change",
+      "keywords": "extreme events,frequency",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Observed Climate Change",
+      "keywords": "observation,temperature increase",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Scientific Consensus on Anthropogenic Climate Change",
+      "keywords": "anthropogenic change,scientific consensus",
+      "weight": 1.0
+    },
+    {
+      "source": "Observed Climate Change",
+      "target": "Snow Cover",
+      "keywords": "decline,observation",
+      "weight": 1.0
+    },
+    {
+      "source": "Mountain Glaciers",
+      "target": "Observed Climate Change",
+      "keywords": "decline,observation",
+      "weight": 1.0
+    },
+    {
+      "source": "Beobachteter Klimawandel",
+      "target": "Observed Climate Change",
+      "keywords": "information,observed change",
+      "weight": 1.0
+    },
+    {
+      "source": "Observation and Measurement Data",
+      "target": "Observed Climate Change",
+      "keywords": "data basis,evidence",
+      "weight": 1.0
+    },
+    {
+      "source": "Humans",
+      "target": "Scientific Research",
+      "keywords": "evidence,responsibility",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Humans",
+      "keywords": "responsibility,temperature rise",
+      "weight": 1.0
+    },
+    {
+      "source": "2°C Limit",
+      "target": "Human Health",
+      "keywords": "Negative Impacts",
+      "weight": 1.0
+    },
+    {
+      "source": "Climate Warming",
+      "target": "Helmholtz-Zentrum",
+      "keywords": "reference,research institution",
+      "weight": 1.0
+    }
+  ],
+  "documents": [
+    {
+      "publisher": "European Commission",
+      "title": "Causes of climate change - Climate Action - European Commission",
+      "grade": "A",
+      "language": "en",
+      "license": "CC BY 4.0"
+    },
+    {
+      "publisher": "dpa",
+      "title": "Klimawandel - Treibhausgase tragen zur Erwärmung der Atmosphäre bei",
+      "grade": "A",
+      "language": "de",
+      "license": null
+    },
+    {
+      "publisher": "Umweltbundesamt",
+      "title": "Grundlagen des Klimawandels | Umweltbundesamt",
+      "grade": "A",
+      "language": "de",
+      "license": "CC BY-NC-ND 4.0"
+    },
+    {
+      "publisher": "dpa",
+      "title": "Bilder ohne Beweiskraft - Der Meeresspiegel sinkt und steigt – und zwar täglich",
+      "grade": "A",
+      "language": "de",
+      "license": null
+    },
+    {
+      "publisher": "dpa",
+      "title": "Trockenheit - Zusammenhang von Hitze und Waldbränden - was wirklich stimmt",
+      "grade": "A",
+      "language": "de",
+      "license": null
+    },
+    {
+      "publisher": "dpa",
+      "title": "Alles wie früher - «Wetterstudio»-Clip ist KI-generiert - Hitzetage nehmen zu",
+      "grade": "A",
+      "language": "de",
+      "license": null
+    }
+  ]
+}

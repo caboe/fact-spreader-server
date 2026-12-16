@@ -1,0 +1,60 @@
+{
+  "cases": 25,
+  "accuracy": 0.64,
+  "macroF1": 0.625,
+  "misleadingnessRecall": 0.333,
+  "gateDowngradeRate": 0.16,
+  "costTotalUsd": 0.0812,
+  "costPerCheckUsd": 0.003248,
+  "verdicts": [
+    {
+      "verdict": "true",
+      "support": 6,
+      "precision": 1.0,
+      "recall": 0.833,
+      "f1": 0.909
+    },
+    {
+      "verdict": "true_but_misleading",
+      "support": 6,
+      "precision": 0.667,
+      "recall": 0.333,
+      "f1": 0.444
+    },
+    {
+      "verdict": "partially_false",
+      "support": 2,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    {
+      "verdict": "false",
+      "support": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    {
+      "verdict": "contested",
+      "support": 1,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.667
+    },
+    {
+      "verdict": "insufficient_evidence",
+      "support": 4,
+      "precision": 0.375,
+      "recall": 0.75,
+      "f1": 0.5
+    },
+    {
+      "verdict": "not_checkable",
+      "support": 4,
+      "precision": 1.0,
+      "recall": 0.75,
+      "f1": 0.857
+    }
+  ]
+}

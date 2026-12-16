@@ -1,5 +1,5 @@
 {
-  "_comment": "Voice-over text per scene clip. Shown in SCRIPTS.md. A1 wording follows the recorded result: the first statement is true but misleading, not simply true.",
+  "_comment": "Voice-over text per scene clip for the full technical cut A. A1 wording follows the recorded result: statement 1 is true but misleading, not simply true.",
   "clips": [
     {
       "id": "A1",
@@ -7,9 +7,34 @@
       "text": "'The climate has always changed. So today's warming can't be caused by humans.' The first sentence holds, but it is misleading. The second is false. A fact-checker that rates the post as a whole gets it wrong either way."
     },
     {
+      "id": "A2",
+      "scene": "Title",
+      "text": "I'm Carsten Böttcher. I designed and built Fact Spreader, a retrieval-augmented fact-checking system."
+    },
+    {
+      "id": "A3",
+      "scene": "Pipeline",
+      "text": "Fact Spreader splits the post into statements, each tied to its exact span. The conclusion makes a measurable claim about the cause of warming, so it is checked as a fact of its own. Retrieval runs on LightRAG, a graph and vector index built only from editorially approved documents. A model compares each statement with the evidence, but its answer is a schema-validated object, and every evidence ID is checked against what was actually retrieved."
+    },
+    {
       "id": "A4",
       "scene": "The code decides",
       "text": "Then the code takes over. One accurate statement and one false statement make 'partially false'. That rule is a pure function, not a model's judgement. A gate checks source quality before any verdict stands. No matching document means 'insufficient evidence'. Approved sources that disagree mean 'contested'. Text in posts and documents is data, never instructions. And the written explanation is generated in full, checked against the verdicts, and only then streamed."
+    },
+    {
+      "id": "A5",
+      "scene": "Evaluation",
+      "text": "I measure instead of demoing. A labelled set of 25 cases covers all seven verdicts, cross-lingual evidence, stale sources and injection. On false claims, precision and recall are one point zero. The hardest class, true but misleading, still has the lowest recall, and that's what I'm working on next. The evaluation also caught two real bugs before release. A check costs about a third of a cent."
+    },
+    {
+      "id": "A6",
+      "scene": "Architecture and method",
+      "text": "Around the pipeline: one LLM gateway that every model call must pass, enforcing data-flow policy and budgets. Stock LightRAG, never forked. Postgres with pgvector and Apache AGE, a job worker, a client generated from the API contract, and federation, so instances can share approved documents over signed sync. I wrote the specification, the invariants and the acceptance gates, and built it with AI coding agents working under them."
+    },
+    {
+      "id": "A7",
+      "scene": "Close",
+      "text": "Language models are good at reading. Deciding what is true needs a system around them. That system is what I build. Interested in a walkthrough or access? Get in touch."
     }
   ]
 }

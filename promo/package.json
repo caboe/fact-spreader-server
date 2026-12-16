@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Prototype out/prototype.mp4",
-    "still": "remotion still src/index.ts Prototype out/prototype-still.png",
+    "render": "remotion render src/index.ts CutA out/cut-a.mp4",
+    "render:prototype": "remotion render src/index.ts Prototype out/prototype.mp4",
+    "still": "remotion still src/index.ts CutA out/cut-a-still.png",
     "typecheck": "tsc --noEmit",
     "tts": "python3 scripts/tts.py",
     "export": "python3 scripts/export_result.py"

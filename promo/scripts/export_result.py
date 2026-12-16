@@ -83,6 +83,10 @@ def main() -> None:
             "layer": s.get("layer"),
             "verdict": s.get("verdict"),
             "span": s.get("span"),
+            "evidenceLinks": [
+                {"evidenceId": link.get("evidence_id"), "stance": link.get("stance")}
+                for link in s.get("evidence_links", [])
+            ],
         })
 
     evidence = []

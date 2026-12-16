@@ -18,7 +18,25 @@
         "text": "Das Klima hat sich schon immer verändert.",
         "start": 0,
         "source": "input"
-      }
+      },
+      "evidenceLinks": [
+        {
+          "evidenceId": "E4",
+          "stance": "supports"
+        },
+        {
+          "evidenceId": "E6",
+          "stance": "context"
+        },
+        {
+          "evidenceId": "E5",
+          "stance": "context"
+        },
+        {
+          "evidenceId": "E3",
+          "stance": "context"
+        }
+      ]
     },
     {
       "id": "S2",
@@ -31,7 +49,25 @@
         "text": "Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
         "start": 42,
         "source": "input"
-      }
+      },
+      "evidenceLinks": [
+        {
+          "evidenceId": "E4",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E8",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E12",
+          "stance": "context"
+        },
+        {
+          "evidenceId": "E7",
+          "stance": "context"
+        }
+      ]
     }
   ],
   "evidenceCount": 7,

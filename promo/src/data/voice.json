@@ -1,6 +1,6 @@
 {
   "provider": "elevenlabs",
-  "generatedAt": "2026-12-15T17:58:46.026904+00:00",
+  "generatedAt": "2026-12-15T18:20:42.368469+00:00",
   "voiceId": "JBFqnCBsd6RMkjVDRZzb",
   "modelId": "eleven_multilingual_v2",
   "clips": {
@@ -682,6 +682,1561 @@
           "startMs": 28921,
           "endMs": 30678,
           "text": "and only then streamed."
+        }
+      ]
+    },
+    "A2": {
+      "audio": "audio/A2.mp3",
+      "durationMs": 6387,
+      "words": [
+        {
+          "text": "I'm",
+          "startMs": 221,
+          "endMs": 221
+        },
+        {
+          "text": "Carsten",
+          "startMs": 290,
+          "endMs": 708
+        },
+        {
+          "text": "Böttcher.",
+          "startMs": 778,
+          "endMs": 1347
+        },
+        {
+          "text": "I",
+          "startMs": 1533,
+          "endMs": 1579
+        },
+        {
+          "text": "designed",
+          "startMs": 1672,
+          "endMs": 2043
+        },
+        {
+          "text": "and",
+          "startMs": 2078,
+          "endMs": 2148
+        },
+        {
+          "text": "built",
+          "startMs": 2194,
+          "endMs": 2426
+        },
+        {
+          "text": "Fact",
+          "startMs": 2508,
+          "endMs": 2763
+        },
+        {
+          "text": "Spreader,",
+          "startMs": 2798,
+          "endMs": 3344
+        },
+        {
+          "text": "a",
+          "startMs": 3471,
+          "endMs": 3529
+        },
+        {
+          "text": "retrieval-augmented",
+          "startMs": 3611,
+          "endMs": 4609
+        },
+        {
+          "text": "fact-checking",
+          "startMs": 4667,
+          "endMs": 5201
+        },
+        {
+          "text": "system.",
+          "startMs": 5259,
+          "endMs": 6037
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 221,
+          "endMs": 1467,
+          "text": "I'm Carsten Böttcher."
+        },
+        {
+          "startMs": 1533,
+          "endMs": 3464,
+          "text": "I designed and built Fact Spreader,"
+        },
+        {
+          "startMs": 3471,
+          "endMs": 6157,
+          "text": "a retrieval-augmented fact-checking system."
+        }
+      ]
+    },
+    "A3": {
+      "audio": "audio/A3.mp3",
+      "durationMs": 27471,
+      "words": [
+        {
+          "text": "Fact",
+          "startMs": 313,
+          "endMs": 313
+        },
+        {
+          "text": "Spreader",
+          "startMs": 360,
+          "endMs": 673
+        },
+        {
+          "text": "splits",
+          "startMs": 731,
+          "endMs": 1057
+        },
+        {
+          "text": "the",
+          "startMs": 1103,
+          "endMs": 1173
+        },
+        {
+          "text": "post",
+          "startMs": 1231,
+          "endMs": 1509
+        },
+        {
+          "text": "into",
+          "startMs": 1556,
+          "endMs": 1718
+        },
+        {
+          "text": "statements,",
+          "startMs": 1776,
+          "endMs": 2415
+        },
+        {
+          "text": "each",
+          "startMs": 2577,
+          "endMs": 2786
+        },
+        {
+          "text": "tied",
+          "startMs": 2844,
+          "endMs": 3181
+        },
+        {
+          "text": "to",
+          "startMs": 3216,
+          "endMs": 3274
+        },
+        {
+          "text": "its",
+          "startMs": 3344,
+          "endMs": 3460
+        },
+        {
+          "text": "exact",
+          "startMs": 3506,
+          "endMs": 3843
+        },
+        {
+          "text": "span.",
+          "startMs": 3878,
+          "endMs": 4481
+        },
+        {
+          "text": "The",
+          "startMs": 5016,
+          "endMs": 5132
+        },
+        {
+          "text": "conclusion",
+          "startMs": 5190,
+          "endMs": 5689
+        },
+        {
+          "text": "makes",
+          "startMs": 5747,
+          "endMs": 5933
+        },
+        {
+          "text": "a",
+          "startMs": 5968,
+          "endMs": 5991
+        },
+        {
+          "text": "measurable",
+          "startMs": 6060,
+          "endMs": 6478
+        },
+        {
+          "text": "claim",
+          "startMs": 6513,
+          "endMs": 6792
+        },
+        {
+          "text": "about",
+          "startMs": 6850,
+          "endMs": 7070
+        },
+        {
+          "text": "the",
+          "startMs": 7105,
+          "endMs": 7175
+        },
+        {
+          "text": "cause",
+          "startMs": 7221,
+          "endMs": 7488
+        },
+        {
+          "text": "of",
+          "startMs": 7523,
+          "endMs": 7570
+        },
+        {
+          "text": "warming,",
+          "startMs": 7639,
+          "endMs": 8197
+        },
+        {
+          "text": "so",
+          "startMs": 8382,
+          "endMs": 8499
+        },
+        {
+          "text": "it",
+          "startMs": 8568,
+          "endMs": 8626
+        },
+        {
+          "text": "is",
+          "startMs": 8673,
+          "endMs": 8742
+        },
+        {
+          "text": "checked",
+          "startMs": 8789,
+          "endMs": 9079
+        },
+        {
+          "text": "as",
+          "startMs": 9114,
+          "endMs": 9183
+        },
+        {
+          "text": "a",
+          "startMs": 9230,
+          "endMs": 9253
+        },
+        {
+          "text": "fact",
+          "startMs": 9311,
+          "endMs": 9543
+        },
+        {
+          "text": "of",
+          "startMs": 9578,
+          "endMs": 9636
+        },
+        {
+          "text": "its",
+          "startMs": 9683,
+          "endMs": 9810
+        },
+        {
+          "text": "own.",
+          "startMs": 9857,
+          "endMs": 10333
+        },
+        {
+          "text": "Retrieval",
+          "startMs": 10797,
+          "endMs": 11297
+        },
+        {
+          "text": "runs",
+          "startMs": 11366,
+          "endMs": 11610
+        },
+        {
+          "text": "on",
+          "startMs": 11656,
+          "endMs": 11749
+        },
+        {
+          "text": "LightRAG,",
+          "startMs": 11842,
+          "endMs": 12539
+        },
+        {
+          "text": "a",
+          "startMs": 12725,
+          "endMs": 12794
+        },
+        {
+          "text": "graph",
+          "startMs": 12875,
+          "endMs": 13177
+        },
+        {
+          "text": "and",
+          "startMs": 13212,
+          "endMs": 13293
+        },
+        {
+          "text": "vector",
+          "startMs": 13363,
+          "endMs": 13665
+        },
+        {
+          "text": "index",
+          "startMs": 13734,
+          "endMs": 14141
+        },
+        {
+          "text": "built",
+          "startMs": 14210,
+          "endMs": 14466
+        },
+        {
+          "text": "only",
+          "startMs": 14524,
+          "endMs": 14779
+        },
+        {
+          "text": "from",
+          "startMs": 14826,
+          "endMs": 14965
+        },
+        {
+          "text": "editorially",
+          "startMs": 15035,
+          "endMs": 15615
+        },
+        {
+          "text": "approved",
+          "startMs": 15662,
+          "endMs": 16080
+        },
+        {
+          "text": "documents.",
+          "startMs": 16114,
+          "endMs": 16846
+        },
+        {
+          "text": "A",
+          "startMs": 17484,
+          "endMs": 17566
+        },
+        {
+          "text": "model",
+          "startMs": 17647,
+          "endMs": 17902
+        },
+        {
+          "text": "compares",
+          "startMs": 17960,
+          "endMs": 18390
+        },
+        {
+          "text": "each",
+          "startMs": 18471,
+          "endMs": 18669
+        },
+        {
+          "text": "statement",
+          "startMs": 18715,
+          "endMs": 19145
+        },
+        {
+          "text": "with",
+          "startMs": 19191,
+          "endMs": 19330
+        },
+        {
+          "text": "the",
+          "startMs": 19365,
+          "endMs": 19435
+        },
+        {
+          "text": "evidence,",
+          "startMs": 19493,
+          "endMs": 20050
+        },
+        {
+          "text": "but",
+          "startMs": 20271,
+          "endMs": 20422
+        },
+        {
+          "text": "its",
+          "startMs": 20457,
+          "endMs": 20584
+        },
+        {
+          "text": "answer",
+          "startMs": 20642,
+          "endMs": 21037
+        },
+        {
+          "text": "is",
+          "startMs": 21107,
+          "endMs": 21188
+        },
+        {
+          "text": "a",
+          "startMs": 21234,
+          "endMs": 21269
+        },
+        {
+          "text": "schema-validated",
+          "startMs": 21316,
+          "endMs": 22268
+        },
+        {
+          "text": "object,",
+          "startMs": 22326,
+          "endMs": 22918
+        },
+        {
+          "text": "and",
+          "startMs": 23104,
+          "endMs": 23243
+        },
+        {
+          "text": "every",
+          "startMs": 23313,
+          "endMs": 23522
+        },
+        {
+          "text": "evidence",
+          "startMs": 23591,
+          "endMs": 23998
+        },
+        {
+          "text": "ID",
+          "startMs": 24056,
+          "endMs": 24334
+        },
+        {
+          "text": "is",
+          "startMs": 24497,
+          "endMs": 24590
+        },
+        {
+          "text": "checked",
+          "startMs": 24648,
+          "endMs": 24961
+        },
+        {
+          "text": "against",
+          "startMs": 24996,
+          "endMs": 25333
+        },
+        {
+          "text": "what",
+          "startMs": 25368,
+          "endMs": 25507
+        },
+        {
+          "text": "was",
+          "startMs": 25542,
+          "endMs": 25635
+        },
+        {
+          "text": "actually",
+          "startMs": 25704,
+          "endMs": 26122
+        },
+        {
+          "text": "retrieved.",
+          "startMs": 26192,
+          "endMs": 27121
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 313,
+          "endMs": 1838,
+          "text": "Fact Spreader splits the post into"
+        },
+        {
+          "startMs": 1776,
+          "endMs": 3963,
+          "text": "statements, each tied to its exact"
+        },
+        {
+          "startMs": 3878,
+          "endMs": 4601,
+          "text": "span."
+        },
+        {
+          "startMs": 5016,
+          "endMs": 6912,
+          "text": "The conclusion makes a measurable claim"
+        },
+        {
+          "startMs": 6850,
+          "endMs": 8619,
+          "text": "about the cause of warming, so"
+        },
+        {
+          "startMs": 8568,
+          "endMs": 9663,
+          "text": "it is checked as a fact"
+        },
+        {
+          "startMs": 9578,
+          "endMs": 10453,
+          "text": "of its own."
+        },
+        {
+          "startMs": 10797,
+          "endMs": 13297,
+          "text": "Retrieval runs on LightRAG, a graph"
+        },
+        {
+          "startMs": 13212,
+          "endMs": 15085,
+          "text": "and vector index built only from"
+        },
+        {
+          "startMs": 15035,
+          "endMs": 16966,
+          "text": "editorially approved documents."
+        },
+        {
+          "startMs": 17484,
+          "endMs": 19450,
+          "text": "A model compares each statement with"
+        },
+        {
+          "startMs": 19365,
+          "endMs": 21308,
+          "text": "the evidence, but its answer is"
+        },
+        {
+          "startMs": 21234,
+          "endMs": 24118,
+          "text": "a schema-validated object, and every evidence"
+        },
+        {
+          "startMs": 24056,
+          "endMs": 25755,
+          "text": "ID is checked against what was"
+        },
+        {
+          "startMs": 25704,
+          "endMs": 27241,
+          "text": "actually retrieved."
+        }
+      ]
+    },
+    "A5": {
+      "audio": "audio/A5.mp3",
+      "durationMs": 26450,
+      "words": [
+        {
+          "text": "I",
+          "startMs": 93,
+          "endMs": 93
+        },
+        {
+          "text": "measure",
+          "startMs": 221,
+          "endMs": 534
+        },
+        {
+          "text": "instead",
+          "startMs": 580,
+          "endMs": 906
+        },
+        {
+          "text": "of",
+          "startMs": 952,
+          "endMs": 998
+        },
+        {
+          "text": "demoing.",
+          "startMs": 1068,
+          "endMs": 1660
+        },
+        {
+          "text": "A",
+          "startMs": 1916,
+          "endMs": 1985
+        },
+        {
+          "text": "labelled",
+          "startMs": 2067,
+          "endMs": 2426
+        },
+        {
+          "text": "set",
+          "startMs": 2473,
+          "endMs": 2694
+        },
+        {
+          "text": "of",
+          "startMs": 2740,
+          "endMs": 2798
+        },
+        {
+          "text": "25",
+          "startMs": 2856,
+          "endMs": 3379
+        },
+        {
+          "text": "cases",
+          "startMs": 3460,
+          "endMs": 3901
+        },
+        {
+          "text": "covers",
+          "startMs": 3971,
+          "endMs": 4272
+        },
+        {
+          "text": "all",
+          "startMs": 4331,
+          "endMs": 4563
+        },
+        {
+          "text": "seven",
+          "startMs": 4632,
+          "endMs": 4911
+        },
+        {
+          "text": "verdicts,",
+          "startMs": 4981,
+          "endMs": 5642
+        },
+        {
+          "text": "cross-lingual",
+          "startMs": 5898,
+          "endMs": 6560
+        },
+        {
+          "text": "evidence,",
+          "startMs": 6629,
+          "endMs": 7163
+        },
+        {
+          "text": "stale",
+          "startMs": 7384,
+          "endMs": 7755
+        },
+        {
+          "text": "sources",
+          "startMs": 7802,
+          "endMs": 8231
+        },
+        {
+          "text": "and",
+          "startMs": 8290,
+          "endMs": 8394
+        },
+        {
+          "text": "injection.",
+          "startMs": 8452,
+          "endMs": 9218
+        },
+        {
+          "text": "On",
+          "startMs": 9683,
+          "endMs": 9868
+        },
+        {
+          "text": "false",
+          "startMs": 9950,
+          "endMs": 10228
+        },
+        {
+          "text": "claims,",
+          "startMs": 10263,
+          "endMs": 10728
+        },
+        {
+          "text": "precision",
+          "startMs": 10890,
+          "endMs": 11343
+        },
+        {
+          "text": "and",
+          "startMs": 11401,
+          "endMs": 11471
+        },
+        {
+          "text": "recall",
+          "startMs": 11540,
+          "endMs": 11958
+        },
+        {
+          "text": "are",
+          "startMs": 12040,
+          "endMs": 12132
+        },
+        {
+          "text": "one",
+          "startMs": 12190,
+          "endMs": 12353
+        },
+        {
+          "text": "point",
+          "startMs": 12399,
+          "endMs": 12620
+        },
+        {
+          "text": "zero.",
+          "startMs": 12678,
+          "endMs": 13270
+        },
+        {
+          "text": "The",
+          "startMs": 13735,
+          "endMs": 13851
+        },
+        {
+          "text": "hardest",
+          "startMs": 13920,
+          "endMs": 14303
+        },
+        {
+          "text": "class,",
+          "startMs": 14350,
+          "endMs": 14791
+        },
+        {
+          "text": "true",
+          "startMs": 14861,
+          "endMs": 15209
+        },
+        {
+          "text": "but",
+          "startMs": 15244,
+          "endMs": 15372
+        },
+        {
+          "text": "misleading,",
+          "startMs": 15418,
+          "endMs": 16092
+        },
+        {
+          "text": "still",
+          "startMs": 16312,
+          "endMs": 16579
+        },
+        {
+          "text": "has",
+          "startMs": 16637,
+          "endMs": 16765
+        },
+        {
+          "text": "the",
+          "startMs": 16823,
+          "endMs": 16893
+        },
+        {
+          "text": "lowest",
+          "startMs": 16951,
+          "endMs": 17253
+        },
+        {
+          "text": "recall,",
+          "startMs": 17322,
+          "endMs": 17822
+        },
+        {
+          "text": "and",
+          "startMs": 17845,
+          "endMs": 17973
+        },
+        {
+          "text": "that's",
+          "startMs": 18019,
+          "endMs": 18193
+        },
+        {
+          "text": "what",
+          "startMs": 18216,
+          "endMs": 18321
+        },
+        {
+          "text": "I'm",
+          "startMs": 18356,
+          "endMs": 18460
+        },
+        {
+          "text": "working",
+          "startMs": 18495,
+          "endMs": 18774
+        },
+        {
+          "text": "on",
+          "startMs": 18832,
+          "endMs": 18901
+        },
+        {
+          "text": "next.",
+          "startMs": 18971,
+          "endMs": 19517
+        },
+        {
+          "text": "The",
+          "startMs": 19981,
+          "endMs": 20109
+        },
+        {
+          "text": "evaluation",
+          "startMs": 20167,
+          "endMs": 20829
+        },
+        {
+          "text": "also",
+          "startMs": 20898,
+          "endMs": 21189
+        },
+        {
+          "text": "caught",
+          "startMs": 21270,
+          "endMs": 21479
+        },
+        {
+          "text": "two",
+          "startMs": 21514,
+          "endMs": 21688
+        },
+        {
+          "text": "real",
+          "startMs": 21781,
+          "endMs": 22001
+        },
+        {
+          "text": "bugs",
+          "startMs": 22059,
+          "endMs": 22373
+        },
+        {
+          "text": "before",
+          "startMs": 22419,
+          "endMs": 22721
+        },
+        {
+          "text": "release.",
+          "startMs": 22768,
+          "endMs": 23336
+        },
+        {
+          "text": "A",
+          "startMs": 23801,
+          "endMs": 23882
+        },
+        {
+          "text": "check",
+          "startMs": 23952,
+          "endMs": 24184
+        },
+        {
+          "text": "costs",
+          "startMs": 24277,
+          "endMs": 24567
+        },
+        {
+          "text": "about",
+          "startMs": 24602,
+          "endMs": 24823
+        },
+        {
+          "text": "a",
+          "startMs": 24857,
+          "endMs": 24892
+        },
+        {
+          "text": "third",
+          "startMs": 24950,
+          "endMs": 25182
+        },
+        {
+          "text": "of",
+          "startMs": 25217,
+          "endMs": 25264
+        },
+        {
+          "text": "a",
+          "startMs": 25310,
+          "endMs": 25333
+        },
+        {
+          "text": "cent.",
+          "startMs": 25380,
+          "endMs": 26100
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 93,
+          "endMs": 1780,
+          "text": "I measure instead of demoing."
+        },
+        {
+          "startMs": 1916,
+          "endMs": 4021,
+          "text": "A labelled set of 25 cases"
+        },
+        {
+          "startMs": 3971,
+          "endMs": 7283,
+          "text": "covers all seven verdicts, cross-lingual evidence,"
+        },
+        {
+          "startMs": 7384,
+          "endMs": 9338,
+          "text": "stale sources and injection."
+        },
+        {
+          "startMs": 9683,
+          "endMs": 12078,
+          "text": "On false claims, precision and recall"
+        },
+        {
+          "startMs": 12040,
+          "endMs": 13390,
+          "text": "are one point zero."
+        },
+        {
+          "startMs": 13735,
+          "endMs": 16212,
+          "text": "The hardest class, true but misleading,"
+        },
+        {
+          "startMs": 16312,
+          "endMs": 18093,
+          "text": "still has the lowest recall, and"
+        },
+        {
+          "startMs": 18019,
+          "endMs": 19637,
+          "text": "that's what I'm working on next."
+        },
+        {
+          "startMs": 19981,
+          "endMs": 22121,
+          "text": "The evaluation also caught two real"
+        },
+        {
+          "startMs": 22059,
+          "endMs": 23456,
+          "text": "bugs before release."
+        },
+        {
+          "startMs": 23801,
+          "endMs": 25302,
+          "text": "A check costs about a third"
+        },
+        {
+          "startMs": 25217,
+          "endMs": 26220,
+          "text": "of a cent."
+        }
+      ]
+    },
+    "A6": {
+      "audio": "audio/A6.mp3",
+      "durationMs": 30025,
+      "words": [
+        {
+          "text": "Around",
+          "startMs": 360,
+          "endMs": 360
+        },
+        {
+          "text": "the",
+          "startMs": 406,
+          "endMs": 476
+        },
+        {
+          "text": "pipeline:",
+          "startMs": 511,
+          "endMs": 1207
+        },
+        {
+          "text": "one",
+          "startMs": 1428,
+          "endMs": 1683
+        },
+        {
+          "text": "LLM",
+          "startMs": 1765,
+          "endMs": 2287
+        },
+        {
+          "text": "gateway",
+          "startMs": 2357,
+          "endMs": 2775
+        },
+        {
+          "text": "that",
+          "startMs": 2821,
+          "endMs": 2937
+        },
+        {
+          "text": "every",
+          "startMs": 2995,
+          "endMs": 3262
+        },
+        {
+          "text": "model",
+          "startMs": 3320,
+          "endMs": 3587
+        },
+        {
+          "text": "call",
+          "startMs": 3657,
+          "endMs": 3889
+        },
+        {
+          "text": "must",
+          "startMs": 3959,
+          "endMs": 4122
+        },
+        {
+          "text": "pass,",
+          "startMs": 4191,
+          "endMs": 4760
+        },
+        {
+          "text": "enforcing",
+          "startMs": 4981,
+          "endMs": 5550
+        },
+        {
+          "text": "data-flow",
+          "startMs": 5619,
+          "endMs": 6130
+        },
+        {
+          "text": "policy",
+          "startMs": 6188,
+          "endMs": 6594
+        },
+        {
+          "text": "and",
+          "startMs": 6653,
+          "endMs": 6769
+        },
+        {
+          "text": "budgets.",
+          "startMs": 6838,
+          "endMs": 7500
+        },
+        {
+          "text": "Stock",
+          "startMs": 7964,
+          "endMs": 8255
+        },
+        {
+          "text": "LightRAG,",
+          "startMs": 8313,
+          "endMs": 8963
+        },
+        {
+          "text": "never",
+          "startMs": 9091,
+          "endMs": 9323
+        },
+        {
+          "text": "forked.",
+          "startMs": 9392,
+          "endMs": 9938
+        },
+        {
+          "text": "Postgres",
+          "startMs": 10344,
+          "endMs": 10948
+        },
+        {
+          "text": "with",
+          "startMs": 11006,
+          "endMs": 11146
+        },
+        {
+          "text": "pgvector",
+          "startMs": 11192,
+          "endMs": 12074
+        },
+        {
+          "text": "and",
+          "startMs": 12132,
+          "endMs": 12249
+        },
+        {
+          "text": "Apache",
+          "startMs": 12318,
+          "endMs": 12713
+        },
+        {
+          "text": "AGE,",
+          "startMs": 12783,
+          "endMs": 13363
+        },
+        {
+          "text": "a",
+          "startMs": 13584,
+          "endMs": 13653
+        },
+        {
+          "text": "job",
+          "startMs": 13746,
+          "endMs": 13967
+        },
+        {
+          "text": "worker,",
+          "startMs": 14025,
+          "endMs": 14547
+        },
+        {
+          "text": "a",
+          "startMs": 14675,
+          "endMs": 14745
+        },
+        {
+          "text": "client",
+          "startMs": 14803,
+          "endMs": 15151
+        },
+        {
+          "text": "generated",
+          "startMs": 15197,
+          "endMs": 15662
+        },
+        {
+          "text": "from",
+          "startMs": 15697,
+          "endMs": 15824
+        },
+        {
+          "text": "the",
+          "startMs": 15859,
+          "endMs": 15929
+        },
+        {
+          "text": "API",
+          "startMs": 15999,
+          "endMs": 16486
+        },
+        {
+          "text": "contract,",
+          "startMs": 16567,
+          "endMs": 17206
+        },
+        {
+          "text": "and",
+          "startMs": 17392,
+          "endMs": 17543
+        },
+        {
+          "text": "federation,",
+          "startMs": 17612,
+          "endMs": 18413
+        },
+        {
+          "text": "so",
+          "startMs": 18541,
+          "endMs": 18680
+        },
+        {
+          "text": "instances",
+          "startMs": 18762,
+          "endMs": 19296
+        },
+        {
+          "text": "can",
+          "startMs": 19342,
+          "endMs": 19470
+        },
+        {
+          "text": "share",
+          "startMs": 19539,
+          "endMs": 19841
+        },
+        {
+          "text": "approved",
+          "startMs": 19876,
+          "endMs": 20248
+        },
+        {
+          "text": "documents",
+          "startMs": 20282,
+          "endMs": 20758
+        },
+        {
+          "text": "over",
+          "startMs": 20817,
+          "endMs": 21026
+        },
+        {
+          "text": "signed",
+          "startMs": 21084,
+          "endMs": 21420
+        },
+        {
+          "text": "sync.",
+          "startMs": 21478,
+          "endMs": 21978
+        },
+        {
+          "text": "I",
+          "startMs": 22616,
+          "endMs": 22674
+        },
+        {
+          "text": "wrote",
+          "startMs": 22755,
+          "endMs": 22976
+        },
+        {
+          "text": "the",
+          "startMs": 22999,
+          "endMs": 23069
+        },
+        {
+          "text": "specification,",
+          "startMs": 23104,
+          "endMs": 24091
+        },
+        {
+          "text": "the",
+          "startMs": 24230,
+          "endMs": 24346
+        },
+        {
+          "text": "invariants",
+          "startMs": 24416,
+          "endMs": 25008
+        },
+        {
+          "text": "and",
+          "startMs": 25054,
+          "endMs": 25170
+        },
+        {
+          "text": "the",
+          "startMs": 25217,
+          "endMs": 25286
+        },
+        {
+          "text": "acceptance",
+          "startMs": 25321,
+          "endMs": 25820
+        },
+        {
+          "text": "gates,",
+          "startMs": 25855,
+          "endMs": 26354
+        },
+        {
+          "text": "and",
+          "startMs": 26575,
+          "endMs": 26714
+        },
+        {
+          "text": "built",
+          "startMs": 26772,
+          "endMs": 27005
+        },
+        {
+          "text": "it",
+          "startMs": 27063,
+          "endMs": 27132
+        },
+        {
+          "text": "with",
+          "startMs": 27167,
+          "endMs": 27295
+        },
+        {
+          "text": "AI",
+          "startMs": 27353,
+          "endMs": 27643
+        },
+        {
+          "text": "coding",
+          "startMs": 27724,
+          "endMs": 28050
+        },
+        {
+          "text": "agents",
+          "startMs": 28108,
+          "endMs": 28456
+        },
+        {
+          "text": "working",
+          "startMs": 28526,
+          "endMs": 28851
+        },
+        {
+          "text": "under",
+          "startMs": 28920,
+          "endMs": 29118
+        },
+        {
+          "text": "them.",
+          "startMs": 29152,
+          "endMs": 29675
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 360,
+          "endMs": 2895,
+          "text": "Around the pipeline: one LLM gateway"
+        },
+        {
+          "startMs": 2821,
+          "endMs": 4880,
+          "text": "that every model call must pass,"
+        },
+        {
+          "startMs": 4981,
+          "endMs": 7620,
+          "text": "enforcing data-flow policy and budgets."
+        },
+        {
+          "startMs": 7964,
+          "endMs": 10058,
+          "text": "Stock LightRAG, never forked."
+        },
+        {
+          "startMs": 10344,
+          "endMs": 13483,
+          "text": "Postgres with pgvector and Apache AGE,"
+        },
+        {
+          "startMs": 13584,
+          "endMs": 15782,
+          "text": "a job worker, a client generated"
+        },
+        {
+          "startMs": 15697,
+          "endMs": 18533,
+          "text": "from the API contract, and federation,"
+        },
+        {
+          "startMs": 18541,
+          "endMs": 20878,
+          "text": "so instances can share approved documents"
+        },
+        {
+          "startMs": 20817,
+          "endMs": 22098,
+          "text": "over signed sync."
+        },
+        {
+          "startMs": 22616,
+          "endMs": 25128,
+          "text": "I wrote the specification, the invariants"
+        },
+        {
+          "startMs": 25054,
+          "endMs": 27125,
+          "text": "and the acceptance gates, and built"
+        },
+        {
+          "startMs": 27063,
+          "endMs": 28971,
+          "text": "it with AI coding agents working"
+        },
+        {
+          "startMs": 28920,
+          "endMs": 29795,
+          "text": "under them."
+        }
+      ]
+    },
+    "A7": {
+      "audio": "audio/A7.mp3",
+      "durationMs": 10892,
+      "words": [
+        {
+          "text": "Language",
+          "startMs": 476,
+          "endMs": 476
+        },
+        {
+          "text": "models",
+          "startMs": 511,
+          "endMs": 801
+        },
+        {
+          "text": "are",
+          "startMs": 836,
+          "endMs": 917
+        },
+        {
+          "text": "good",
+          "startMs": 940,
+          "endMs": 1080
+        },
+        {
+          "text": "at",
+          "startMs": 1115,
+          "endMs": 1173
+        },
+        {
+          "text": "reading.",
+          "startMs": 1231,
+          "endMs": 1741
+        },
+        {
+          "text": "Deciding",
+          "startMs": 1904,
+          "endMs": 2403
+        },
+        {
+          "text": "what",
+          "startMs": 2438,
+          "endMs": 2566
+        },
+        {
+          "text": "is",
+          "startMs": 2612,
+          "endMs": 2682
+        },
+        {
+          "text": "true",
+          "startMs": 2740,
+          "endMs": 3030
+        },
+        {
+          "text": "needs",
+          "startMs": 3088,
+          "endMs": 3320
+        },
+        {
+          "text": "a",
+          "startMs": 3355,
+          "endMs": 3390
+        },
+        {
+          "text": "system",
+          "startMs": 3448,
+          "endMs": 3773
+        },
+        {
+          "text": "around",
+          "startMs": 3820,
+          "endMs": 4110
+        },
+        {
+          "text": "them.",
+          "startMs": 4156,
+          "endMs": 4493
+        },
+        {
+          "text": "That",
+          "startMs": 5132,
+          "endMs": 5364
+        },
+        {
+          "text": "system",
+          "startMs": 5433,
+          "endMs": 5759
+        },
+        {
+          "text": "is",
+          "startMs": 5805,
+          "endMs": 5863
+        },
+        {
+          "text": "what",
+          "startMs": 5909,
+          "endMs": 6049
+        },
+        {
+          "text": "I",
+          "startMs": 6107,
+          "endMs": 6130
+        },
+        {
+          "text": "build.",
+          "startMs": 6258,
+          "endMs": 6803
+        },
+        {
+          "text": "Interested",
+          "startMs": 7210,
+          "endMs": 7709
+        },
+        {
+          "text": "in",
+          "startMs": 7755,
+          "endMs": 7814
+        },
+        {
+          "text": "a",
+          "startMs": 7860,
+          "endMs": 7883
+        },
+        {
+          "text": "walkthrough",
+          "startMs": 7953,
+          "endMs": 8417
+        },
+        {
+          "text": "or",
+          "startMs": 8452,
+          "endMs": 8533
+        },
+        {
+          "text": "access?",
+          "startMs": 8603,
+          "endMs": 9288
+        },
+        {
+          "text": "Get",
+          "startMs": 9451,
+          "endMs": 9625
+        },
+        {
+          "text": "in",
+          "startMs": 9671,
+          "endMs": 9741
+        },
+        {
+          "text": "touch.",
+          "startMs": 9799,
+          "endMs": 10542
+        }
+      ],
+      "captions": [
+        {
+          "startMs": 476,
+          "endMs": 1861,
+          "text": "Language models are good at reading."
+        },
+        {
+          "startMs": 1904,
+          "endMs": 3510,
+          "text": "Deciding what is true needs a"
+        },
+        {
+          "startMs": 3448,
+          "endMs": 4613,
+          "text": "system around them."
+        },
+        {
+          "startMs": 5132,
+          "endMs": 6923,
+          "text": "That system is what I build."
+        },
+        {
+          "startMs": 7210,
+          "endMs": 9408,
+          "text": "Interested in a walkthrough or access?"
+        },
+        {
+          "startMs": 9451,
+          "endMs": 10662,
+          "text": "Get in touch."
         }
       ]
     }

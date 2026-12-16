@@ -1,96 +1,75 @@
 import React from 'react';
-import {AbsoluteFill, Composition, Sequence, staticFile, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Composition, Sequence, staticFile} from 'remotion';
 import {loadFont} from '@remotion/fonts';
 import './styles.css';
 import voiceData from './data/voice.json';
 import {A1Hook} from './scenes/A1Hook';
+import {A2Title} from './scenes/A2Title';
+import {A3Pipeline} from './scenes/A3Pipeline';
 import {A4Decides} from './scenes/A4Decides';
+import {A5Evaluation} from './scenes/A5Evaluation';
+import {A6Architecture} from './scenes/A6Architecture';
+import {A7Close} from './scenes/A7Close';
 import {MusicBed} from './components/MusicBed';
 import {sceneDurationMs, type VoiceClip} from './timing';
 
-void loadFont({
-  family: 'Noto Sans',
-  url: staticFile('fonts/noto-sans-latin.woff2'),
-  weight: '100 900',
-  format: 'woff2',
-});
-void loadFont({
-  family: 'Noto Serif Display',
-  url: staticFile('fonts/noto-serif-display-latin.woff2'),
-  weight: '100 900',
-  format: 'woff2',
-});
-void loadFont({
-  family: 'DejaVu Serif',
-  url: staticFile('fonts/dejavu-serif-bold-latin.woff2'),
-  weight: '700',
-  format: 'woff2',
-});
+void loadFont({family: 'Noto Sans', url: staticFile('fonts/noto-sans-latin.woff2'), weight: '100 900', format: 'woff2'});
+void loadFont({family: 'Noto Serif Display', url: staticFile('fonts/noto-serif-display-latin.woff2'), weight: '100 900', format: 'woff2'});
+void loadFont({family: 'DejaVu Serif', url: staticFile('fonts/dejavu-serif-bold-latin.woff2'), weight: '700', format: 'woff2'});
 
 const clips = voiceData.clips as Record<string, VoiceClip>;
-const a1 = clips.A1;
-const a4 = clips.A4;
 const GAP_MS = 350;
 const FPS = 30;
 
 const msToFrames = (ms: number): number => Math.round((ms / 1000) * FPS);
-const a1Frames = msToFrames(sceneDurationMs(a1));
-const a4Frames = msToFrames(sceneDurationMs(a4));
-const gapFrames = msToFrames(GAP_MS);
+const framesOf = (id: string): number => msToFrames(sceneDurationMs(clips[id]));
 
-const Prototype: React.FC = () => {
+const SCENE_COMPONENTS: Record<string, React.FC> = {
+  A1: A1Hook,
+  A2: A2Title,
+  A3: A3Pipeline,
+  A4: A4Decides,
+  A5: A5Evaluation,
+  A6: A6Architecture,
+  A7: A7Close,
+};
+
+const SCENE_IDS = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+const GAP_FRAMES = msToFrames(GAP_MS);
+
+const totalFrames = (ids: string[]): number =>
+  ids.reduce((sum, id) => sum + framesOf(id), 0) + GAP_FRAMES * (ids.length - 1);
+
+const MultiScene: React.FC<{ids: string[]; withMusic?: boolean}> = ({ids, withMusic}) => {
+  let offset = 0;
   return (
     <AbsoluteFill style={{background: 'var(--canvas)'}}>
-      <MusicBed />
-      <Sequence durationInFrames={a1Frames}>
-        <A1Hook />
-      </Sequence>
-      <Sequence from={a1Frames + gapFrames} durationInFrames={a4Frames}>
-        <A4Decides />
-      </Sequence>
+      {withMusic ? <MusicBed /> : null}
+      {ids.map((id) => {
+        const Component = SCENE_COMPONENTS[id];
+        const from = offset;
+        offset += framesOf(id) + GAP_FRAMES;
+        return (
+          <Sequence key={id} from={from} durationInFrames={framesOf(id)}>
+            <Component />
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 };
 
-const SingleA1: React.FC = () => (
-  <AbsoluteFill style={{background: 'var(--canvas)'}}>
-    <A1Hook />
-  </AbsoluteFill>
-);
-
-const SingleA4: React.FC = () => (
-  <AbsoluteFill style={{background: 'var(--canvas)'}}>
-    <A4Decides />
-  </AbsoluteFill>
-);
-
 export const RemotionRoot: React.FC = () => {
   return (
     <>
-      <Composition
-        id="Prototype"
-        component={Prototype}
-        durationInFrames={a1Frames + gapFrames + a4Frames}
-        fps={FPS}
-        width={1920}
-        height={1080}
-      />
-      <Composition
-        id="A1-Hook"
-        component={SingleA1}
-        durationInFrames={a1Frames}
-        fps={FPS}
-        width={1920}
-        height={1080}
-      />
-      <Composition
-        id="A4-Code"
-        component={SingleA4}
-        durationInFrames={a4Frames}
-        fps={FPS}
-        width={1920}
-        height={1080}
-      />
+      <Composition id="CutA" component={() => <MultiScene ids={SCENE_IDS} withMusic />} durationInFrames={totalFrames(SCENE_IDS)} fps={FPS} width={1920} height={1080} />
+      <Composition id="Prototype" component={() => <MultiScene ids={['A1', 'A4']} withMusic />} durationInFrames={totalFrames(['A1', 'A4'])} fps={FPS} width={1920} height={1080} />
+      {SCENE_IDS.map((id) => {
+        const Component = SCENE_COMPONENTS[id];
+        return (
+          <Composition key={id} id={`${id}-Scene`} component={Component} durationInFrames={framesOf(id)} fps={FPS} width={1920} height={1080} />
+        );
+      })}
     </>
   );
 };

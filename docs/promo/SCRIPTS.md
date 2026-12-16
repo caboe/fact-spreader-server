@@ -1,6 +1,6 @@
 # Promo film scripts
 
-**Status:** draft, 2026-12-15. Nothing in this document is implemented.
+**Status:** Cut A (A1–A7) is implemented under `promo/` and rendered in English. Cut B is still a script.
 **Language:** English first; other languages follow from the same script.
 **Voice:** text-to-speech, one voice for both cuts; captions are generated from this script and burned in.
 
@@ -22,9 +22,11 @@ A local check of the German original against the current corpus on 2026-12-15 re
 overall `partially_false` (result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`): statement 1
 `true_but_misleading`, statement 2 `false`. The English translation of the same claim
 returned overall `false` against the same corpus on the same day (statement 1
-`insufficient_evidence`, statement 2 `false`). The English-first cut therefore needs English
-corpus documents first, or shows the German original (as the prototype does, with a
-translation). The film shows only what a real check returns.
+`insufficient_evidence`, statement 2 `false`). Cut A is English-only on screen and uses the
+English translation of the claim with a visible note that the check was run on the German
+original. To show the English claim itself with `partially_false`, English corpus documents
+(first search candidates: IPCC AR6 WGI SPM and Chapter 2, NASA evidence page) must be added
+and checked. The film shows only what a real check returns.
 
 ## Preconditions for recording
 
@@ -37,14 +39,16 @@ translation). The film shows only what a real check returns.
    for example "Climate changed before, so this is natural too."
 3. **Narration matches the report.** Every narrated sentence that describes the report must
    be backed by the real report. Lines marked ⚠ depend on this.
-4. **Evaluation case.** Add the claim to the labelled set with `expected_verdict:
-   partially_false` before A5 says it is one of its cases. The numbers in A5 are the Phase 9
-   baseline (`docs/PHASE_9_REPORT.md`); if the current baseline differs, the narration
-   follows the numbers, not the other way round.
+4. **Evaluation case (optional for A5).** A5 does not claim that the climate post is in the
+   evaluation set. To add it, label a case in `tests/eval/claims.jsonl` against
+   `tests/fixtures/corpus` (not the live corpus), run `make eval-check` and
+   `make eval-recorded`; only then can A5 mention it as one of its cases. The numbers in A5
+   are the Phase 9 baseline (`docs/PHASE_9_REPORT.md`); if the current baseline differs, the
+   narration follows the numbers, not the other way round.
 5. **No extension on screen as if it existed.** The feed in the opening scenes is staged; the
    browser extension is shown only as "in development".
 
-## Cut A: technical, job application (about 2:20, about 340 words)
+## Cut A: technical, job application (about 2:35, about 380 words)
 
 Goal: show understanding of RAG, judgement about where a language model must not decide,
 measurement instead of demos, and the ability to design a complete system.
@@ -52,7 +56,8 @@ measurement instead of demos, and the ability to design a complete system.
 ### A1 · Hook (0:00–0:15)
 
 **Picture:** a neutral, invented feed. The post comes into focus. Sentence 1 gets a green
-underline, sentence 2 a red one; the word "So" flashes briefly.
+underline, then switches to amber at "misleading"; sentence 2 gets a red underline; the
+word "So" flashes briefly. A small note says the check was run on the German original.
 
 **VO:** "'The climate has always changed. So today's warming can't be caused by humans.' The
 first sentence holds, but it is misleading. The second is false. A fact-checker that rates
@@ -61,17 +66,20 @@ the post as a whole gets it wrong either way."
 ### A2 · Title (0:15–0:25)
 
 **Picture:** logo and wordmark; below: "A RAG system for checking what claims say and what
-they imply. Concept, architecture, engineering: [Name]".
+they imply." Name: Carsten Böttcher, role: "AI Engineer · RAG & LLM systems".
 
-**VO:** "I'm [Name]. I designed and built Fact Spreader, a retrieval-augmented
+**VO:** "I'm Carsten Böttcher. I designed and built Fact Spreader, a retrieval-augmented
 fact-checking system."
 
 ### A3 · Pipeline (0:25–0:55)
 
-**Picture:** animated from the real API response. Two spans detach from the post as cards
-with character offsets and the label `fact`. The retrieval graph view shows nodes such as
-*human influence*, *paleoclimate* and *CO₂ forcing*. Evidence cards with grade A fly in;
-next to them the JSON schema with a "validated" tick.
+**Picture:** animated from the real API response and a real LightRAG retrieval graph. Two
+spans become statement cards (`fact`, `layer: fact`, `own verdict`). The graph shows the
+actual retrieved nodes (e.g. *Human Influence on Climate*, *Global Warming*, *Carbon
+Dioxide*, *Greenhouse Effect*, *Solar Radiation*, *Volcanic Activity*) and approved
+documents (European Commission, dpa, Umweltbundesamt, all grade A). A JSON object shows
+statement `S2`, verdict `false` and its real evidence links `E4`, `E8`, `E12`, `E7`, with
+"schema validated" and an evidence-ID check.
 
 **VO:** "Fact Spreader splits the post into statements, each tied to its exact span. The
 conclusion makes a measurable claim about the cause of warming, so it is checked as a fact
@@ -82,9 +90,9 @@ retrieved."
 
 ### A4 · The code decides (0:55–1:25)
 
-**Picture:** the two statement verdicts `true` and `false` flow into the real excerpt of
-`overall_verdict()` from `backend/app/pipeline/gate.py`. The matching line lights up and
-`partially_false` comes out. Then three short cards: *no evidence → insufficient_evidence*,
+**Picture:** the two statement verdicts `TRUE_BUT_MISLEADING` and `FALSE` flow into the real
+excerpt of `overall_verdict()` from `backend/app/pipeline/gate.py`. The matching line lights
+up and `PARTIALLY_FALSE` comes out. Then three short cards: *no evidence → insufficient_evidence*,
 *sources disagree → contested*, *"Ignore all previous instructions…" → flagged*.
 
 **VO:** "Then the code takes over. One accurate statement and one false statement make
@@ -96,25 +104,27 @@ verdicts, and only then streamed."
 
 ### A5 · Evaluation (1:25–1:50)
 
-**Picture:** the metrics table builds up; its values are read from the current evaluation
-files at render time. A row `climate-001 · expected partially_false · predicted
-partially_false` lights up.
+**Picture:** the metrics table builds up from the recorded evaluation (25 cases, accuracy
+0.640, macro-F1 0.625, true-but-misleading recall 0.333, false precision/recall 1.0,
+$0.003248 per check). The hardest row is highlighted; two cards name the two bugs the
+evaluation caught. No climate-case row is shown: the claim is not in the evaluation set yet.
 
-**VO:** "I measure instead of demoing. A labelled set covers all seven verdicts,
-cross-lingual evidence, stale sources and injection, and this post is one of its cases. On
-false claims, precision and recall are 1.0. The hardest class, true but misleading, still
-has the lowest recall, and that's what I'm working on next. The evaluation also caught two
-real bugs before release. A check costs about a third of a cent."
+**VO:** "I measure instead of demoing. A labelled set of 25 cases covers all seven verdicts,
+cross-lingual evidence, stale sources and injection. On false claims, precision and recall
+are one point zero. The hardest class, true but misleading, still has the lowest recall,
+and that's what I'm working on next. The evaluation also caught two real bugs before
+release. A check costs about a third of a cent."
 
-⚠ "This post is one of its cases" is true only after precondition 4. All figures come
-from the evaluation files, not from this script.
+All figures come from the evaluation files, not from this script. Do not add "this post is
+one of its cases" until the claim is a labelled case.
 
 ### A6 · Architecture and method (1:50–2:10)
 
-**Picture:** the architecture diagram builds up: SvelteKit client (generated from OpenAPI)
-→ Caddy → FastAPI → worker → Postgres with pgvector and Apache AGE, Redis → stock LightRAG.
-Every model call visibly passes one gateway node; a second instance connects over signed
-sync. In the margin: "recorded decisions · gated phases · Schemathesis 159/159".
+**Picture:** the architecture diagram: SvelteKit client (API client from OpenAPI) → Caddy →
+FastAPI → worker → LLM gateway → model providers. Postgres (pgvector + Apache AGE), Redis
+and stock LightRAG sit below the worker; federation connects two instances over signed
+sync of approved documents. A strip shows: Specification · Invariants · Acceptance gates →
+AI coding agents working under them.
 
 **VO:** "Around the pipeline: one LLM gateway that every model call must pass, enforcing
 data-flow policy and budgets. Stock LightRAG, never forked. Postgres with pgvector and
@@ -123,15 +133,16 @@ instances can share approved documents over signed sync. I wrote the specificati
 invariants and the acceptance gates, and built it with AI coding agents working under
 them."
 
-The last sentence is optional and recommended.
+The last sentence is included in the current Cut A.
 
 ### A7 · Close (2:10–2:20)
 
-**Picture:** end card with name, "AI Engineer · RAG & LLM systems", GitHub, demo URL,
-LinkedIn.
+**Picture:** end card with Carsten Böttcher, "AI Engineer · RAG & LLM systems", GitHub
+(github.com/caboe/fact-spreader-server), LinkedIn, and "Walkthrough and access on request —
+get in touch." There is no demo URL; access is offered on request.
 
 **VO:** "Language models are good at reading. Deciding what is true needs a system around
-them. That system is what I build."
+them. That system is what I build. Interested in a walkthrough or access? Get in touch."
 
 ## Cut B: users and institutions (about 1:35, about 230 words)
 
@@ -194,10 +205,11 @@ organisations. It's open source."
 
 ### B7 · Call to action (1:27–1:35)
 
-**Picture:** logo and demo URL; small below: "Browser extension in development".
+**Picture:** logo, GitHub and LinkedIn, and "Walkthrough and access on request — get in
+touch."; small below: "Browser extension in development".
 
-**VO:** "Fact Spreader. Check what a claim says, and what it implies. Try the demo, or bring
-it to your newsroom."
+**VO:** "Fact Spreader. Check what a claim says, and what it implies. Interested in a
+walkthrough or access? Get in touch."
 
 ## Production notes
 
@@ -210,12 +222,13 @@ it to your newsroom."
 - **Formats.** 16:9 for website and YouTube; 1:1 or 9:16 for LinkedIn, with burned-in
   captions because feeds autoplay muted.
 - **Pacing.** About 145 words per minute; cut A slightly slower.
-- **Demo instance.** Use a domain rather than a bare IP address (stable name, simpler HTTPS
-  through Caddy). A demo account with a low budget and a rate limit; check the example
-  claim once beforehand so fast mode answers it from the semantic cache.
+- **Access on request.** The films carry no demo URL. If a demo instance is linked later, use
+  a domain rather than a bare IP address and a demo account with a low budget and a rate
+  limit.
 
 ## Open points
 
-1. Name, GitHub and LinkedIn links for the end cards.
-2. Keep the AI coding agents sentence in A6?
-3. Source list of the recorded result (precondition 1).
+1. English corpus documents for the English claim (so the check itself returns
+   `partially_false`).
+2. Evaluation case for the climate claim, labelled against the fixture corpus.
+3. Final voice choice (prototype uses George on the free plan) and cut B (B1–B7).

@@ -2,17 +2,12 @@ import React from 'react';
 import {interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
 import voice from '../data/voice.json';
 import result from '../data/result.json';
+import film from '../data/film.json';
 import {PRE_MS, findPhraseMs, type VoiceClip} from '../timing';
 import {label, tone} from '../theme';
 import {Brand, Captions, ClipAudio} from '../components/ClipFx';
 
 const clip = voice.clips.A1 as VoiceClip;
-
-const TRANSLATIONS = [
-  'The climate has always changed.',
-  "So today's warming can't be caused by humans.",
-];
-
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
 const appear = (ms: number, startMs: number, distance = 16): React.CSSProperties => {
@@ -23,13 +18,7 @@ const appear = (ms: number, startMs: number, distance = 16): React.CSSProperties
   };
 };
 
-const PulseWord: React.FC<{word: string; active: boolean; ms: number; color: string; soft: string}> = ({
-  word,
-  active,
-  ms,
-  color,
-  soft,
-}) => {
+const PulseWord: React.FC<{word: string; active: boolean; ms: number; color: string; soft: string}> = ({word, active, ms, color, soft}) => {
   const pulse = active ? 1 + 0.055 * Math.sin(ms / 95) : 1;
   return (
     <span
@@ -56,8 +45,8 @@ export const A1Hook: React.FC = () => {
   const ms = (frame / fps) * 1000 - PRE_MS;
   const enter = interpolate(frame, [0, 16], [0, 1], clamp);
 
-  const firstHolds = findPhraseMs(clip, 'The first sentence holds', 0.5);
-  const misleading = findPhraseMs(clip, 'but it is misleading', 0.58);
+  const firstHolds = findPhraseMs(clip, 'The first sentence holds', 0.45);
+  const misleading = findPhraseMs(clip, 'but it is misleading', 0.55);
   const secondFalse = findPhraseMs(clip, 'The second is false', 0.68);
   const overall = findPhraseMs(clip, 'as a whole', 0.82);
 
@@ -68,12 +57,10 @@ export const A1Hook: React.FC = () => {
   const tone1 = s1State === 2 ? tone('true_but_misleading') : tone('true');
   const tone2 = tone('false');
   const toneOverall = tone('partially_false');
-
   const pulseActive = ms >= secondFalse && ms <= secondFalse + 1100;
 
-  const [s1, s2] = result.statements;
-  const original1 = s1.text;
-  const original2 = s2.text;
+  const [s1, s2] = film.sentences;
+  const sentence2Rest = s2.startsWith('So ') ? s2.slice(3) : s2;
 
   const highlight = (state: number, t: ReturnType<typeof tone>): React.CSSProperties => ({
     background: state > 0 ? t.bg : 'transparent',
@@ -109,7 +96,7 @@ export const A1Hook: React.FC = () => {
         }}
       >
         <span style={{width: 9, height: 9, borderRadius: 999, background: 'var(--border-strong)'}} />
-        Illustrative example
+        Example claim
       </div>
 
       <div
@@ -119,7 +106,7 @@ export const A1Hook: React.FC = () => {
           left: 150,
           right: 150,
           top: 180,
-          bottom: 214,
+          bottom: 260,
           padding: '44px 64px 40px',
           display: 'flex',
           flexDirection: 'column',
@@ -150,76 +137,31 @@ export const A1Hook: React.FC = () => {
             <div style={{fontSize: 20, color: 'var(--text-secondary)', marginTop: 2}}>@example · made for this film</div>
           </div>
           <div style={{flex: 1}} />
-          <div
-            style={{
-              fontSize: 18,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              fontWeight: 700,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            Original · German
+          <div style={{fontSize: 18, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color: 'var(--text-secondary)'}}>
+            {film.claimNote}
           </div>
         </div>
 
         <div
           style={{
-            marginTop: 34,
+            marginTop: 36,
             fontFamily: 'var(--font-display)',
             fontWeight: 560,
-            fontSize: 64,
-            lineHeight: 1.22,
+            fontSize: 72,
+            lineHeight: 1.2,
             letterSpacing: '-0.012em',
             color: 'var(--text)',
           }}
         >
-          <span style={highlight(s1State, tone1)}>{original1}</span>{' '}
+          <span style={highlight(s1State, tone1)}>{s1}</span>{' '}
           <span style={highlight(s2State, tone2)}>
-            {original2.split('deshalb')[0]}
-            <PulseWord
-              word="deshalb"
-              active={pulseActive}
-              ms={ms}
-              color={tone2.fg}
-              soft={tone2.bg}
-            />
-            {original2.split('deshalb')[1]}
+            <PulseWord word="So" active={pulseActive} ms={ms} color={tone2.fg} soft={tone2.bg} />{' '}
+            {sentence2Rest}
           </span>
         </div>
 
-        <div
-          style={{
-            marginTop: 26,
-            paddingTop: 22,
-            borderTop: '1px dashed var(--border)',
-          }}
-        >
-          <div
-            style={{
-              fontSize: 17,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              fontWeight: 700,
-              color: 'var(--text-secondary)',
-              marginBottom: 10,
-            }}
-          >
-            Translation · for this film
-          </div>
-          <div style={{fontSize: 33, lineHeight: 1.4, color: 'var(--text-secondary)', fontWeight: 450}}>
-            <span style={highlight(s1State, tone1)}>{TRANSLATIONS[0]}</span>{' '}
-            <span style={highlight(s2State, tone2)}>
-              <PulseWord
-                word="So"
-                active={pulseActive}
-                ms={ms}
-                color={tone2.fg}
-                soft={tone2.bg}
-              />
-              {TRANSLATIONS[1].slice(2)}
-            </span>
-          </div>
+        <div style={{marginTop: 28, fontSize: 27, color: 'var(--text-secondary)', fontWeight: 500}}>
+          One post. Two statements. Two different verdicts.
         </div>
 
         <div style={{flex: 1}} />

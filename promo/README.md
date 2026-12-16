@@ -8,9 +8,10 @@ verify`, and its dependencies do not enter the application build.
 
 ## Status
 
-Prototype: scenes A1 (hook) and A4 (the code decides), rendered with ElevenLabs
-narration, a music bed and burned-in captions (48.9 s). Not yet built: A2, A3, A5-A7 and
-cut B.
+Technical cut A is complete: scenes A1-A7 in English, rendered with ElevenLabs
+narration, a music bed and burned-in captions (about 2:37). The earlier two-scene
+prototype (A1 + A4) is kept as the `Prototype` composition. Cut B (B1-B7) is not yet
+built.
 
 ## Setup
 
@@ -34,16 +35,20 @@ The film is driven by a real check result, not by hand-written example data.
 ```bash
 python3 scripts/export_result.py <result_id>   # writes src/data/result.json
 python3 scripts/export_gate.py                 # writes src/data/gate.json
+python3 scripts/export_metrics.py              # writes src/data/metrics.json
+python3 scripts/export_retrieval.py            # writes src/data/retrieval.json
 ```
 
-The current prototype result is `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`: the German original of
-the climate claim, checked on 2026-12-15, overall `partially_false`, statement 1
-`true_but_misleading`, statement 2 `false`.
+The current result is `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`: the German original of the climate
+claim, checked on 2026-12-15, overall `partially_false`, statement 1
+`true_but_misleading`, statement 2 `false`. The English cut shows the English translation
+of the claim (with a small note that the check was run on the German original) and uses
+this recorded result and the real LightRAG retrieval graph.
 
 Note: the English version of the same claim returned overall `false` against the current
-corpus (statement 1 `insufficient_evidence`, statement 2 `false`). The English-first cut
-therefore either uses the German original on screen (as this prototype does, with a
-translation shown for the film) or needs English corpus documents first.
+corpus (statement 1 `insufficient_evidence`, statement 2 `false`). English corpus
+documents about past climate changes and attribution are still needed before the English
+claim itself can be shown with `partially_false`.
 
 ## Voice
 
@@ -68,11 +73,13 @@ voices that were tested.
 
 ```bash
 npx remotion studio src/index.ts
+npx remotion render src/index.ts CutA out/cut-a.mp4
 npx remotion render src/index.ts Prototype out/prototype.mp4
-npx remotion still src/index.ts A1-Hook out/a1.png --frame=250
+npx remotion still src/index.ts A1-Scene out/a1.png --frame=410
 ```
 
-Compositions: `Prototype` (A1 + A4), `A1-Hook`, `A4-Code`.
+Compositions: `CutA` (A1-A7 with music), `Prototype` (A1 + A4 with music), and one
+`<id>-Scene` composition per scene (`A1-Scene` to `A7-Scene`).
 
 ## Music
 
