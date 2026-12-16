@@ -1,7 +1,9 @@
 # Plan — evaluation recall and precision improvements
 
 **Date:** 2026-12-16.
-**Status:** draft for operator approval. No implementation has started for this plan.
+**Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0 is
+complete and reported in `docs/EVAL_IMPROVEMENT_REPORT.md`; the Phase 1 fixture is proposed
+there and awaits operator approval before indexing.
 
 ## Goal
 
@@ -192,6 +194,10 @@ At ~$0.081 per full 25-case live run: three control runs + three baseline-B runs
 runs per tested configuration. Five configurations cost under $1.70 in model spend of the
 $20 budget. Stop and report if experiments approach $5, and do not exceed $20. Latency per
 full run matters more than cost: budget time for repeated runs on the fixture stack.
+
+The $0.081 figure is the recorded 2026-11-18 baseline. A full-pipeline run on 2026-12-15
+(0.9.0, including narratives) cost $0.213575; measure the first baseline-B run and use the
+actual figure for the rest of the budget. The $20 ceiling and the $5 stop threshold stand.
 
 ## First actions after approval
 
