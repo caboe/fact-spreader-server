@@ -1,11 +1,12 @@
 # Plan — evaluation recall and precision improvements
 
 **Date:** 2026-12-16.
-**Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0 is
-complete, both Phase 1 fixtures are indexed and baseline B is accepted and committed
-(`4fed7ce`). Phase 2 diagnostics are implemented; the proposed acceptance thresholds are in
-`docs/EVAL_IMPROVEMENT_REPORT.md` and await operator confirmation. No dual-stance or rubric
-change is implemented yet.
+**Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0–2
+are complete and accepted; baseline B is committed (`4fed7ce`) and the acceptance thresholds
+are confirmed. Phase 3 (dual-stance links, prompt version 3, `partially_false` for
+claim-032/claim-030) is implemented and measured: claim-032 and claim-030 reach
+`partially_false` in all three runs, gate unchanged. Phase 3 awaits operator acceptance; the
+full threshold set is not yet met and Phase 4 remains.
 
 ## Goal
 
@@ -39,6 +40,9 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
   `tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`; the old baseline is
   archived; the offline replay scores multiple runs and reports diagnostics; acceptance
   thresholds proposed for operator confirmation (report, Phase 2).
+- **Acceptance thresholds confirmed (2026-12-16):** as proposed in Phase 2/report.
+- **Phase 3 (2026-12-16):** dual-stance links approved; implemented with prompt version 3;
+  gate rules unchanged.
 - Changes to the promo film (A5 wording and numbers) are **out of scope** until the operator
   decides separately.
 
@@ -162,7 +166,7 @@ stability; `--live` requires `--out` and the Makefile writes live runs to
 `.local/eval-live.jsonl` with `--fresh` instead of overwriting the baseline (`4fed7ce`).
 `make eval-recorded` reproduces baseline B offline.
 
-Proposed acceptance thresholds (awaiting operator confirmation; full text in the report):
+Confirmed acceptance thresholds (operator, 2026-12-16; full text in the report):
 
 - primary: mean TBM recall over three runs **≥ 0.444** (baseline 0.278), at least two runs
   ≥ 0.333, claim-003/006/009 ≥ 2/3 each, claim-001 ≥ 2/3, no TBM case below 1/3;
@@ -174,41 +178,60 @@ Proposed acceptance thresholds (awaiting operator confirmation; full text in the
   for `invalid_model_output` allowed); spend and latency reported.
 
 **Done when:** the diagnostics are reproducible offline; the operator confirms the
-acceptance thresholds. `[human]`
+acceptance thresholds. `[human]` — done; thresholds confirmed on 2026-12-16.
 
 ## Phase 3 — Fix claim-032 without a new fixture (existing data)
 
-The stored result shows the cause: the existing `environment-distractor.md` is cited only
-as `refutes`, while the same passage supports the particulate-matter decline and refutes
-the universal "every pollutant" through flat ozone. The gate correctly demands supported
-and refuted material for `partially_false`.
+**Done (2026-12-16, commit `b2ddc20`).** Baseline B showed claim-032 (and claim-030) `false` in all three
+runs: verification recorded the supported part in `what_is_true` (particulate matter
+declined; registered crime rose 3.8 percent) but proposed `false` with its only relevant
+passage linked as `refutes`. The fix is in `verification.py`:
 
-Work options (diagnosis decides which):
+- prompt version 3 asks for `partially_false` when the statement itself has a supported
+  material part and a contradicted material part (a rise supported but the magnitude
+  wrong; a trend holding for one measured item but not all; a failing universal qualifier
+  over a supported core), with `supports` and `refutes` links; one passage may carry one
+  `supports` and one `refutes` link for the same evidence id; `false` is reserved for a
+  wholly contradicted core;
+- `_validate` dedupes links by `(evidence_id, stance)` so both stances survive;
+- the gate is unchanged; `PROTOCOL.md` §2.5/§3.4 states the same-source rule explicitly;
+  `DECISIONS.md` D160; tests in `test_verification_links.py` and `test_gate.py`.
 
-- verification emits separate support and refute links for the distinct parts of the
-  claim, or the claim is split into its factual parts before verification;
-- keep the gate rule unchanged.
+Three fresh runs on the same fixture stack and index (prompt version 3): claim-032
+`partially_false` **3/3** (run 1 stored result has E1 `supports` + E1 `refutes`,
+`independent_sources = 1`, no downgrade) and claim-030 `partially_false` **3/3**. Run
+metrics, target cases, threshold check and spend are in the report (Phase 3). The full
+threshold set is not yet met: mean TBM recall 0.389 < 0.444; claim-001/006/009 are 1/3 each;
+claim-013 is 0/3 and claim-045 1/3 against the ≥ 2/3 precision guards.
 
 **Done when:** claim-032 reaches `partially_false` in repeated runs and the gate rule is
-unchanged. `[agent]` / acceptance `[human]`
+unchanged. `[agent]` / acceptance `[human]` — met; awaiting operator acceptance.
 
 ## Phase 4 — Raise `true_but_misleading` recall (main goal)
 
 Diagnosis-driven experiments, one configuration at a time:
 
-1. **Truth core versus conclusion:** tighten the extraction and verification rubric so
-   "the factual core is accurate but the implied conclusion does not follow" is not
-   classified as `partially_false`. Target claim-003 first; for claim-001, check whether the
-   new raw-count fixture already supports the core and add a measure-matching clarification
-   only if rate evidence still refutes the count claim.
-2. **Gate downgrades on missing context:** for claim-006 and claim-009, inspect which
-   `what_is_missing` item lacks a qualifying source. Improve the source mapping and, if
-   the failure is cross-lingual, retrieval/evidence linking for German documents in an
-   English claim. Keep the gate's source requirement unchanged.
-3. **Precision guard:** check the one `true` case that was predicted `true_but_misleading`.
-   Require every missing-context item to be source-backed and material to the conclusion;
-   do not borrow a more absolute conclusion than the claim states.
-4. Only if the diagnosis shows retrieval cannot reach a decisive fixture passage: add a
+Starting point is the Phase 3 configuration (dual-stance links, prompt version 3), measured
+against baseline B; the confirmed thresholds apply to every candidate.
+
+1. **Truth core versus conclusion / claim stability:** claim-003 is TBM 2/3 (run 3 became
+   `contested`: one extracted statement with supports and refutes from different documents);
+   claim-001 is TBM 1/3 (not_checkable in run 2, insufficient with gate downgrade in run
+   3). Diagnose the stored results; consider the extraction fact/implied-conclusion split
+   and prompt guidance, and a measure-matching clarification if rate evidence refutes the
+   raw-count core. Keep the raw-count fixture.
+2. **Gate downgrades on missing context:** claim-006 and claim-009 are TBM 1/3 each,
+   otherwise insufficient (claim-009 gate downgraded in runs 1 and 3; claim-001 also gate
+   downgraded in run 3). Inspect which `what_is_missing` item lacks a qualifying source;
+   improve source mapping and, if cross-lingual, evidence linking for German documents.
+   Keep the gate's source requirement unchanged.
+3. **Precision guards:** claim-013 (expected `true`, TBM 3/3) and claim-045 (`true`, 1/3 in
+   Phase 3, 2/3 in baseline B). Require every missing-context item to be source-backed and
+   material to the conclusion; do not borrow a more absolute conclusion than the claim
+   states; check translation/qualifier handling. Both must reach ≥ 2/3.
+4. **Other TBM cases:** claim-027 and claim-028 are TBM 1/3 each (stale/injection); inspect
+   their stored results. TBM mean ≥ 0.444 needs these plus claim-001/006/009 stability.
+5. Only if the diagnosis shows retrieval cannot reach a decisive fixture passage: add a
    targeted retrieval change (query expansion, translation, chunk selection). Any new model
    call goes through the LLM gateway and counts against the budget.
 
@@ -251,9 +274,9 @@ report if experiments approach $5, and do not exceed $20. Latency per full run m
 than cost: budget time for repeated runs on the fixture stack.
 
 The $0.081 figure is the recorded 2026-11-18 baseline. Baseline B cost $0.0798 per run on
-average; total stack spend so far is $0.405354 (seed $0.0653, discarded failed attempt
-$0.0975, valid baseline-B runs $0.2426, retry included), leaving $19.59 of the $20 budget.
-The $5 stop threshold stands.
+average; the Phase 3 three-run configuration cost $0.259750. Total stack spend to date is
+$0.665102 (seed, baseline attempts, baseline-B runs, Phase 3 runs), leaving **$19.33 of the
+$20 budget**. The $5 stop threshold stands.
 
 ## Progress
 
@@ -268,7 +291,10 @@ The $5 stop threshold stands.
    Accepted by the operator and committed as three run files in `4fed7ce`. `[agent]` then
    `[human]`
 5. Phase 2 diagnostics: multi-run replay, confusion matrix, per-flag results and per-case
-   stability implemented in `4fed7ce`; thresholds proposed in the report. Done; awaiting
-   operator threshold confirmation. `[agent]` then `[human]`
-6. Dual-stance links, claim-032/030, claim-013/045 precision guards and the
-   claim-003/006/009 rubric experiments: after threshold confirmation. `[agent]`
+   stability implemented in `4fed7ce`; thresholds proposed in the report and confirmed by
+   the operator. Done. `[agent]` then `[human]`
+6. Phase 3: dual-stance links, prompt version 3 and `_validate` (id, stance) implemented;
+   claim-032 and claim-030 reach `partially_false` 3/3 in three runs with the gate
+   unchanged. Done; awaiting operator acceptance. `[agent]` then `[human]`
+7. Phase 4: precision guards claim-013/045, claim-001/003/006/009 stability and TBM
+   cases 027/028, one configuration at a time. After Phase 3 acceptance. `[agent]`

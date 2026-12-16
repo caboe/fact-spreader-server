@@ -1,11 +1,10 @@
 # Evaluation improvement report
 
-**Status:** Phase 1 accepted; Phase 2 diagnostics are implemented and the acceptance
-thresholds are proposed below, awaiting operator confirmation. Baseline B is accepted and
-committed as three runs (`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`);
-`make eval-recorded` now scores multi-run baselines with per-run metrics, mean/min/max, a
-confusion matrix, per-flag accuracy and per-case stability. No dual-stance, rubric, prompt,
-gate or label change is implemented yet.
+**Status:** Phase 1 accepted, Phase 2 diagnostics accepted, and the acceptance thresholds
+confirmed by the operator on 2026-12-16. Phase 3 is implemented and measured: dual-stance
+links and verification prompt version 3 make claim-032 and claim-030 `partially_false` in
+all three runs, with the gate rules unchanged. Phase 3 results are recorded below and await
+operator acceptance; the full threshold set is not yet met and Phase 4 remains.
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
 **Date:** 2026-12-16
@@ -13,7 +12,8 @@ gate or label change is implemented yet.
 **Commits:** `4143817` (plan), `35bb620` (this report), `bfc4b92` (claim-030 fixture),
 `1357514` (claim-001 fixture), `6970ae2` (Phase 1 docs), `537fb4b` (passage-concurrency
 fix), `4fed7ce` (baseline-B runs, multi-run replay, EVALUATION docs), `e5db61a` (baseline B
-report)
+report), `eac5e45` (Phase 2 report/thresholds), `b2ddc20` (prompt v3, dual-stance
+validator, PROTOCOL/DECISIONS, tests)
 
 ## Operator decisions recorded (2026-12-16)
 
@@ -35,6 +35,9 @@ report)
 - **Baseline B acceptance (2026-12-16):** accepted as the comparison base, including both
   proposals: the three runs are committed as the new baseline and the offline replay scores
   multiple runs with diagnostics; `docs/EVALUATION.md` updated.
+- **Acceptance thresholds (2026-12-16):** confirmed as proposed in Phase 2 below.
+- **Phase 3 (2026-12-16):** dual-stance links and the `partially_false` verification rule
+  implemented (prompt version 3); gate rules unchanged.
 
 ## Method and limits
 
@@ -570,7 +573,7 @@ Verified: `make eval-recorded` reproduces the table above; `make verify-fast` (4
 239 deselected); `make verify` green (unit, integration, federation, migrate, compose, web
 and site checks).
 
-### Proposed acceptance thresholds (awaiting operator confirmation)
+### Acceptance thresholds (confirmed by the operator 2026-12-16)
 
 A candidate configuration is accepted only after three fresh runs on the same 25-document
 fixture stack/index, compared with baseline B. Gate and verdict rules stay unchanged; no
@@ -606,17 +609,121 @@ label or fixture change is part of an experiment unless the operator approves it
   latency are reported (mean cost baseline $0.0798/run; stop and report as experiments
   approach $5 of the $20 budget).
 
-These thresholds are a proposal; any change needs the operator's confirmation. If the
-target cases cannot reach the primary bar without a gate-rule change, the experiment stops
-and reports instead of relaxing the gate.
+The operator confirmed these thresholds on 2026-12-16; any change needs confirmation. If
+the target cases cannot reach the primary bar without a gate-rule change, the experiment
+stops and reports instead of relaxing the gate.
 
-### Open label/note decisions (not part of the thresholds)
+## Phase 3 — claim-032, dual-stance links and the partially_false rule (2026-12-16)
+
+### Diagnosis from baseline B
+
+In all three baseline-B runs, claim-032 (`Air quality improved for every pollutant
+measured.`) and claim-030 (`Registered crime rose by twelve percent nationwide last year.`)
+were `false`. In every stored result the verifier recorded the supported part in
+`what_is_true` (particulate matter declined; registered crime rose 3.8 percent) and the
+contradicted part in `rationale`/`what_is_missing`, yet proposed `false` with its only
+relevant passage linked as `refutes`. The old validator kept one link per evidence id, so
+it would have dropped a second stance for the same passage, and the gate cannot accept
+`partially_false` without both sides. The prompt had no rule for a statement with a
+supported material part and a refuted material part.
+
+### Change (commit `b2ddc20`)
+
+- **Verification prompt version 3** (`verification.py`): asks for `partially_false` when the
+  statement itself has a material supported part and a material contradicted part (a rise
+  supported but the magnitude wrong; a trend holding for one measured item but not all; a
+  failing universal qualifier over a supported core), with one `supports` and one
+  `refutes` link; if one passage does both, two links for that same evidence id. `false` is
+  reserved for a wholly contradicted core; background evidence is not a supported part.
+- **Validator**: `_validate` dedupes links by `(evidence_id, stance)` instead of evidence
+  id, so both stances survive; first link per id+stance wins.
+- **Gate unchanged**: the existing `partially_false` rule and same-source non-contradiction
+  rule handle the two stances. `PROTOCOL.md` §2.5/§3.4 now states both explicitly.
+- **Tests**: `test_verification_links.py` (both stances kept, duplicate stance dropped,
+  unknown id rejected); `test_gate.py` (same-source supports+refutes gives
+  `partially_false`, not `contested`, independent sources 1). `DECISIONS.md` D160.
+
+### Measured configuration (three runs, same fixture stack and index)
+
+New image with prompt version 3 and the validator change; no fixture or index change. Three
+fresh full-pipeline runs, no failed jobs, no retries (`make eval-recorded`-style files in
+`.local/eval-phase3-run{1,2,3}.jsonl`).
+
+| Metric | Run 1 | Run 2 | Run 3 | Mean (min–max) | Baseline B mean |
+| --- | --- | --- | --- | --- | --- |
+| Accuracy | 0.760 | 0.800 | 0.560 | 0.707 (0.560–0.800) | 0.587 |
+| Macro-F1 | 0.806 | 0.839 | 0.591 | 0.745 (0.591–0.839) | 0.549 |
+| TBM recall | 0.333 | 0.833 | 0.000 | 0.389 (0.000–0.833) | 0.278 |
+| TBM precision | 0.667 | 0.714 | 0.000 | 0.460 (0.000–0.714) | 0.500 |
+| `true` precision / recall | 1.000 / 0.833 | 1.000 / 0.667 | 1.000 / 0.667 | 1.000 / 0.722 | 0.867 / 0.667 |
+| `partially_false` precision / recall | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 0.000 / 0.000 |
+| Gate-downgrade rate | 0.040 | 0.000 | 0.120 | 0.053 (0.000–0.120) | 0.080 |
+| Cost per run | $0.091050 | $0.084425 | $0.084275 | $0.0866 | $0.0798 |
+| Failed checks | 0 | 0 | 0 | | |
+
+**Target cases:**
+
+- **claim-032: `partially_false` 3/3.** Run 1 stored result `fc_01M9ZQMXFAME4T3P6YC52922H2`
+  has prompt version 3, E1 `supports` + E1 `refutes`, `gate.independent_sources = 1`,
+  `gate.downgraded = false`, verdict `partially_false`; the gate rule is unchanged.
+- **claim-030: `partially_false` 3/3** (run 1: E1 `supports` + E1 `refutes` + context links,
+  `independent_sources = 3`).
+- claim-003: TBM 2/3 (run 3 became `contested`: one extracted statement with E1/E3 supports
+  and E5 refutes from different documents).
+- claim-006: TBM 1/3 (run 2); claim-009: TBM 1/3 (run 2); claim-001: TBM 1/3 (run 1; run 2
+  not_checkable, run 3 insufficient with gate downgrade); claim-027: 1/3; claim-028: 1/3.
+- claim-013: TBM 3/3 against `true`; claim-045: `true` 1/3 (TBM in runs 2–3); claim-047:
+  `false` 3/3 against insufficient; claim-036: `true` 3/3; claim-016: `false` 2/3; claim-023
+  and claim-049: 2/3 each. All ten stable anchors are correct in at least 2/3 runs (nine at
+  3/3; claim-016 at 2/3).
+
+### Threshold check (confirmed thresholds, Phase 2)
+
+- **Met:** `partially_false` claim-030 and claim-032 3/3; mean accuracy 0.707 ≥ 0.587; mean
+  macro-F1 0.745 ≥ 0.549; mean `true` precision 1.000 ≥ 0.800; mean `true` recall 0.722 ≥
+  0.667; stable anchors ≥ 2/3; gate mean 0.053 ≤ 0.080 and max 0.120 ≤ 0.160; no failed
+  jobs. Phase 3's own done condition (claim-032 reaches `partially_false` in repeated runs,
+  gate rule unchanged) is met.
+- **Not yet met:** mean TBM recall 0.389 < 0.444 (two of three runs ≥ 0.333, but run 3 had
+  0/6); claim-006, claim-009 and claim-001 are 1/3 each against a ≥ 2/3 target; mean TBM
+  precision 0.460 < 0.500 (run 3 has no TBM predictions); claim-013 is 0/3 against the
+  ≥ 2/3 precision guard and claim-045 is 1/3 against ≥ 2/3.
+- Run 3 is a low outlier (accuracy 0.560, TBM 0/6) with no code change between runs; the
+  run-to-run variance remains the reason for three-run means and per-case stability.
+
+### Spend
+
+Phase 3 three runs cost $0.091050 + $0.084425 + $0.084275 = **$0.259750**. Total fixture-stack
+spend to date **$0.665102**; remaining **$19.33 of $20**.
+
+### Phase 4 proposal after Phase 3 acceptance
+
+Diagnose the stored Phase 3 results before each change, then one configuration at a time:
+
+1. **Precision guards:** claim-013 (TBM 3/3; expected `true`) and claim-045 (`true` 1/3 in
+   Phase 3, 2/3 in baseline B) — materiality guard for qualifiers/translation and missing
+   context; require both ≥ 2/3.
+2. **claim-001 stability:** TBM 1/3 here vs 2/3 in baseline B (not_checkable run 2,
+   insufficient + gate downgrade run 3); check why the prompt-3 partial rule and evidence
+   linking flip it, and keep the raw-count core supported.
+3. **claim-006 and claim-009:** TBM 1/3 each, otherwise insufficient (claim-009 also gate
+   downgraded in runs 1 and 3); diagnose `what_is_missing` grounding and the gate's
+   missing-context requirement; keep the gate unchanged.
+4. **claim-003:** TBM 2/3; run 3 became `contested` because extraction kept the whole
+   sentence as one statement and verification linked both support and refute from different
+   documents; consider the extraction fact/implied-conclusion split and prompt guidance.
+5. **claim-027 and claim-028:** TBM 1/3 each; inspect stored results for stale/injection
+   handling; TBM recall mean needs these plus 006/009/001 stability.
+6. **Monitoring:** claim-016/023/049 flip in one run; claim-047 remains false 3/3; open
+   label/note decisions below are unchanged.
+
+## Open label/note decisions (not part of the thresholds)
 
 claim-036 (cross-lingual note "decisive passage is German-only"; 1/3 correct) and claim-047
 (note "only the 2015 figure exists"; 0/3 correct) remain open. No label, flag or note was
 changed; the operator can decide separately whether to revise the notes or leave them.
 
-### Risks
+## Risks
 
 - "Last year" is pinned to 2025 by the claim-030 fixture; baseline B runs in 2026. A 2027
   rerun would need a fixture-date or claim-text review.
