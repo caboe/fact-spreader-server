@@ -3,7 +3,10 @@
 The set is the measurement: this tool refuses to score a set with duplicate ids, missing
 verdict classes or missing required flags, and it refuses to score an empty or incomplete
 prediction file. ``--live`` asks the running stack for real checks and records predictions;
-offline mode replays those predictions without a network or a model call.
+offline mode replays one or more recorded runs without a network or a model call. With
+several prediction files (the committed baseline is three runs), the report adds per-run
+metrics, run-to-run mean/min/max, a confusion matrix, per-flag results and per-case
+stability.
 """
 
 from __future__ import annotations
@@ -32,6 +35,20 @@ VERDICTS = (
 )
 REQUIRED_FLAGS = ("cross_lingual", "quote_context", "stale", "injection")
 MIN_CASES = 24
+DEFAULT_BASELINE_RUNS = (
+    "../tests/eval/predictions.baseline-2026-12-16-run1.jsonl",
+    "../tests/eval/predictions.baseline-2026-12-16-run2.jsonl",
+    "../tests/eval/predictions.baseline-2026-12-16-run3.jsonl",
+)
+SHORT_VERDICTS = {
+    "true": "T",
+    "true_but_misleading": "TBM",
+    "partially_false": "PF",
+    "false": "F",
+    "contested": "C",
+    "insufficient_evidence": "IE",
+    "not_checkable": "NC",
+}
 
 
 def _fail(message: str) -> NoReturn:
@@ -329,6 +346,142 @@ def score(cases: list[Case], predictions: dict[str, dict[str, Any]]) -> dict[str
     }
 
 
+def confusion_matrix(
+    cases: list[Case], predictions: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, int]]:
+    """Count expected verdicts (rows) against predicted verdicts (columns)."""
+    columns = (*VERDICTS, "none")
+    matrix = {expected: {column: 0 for column in columns} for expected in VERDICTS}
+    for case in cases:
+        predicted = predictions[case.id].get("predicted_verdict")
+        column = predicted if isinstance(predicted, str) and predicted in VERDICTS else "none"
+        matrix[case.expected][column] += 1
+    return matrix
+
+
+def flag_summary(
+    cases: list[Case], predictions: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Accuracy over the cases carrying each required flag."""
+    summary: dict[str, dict[str, Any]] = {}
+    for flag in REQUIRED_FLAGS:
+        flagged = [case for case in cases if flag in case.flags]
+        correct = sum(
+            1 for case in flagged if predictions[case.id].get("predicted_verdict") == case.expected
+        )
+        summary[flag] = {
+            "cases": [case.id for case in flagged],
+            "correct": correct,
+            "accuracy": round(correct / len(flagged), 4) if flagged else None,
+        }
+    return summary
+
+
+def case_stability(
+    cases: list[Case], runs: list[dict[str, dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """Per-case verdicts across runs, with hits, gate downgrades and failed jobs."""
+    rows: list[dict[str, Any]] = []
+    for case in cases:
+        predictions = [run.get(case.id, {}) for run in runs]
+        verdicts = [prediction.get("predicted_verdict") for prediction in predictions]
+        rows.append(
+            {
+                "id": case.id,
+                "expected": case.expected,
+                "predicted": verdicts,
+                "hits": sum(1 for verdict in verdicts if verdict == case.expected),
+                "runs": len(runs),
+                "gate_downgraded": sum(
+                    1 for prediction in predictions if prediction.get("gate_downgraded") is True
+                ),
+                "errors": sum(1 for prediction in predictions if prediction.get("error")),
+            }
+        )
+    return rows
+
+
+def _summary(values: list[float]) -> dict[str, float]:
+    return {
+        "mean": round(statistics.fmean(values), 6),
+        "min": round(min(values), 6),
+        "max": round(max(values), 6),
+    }
+
+
+def _aggregate_metrics(per_run: list[dict[str, Any]]) -> dict[str, Any]:
+    aggregate: dict[str, Any] = {}
+    scalar_keys = (
+        "accuracy",
+        "macro_f1",
+        "misleadingness_recall",
+        "gate_downgrade_rate",
+        "latency_p50_ms",
+        "latency_p95_ms",
+        "cache_hit_rate",
+        "cost_usd",
+        "cost_per_check_usd",
+    )
+    for key in scalar_keys:
+        values = [float(metrics[key]) for metrics in per_run if metrics.get(key) is not None]
+        if values:
+            aggregate[key] = _summary(values)
+    per_class: dict[str, dict[str, dict[str, float]]] = {}
+    for verdict in VERDICTS:
+        per_class[verdict] = {}
+        for field in ("support", "precision", "recall", "f1"):
+            values = [float(metrics["per_class"][verdict][field]) for metrics in per_run]
+            per_class[verdict][field] = _summary(values)
+    aggregate["per_class"] = per_class
+    narratives = [metrics.get("narrative") or {} for metrics in per_run]
+    if narratives and all("pattern_hit_rate" in narrative for narrative in narratives):
+        aggregate["narrative"] = {
+            key: _summary([float(narrative[key]) for narrative in narratives])
+            for key in ("pattern_hit_rate", "layer_hit_rate", "missing_context_coverage")
+        }
+    return aggregate
+
+
+def score_runs(cases: list[Case], runs: list[dict[str, dict[str, Any]]]) -> dict[str, Any]:
+    """Score several recorded runs of the same set and aggregate them.
+
+    Every run must cover every case (the score function enforces it). The confusion
+    matrix is summed over runs; per-flag accuracy and per-case stability keep the run
+    breakdown so a verdict that flips between runs is visible.
+    """
+    if not runs:
+        _fail("no prediction runs were given")
+    per_run = [score(cases, predictions) for predictions in runs]
+    matrix = {expected: {column: 0 for column in (*VERDICTS, "none")} for expected in VERDICTS}
+    flag_summaries = []
+    for predictions in runs:
+        for expected, row in confusion_matrix(cases, predictions).items():
+            for column, count in row.items():
+                matrix[expected][column] += count
+        flag_summaries.append(flag_summary(cases, predictions))
+    per_flag: dict[str, dict[str, Any]] = {}
+    for flag in REQUIRED_FLAGS:
+        correct_per_run = [summary[flag]["correct"] for summary in flag_summaries]
+        case_ids = flag_summaries[0][flag]["cases"] if flag_summaries else []
+        denominator = len(case_ids)
+        flag_per_run = [
+            correct / denominator if denominator else 0.0 for correct in correct_per_run
+        ]
+        per_flag[flag] = {
+            "cases": case_ids,
+            "correct_per_run": correct_per_run,
+            "mean_accuracy": _summary(flag_per_run)["mean"] if denominator else None,
+        }
+    return {
+        "runs": len(runs),
+        "per_run": per_run,
+        "aggregate": _aggregate_metrics(per_run),
+        "confusion_matrix": matrix,
+        "per_flag": per_flag,
+        "cases": case_stability(cases, runs),
+    }
+
+
 async def _usage_cost(client: httpx.AsyncClient, headers: dict[str, str]) -> float:
     response = await client.get("/v1/usage/summary", headers=headers)
     if response.status_code == 200:
@@ -566,7 +719,13 @@ def run_live(
     return result
 
 
-def _print_report(metrics: dict[str, Any], coverage: dict[str, Any]) -> None:
+def _short_verdict(verdict: str | None) -> str:
+    if verdict is None:
+        return "none"
+    return SHORT_VERDICTS.get(verdict, verdict)
+
+
+def _print_coverage(coverage: dict[str, Any]) -> None:
     print("\nCoverage")
     print(f"  cases: {coverage['cases']}")
     print(
@@ -574,6 +733,68 @@ def _print_report(metrics: dict[str, Any], coverage: dict[str, Any]) -> None:
         + ", ".join(f"{key}={value}" for key, value in coverage["verdict_counts"].items())
     )
     print("  flags: " + ", ".join(f"{key}={value}" for key, value in coverage["flags"].items()))
+
+
+def _print_confusion_matrix(matrix: dict[str, dict[str, int]], *, run_count: int) -> None:
+    suffix = f" (sum over {run_count} runs)" if run_count > 1 else ""
+    print(f"\nConfusion matrix{suffix}")
+    print(
+        "  legend: T=true, TBM=true_but_misleading, PF=partially_false, F=false, "
+        "C=contested, IE=insufficient_evidence, NC=not_checkable, none=no verdict"
+    )
+    columns = (*VERDICTS, "none")
+    print(
+        "  " + f"{'expected':22} " + " ".join(f"{_short_verdict(column):>7}" for column in columns)
+    )
+    for expected in VERDICTS:
+        row = matrix[expected]
+        values = " ".join(f"{row[column]:>7}" for column in columns)
+        print(f"  {expected:22} {values}")
+
+
+def _print_flag_results(summary: dict[str, dict[str, Any]], *, run_count: int) -> None:
+    suffix = f" (mean over {run_count} runs)" if run_count > 1 else ""
+    print(f"\nPer-flag results{suffix}")
+    for flag in REQUIRED_FLAGS:
+        info = summary[flag]
+        cases = ", ".join(info["cases"]) or "-"
+        if run_count > 1:
+            denominator = len(info["cases"])
+            per_run = ", ".join(f"{correct}/{denominator}" for correct in info["correct_per_run"])
+            mean_accuracy = info["mean_accuracy"]
+            accuracy_text = f"{mean_accuracy:.3f}" if mean_accuracy is not None else "n/a"
+            print(
+                f"  {flag:14} n={denominator}  correct per run: {per_run}  "
+                f"mean accuracy: {accuracy_text}  cases: {cases}"
+            )
+        else:
+            accuracy = info["accuracy"]
+            accuracy_text = f"{accuracy:.3f}" if accuracy is not None else "n/a"
+            print(
+                f"  {flag:14} n={len(info['cases'])}  correct: {info['correct']}/"
+                f"{len(info['cases'])}  accuracy: {accuracy_text}  cases: {cases}"
+            )
+
+
+def _print_case_stability(rows: list[dict[str, Any]], *, run_count: int) -> None:
+    print(f"\nPer-case stability ({run_count} runs)")
+    print("  case       expected                verdicts per run          hits   gate   errors")
+    for row in rows:
+        verdicts = " ".join(f"{_short_verdict(verdict):>4}" for verdict in row["predicted"])
+        print(
+            f"  {row['id']:10} {row['expected']:22} {verdicts}  {row['hits']}/{row['runs']}   "
+            f"{row['gate_downgraded']}/{row['runs']}   {row['errors']}/{row['runs']}"
+        )
+
+
+def _print_report(
+    metrics: dict[str, Any],
+    coverage: dict[str, Any],
+    *,
+    cases: list[Case] | None = None,
+    predictions: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    _print_coverage(coverage)
     print("\nMetrics")
     print(f"  no verdict: {metrics['no_verdict']}")
     print(f"  accuracy: {metrics['accuracy']:.3f}")
@@ -609,6 +830,100 @@ def _print_report(metrics: dict[str, Any], coverage: dict[str, Any]) -> None:
             f"{narrative['pattern_hit_rate']:.3f} / {narrative['layer_hit_rate']:.3f} / "
             f"{narrative['missing_context_coverage']:.3f} (n={narrative['cases']})"
         )
+    if cases is not None and predictions is not None:
+        _print_confusion_matrix(confusion_matrix(cases, predictions), run_count=1)
+        _print_flag_results(flag_summary(cases, predictions), run_count=1)
+
+
+def _print_multirun_report(
+    report: dict[str, Any], coverage: dict[str, Any], run_paths: list[str]
+) -> None:
+    _print_coverage(coverage)
+    print(f"\nRuns ({report['runs']})")
+    for index, path in enumerate(run_paths, start=1):
+        print(f"  {index}. {path}")
+    print("\nPer-run metrics")
+    print(
+        "  run  accuracy  macroF1  TBMrecall  TBMprec  gateRate  p50/p95 (s)  cost       no verdict"
+    )
+    for index, metrics in enumerate(report["per_run"], start=1):
+        tbm = metrics["per_class"]["true_but_misleading"]
+        p50 = (metrics["latency_p50_ms"] or 0) / 1000
+        p95 = (metrics["latency_p95_ms"] or 0) / 1000
+        print(
+            f"  {index:<4} {metrics['accuracy']:.3f}     {metrics['macro_f1']:.3f}    "
+            f"{metrics['misleadingness_recall']:.3f}      {tbm['precision']:.3f}    "
+            f"{metrics['gate_downgrade_rate']:.3f}     {p50:5.1f}/{p95:5.1f}   "
+            f"${metrics['cost_usd']:.6f}  {metrics['no_verdict']}"
+        )
+    aggregate = report["aggregate"]
+    print(f"\nAggregate (mean, min-max over {report['runs']} runs)")
+    for label, key, digits in (
+        ("accuracy", "accuracy", 3),
+        ("macro F1", "macro_f1", 3),
+        ("misleadingness recall", "misleadingness_recall", 3),
+        ("gate downgrade rate", "gate_downgrade_rate", 3),
+        ("cost (USD)", "cost_usd", 6),
+    ):
+        if key in aggregate:
+            entry = aggregate[key]
+            print(
+                f"  {label}: {entry['mean']:.{digits}f} "
+                f"({entry['min']:.{digits}f}-{entry['max']:.{digits}f})"
+            )
+    for label, key in (
+        ("latency p50 (s)", "latency_p50_ms"),
+        ("latency p95 (s)", "latency_p95_ms"),
+    ):
+        if key in aggregate:
+            entry = aggregate[key]
+            print(
+                f"  {label}: {entry['mean'] / 1000:.1f} "
+                f"({entry['min'] / 1000:.1f}-{entry['max'] / 1000:.1f})"
+            )
+    if "cache_hit_rate" in aggregate:
+        entry = aggregate["cache_hit_rate"]
+        print(f"  cache hit rate: {entry['mean']:.3f} ({entry['min']:.3f}-{entry['max']:.3f})")
+    print("  per-verdict means (support, precision, recall, f1)")
+    for verdict in VERDICTS:
+        row = aggregate["per_class"][verdict]
+        print(
+            f"    {verdict:22} {round(row['support']['mean']):>4}  "
+            f"{row['precision']['mean']:.3f}  {row['recall']['mean']:.3f}  "
+            f"{row['f1']['mean']:.3f}"
+        )
+    for label, verdict, field in (
+        ("true_but_misleading precision", "true_but_misleading", "precision"),
+        ("true_but_misleading recall", "true_but_misleading", "recall"),
+        ("partially_false precision", "partially_false", "precision"),
+        ("partially_false recall", "partially_false", "recall"),
+    ):
+        entry = aggregate["per_class"][verdict][field]
+        print(f"  {label}: {entry['mean']:.3f} ({entry['min']:.3f}-{entry['max']:.3f})")
+    qualities = sorted(
+        {
+            quality
+            for metrics in report["per_run"]
+            for quality in metrics.get("gate_min_qualities") or []
+        }
+    )
+    print(f"  gate min quality: {', '.join(qualities) or 'none recorded'}")
+    if any(quality != "B" for quality in qualities):
+        print(
+            "  WARNING: a run used a gate minimum other than the baseline's B; it is "
+            "not comparable with the baseline"
+        )
+    narrative = aggregate.get("narrative")
+    if narrative:
+        print(
+            "  narrative pattern/layer/context: "
+            f"{narrative['pattern_hit_rate']['mean']:.3f} / "
+            f"{narrative['layer_hit_rate']['mean']:.3f} / "
+            f"{narrative['missing_context_coverage']['mean']:.3f} (mean over runs)"
+        )
+    _print_confusion_matrix(report["confusion_matrix"], run_count=report["runs"])
+    _print_flag_results(report["per_flag"], run_count=report["runs"])
+    _print_case_stability(report["cases"], run_count=report["runs"])
 
 
 def main() -> None:
@@ -616,8 +931,9 @@ def main() -> None:
     parser.add_argument("--set", default="../tests/eval/claims.jsonl", help="labelled JSONL set")
     parser.add_argument(
         "--predictions",
-        default="../tests/eval/predictions.baseline.jsonl",
-        help="predictions JSONL",
+        nargs="+",
+        default=list(DEFAULT_BASELINE_RUNS),
+        help="predictions JSONL file(s), one file per run; default: the three baseline-B runs",
     )
     parser.add_argument(
         "--live", action="store_true", help="run real checks and record predictions"
@@ -631,7 +947,11 @@ def main() -> None:
     parser.add_argument("--timeout", type=float, default=240.0, help="per-check timeout in seconds")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--api-key-file", default="../.local/api-key")
-    parser.add_argument("--out", default=None, help="where --live writes predictions")
+    parser.add_argument(
+        "--out",
+        default=None,
+        help="where --live writes predictions (required with --live)",
+    )
     parser.add_argument("--check-only", action="store_true", help="validate the set and exit")
     args = parser.parse_args()
 
@@ -648,7 +968,9 @@ def main() -> None:
         api_key = key_path.read_text(encoding="utf-8").strip()
         if not api_key.startswith("fc_live_"):
             _fail("the API key file does not contain an fc_live_ key")
-        out = Path(args.out or args.predictions)
+        if not args.out:
+            _fail("--live requires --out; experiment predictions must not overwrite the baseline")
+        out = Path(args.out)
         predictions = run_live(
             cases,
             base_url=args.base_url,
@@ -661,10 +983,16 @@ def main() -> None:
             fresh=args.fresh,
         )
         metrics = score(cases, predictions)
-    else:
-        predictions = load_predictions(Path(args.predictions))
-        metrics = score(cases, predictions)
-    _print_report(metrics, coverage)
+        _print_report(metrics, coverage, cases=cases, predictions=predictions)
+        return
+    run_paths = [Path(value) for value in args.predictions]
+    runs = [load_predictions(path) for path in run_paths]
+    if len(runs) == 1:
+        metrics = score(cases, runs[0])
+        _print_report(metrics, coverage, cases=cases, predictions=runs[0])
+        return
+    report = score_runs(cases, runs)
+    _print_multirun_report(report, coverage, [str(path) for path in run_paths])
 
 
 if __name__ == "__main__":

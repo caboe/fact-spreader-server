@@ -19,6 +19,10 @@ WEB := web
 SITE := site
 API_KEY_FILE := .local/api-key
 EVAL_API_KEY_FILE ?= .local/eval-api-key
+EVAL_PREDICTIONS ?= ../tests/eval/predictions.baseline-2026-12-16-run1.jsonl \
+	../tests/eval/predictions.baseline-2026-12-16-run2.jsonl \
+	../tests/eval/predictions.baseline-2026-12-16-run3.jsonl
+EVAL_OUT ?= ../.local/eval-live.jsonl
 # Narrow a test run while iterating, e.g. PYTEST_ARGS="tests/unit/test_gate.py -k stale"
 # or PYTEST_ARGS=--lf; E2E_ARGS="tests/e2e/check.spec.ts". Empty means the whole suite.
 PYTEST_ARGS ?=
@@ -176,12 +180,12 @@ eval-check:
 
 eval-recorded:
 	cd $(BACKEND) && uv run python -m app.tools.eval --set ../tests/eval/claims.jsonl \
-		--predictions ../tests/eval/predictions.baseline.jsonl
+		--predictions $(EVAL_PREDICTIONS)
 
 eval-live:
 	@test -f "$(EVAL_API_KEY_FILE)" || (echo "missing $(EVAL_API_KEY_FILE); create a key with: docker compose exec -T backend python -m app.cli create-api-key --email <admin> --name eval-live > $(EVAL_API_KEY_FILE)" && exit 2)
-	cd $(BACKEND) && uv run python -m app.tools.eval --live --set ../tests/eval/claims.jsonl \
-		--api-key-file ../$(EVAL_API_KEY_FILE) --out ../tests/eval/predictions.baseline.jsonl
+	cd $(BACKEND) && uv run python -m app.tools.eval --live --fresh --set ../tests/eval/claims.jsonl \
+		--api-key-file ../$(EVAL_API_KEY_FILE) --out $(EVAL_OUT)
 
 clean:
 	rm -rf $(BACKEND)/.pytest_cache $(BACKEND)/.mypy_cache $(BACKEND)/.ruff_cache

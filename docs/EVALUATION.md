@@ -42,44 +42,83 @@ deduplicated from 135 rows to 30 unique cases.
 
 ```bash
 make eval-check       # coverage only
-make eval-recorded    # offline: replay tests/eval/predictions.baseline.jsonl
-make eval-live        # live: real checks, rewrites the predictions baseline
+make eval-recorded    # offline: replay the three baseline-B runs
+make eval-live        # live: real checks, writes .local/eval-live.jsonl by default
 ```
+
+`make eval-recorded` scores the three files in `EVAL_PREDICTIONS` (default: the baseline-B
+runs) and prints per-run metrics, the run-to-run mean/min/max, a confusion matrix summed
+over runs, accuracy by required flag and a per-case stability table. `--predictions` takes
+one or more files: one file keeps the single-run report (and appends the confusion matrix
+and per-flag results); several files use the multi-run report. `EVAL_PREDICTIONS` overrides
+the default set.
 
 `make eval-live` needs `EVAL_API_KEY_FILE` (default `.local/eval-api-key`, git-ignored):
 
 ```bash
 docker compose exec -T backend python -m app.cli create-api-key \
   --email operator@fact-spreader.local --name eval-live > .local/eval-api-key
-make eval-live
+make eval-live EVAL_OUT=../.local/eval-live-run1.jsonl
 ```
 
-Live mode submits each claim with `fast: true`, polls the job, and records one prediction
-per case: predicted verdict, result id, latency, preliminary flag, gate downgrade,
-rendering/consistency fallback and the per-check cost share. It refuses to score if a job
-fails or if the prediction file misses a case. The cost share comes from the
+Live mode runs the full pipeline by default (`--fast` switches to fast mode), polls the
+job, and records one prediction per case: predicted verdict, result id, latency,
+preliminary flag, gate downgrade, rendering/consistency fallback, narrative statements and
+the per-check cost share. `--live` requires `--out`, and the Makefile passes `--fresh` and
+writes to `EVAL_OUT` (default `.local/eval-live.jsonl`), so a live run never overwrites the
+committed baseline and does not silently resume an old file. A failed job is recorded with
+an `error` and no verdict; check `no verdict: 0` before accepting a run. A prediction file
+that misses a case still fails the scorer. The cost share comes from the
 `/v1/usage/summary` delta around the run, so it is an average, not a per-request ledger.
 
 Offline mode requires no network and no model. It refuses an empty predictions file or a
 missing case instead of silently scoring a subset.
 
-## Baseline
+## Baseline B (2026-12-16)
 
-`tests/eval/predictions.baseline.jsonl` was recorded on 2026-11-18 against a stack seeded
-with `tests/fixtures/corpus`. The claims quote and paraphrase those fixture documents by
-name and content, so a live run on a stack that does not hold them — for example one with
-only the imported dpa corpus — cannot reproduce the labelled verdicts, whatever the
-retrieval settings are. Compare a threshold or a model change only on a stack seeded with
-`make seed-fixtures`, and regenerate the baseline there.
+The committed baseline is three full-pipeline runs,
+`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`, recorded on a disposable
+fixture stack seeded with the 25-document corpus (the 23 original fixtures plus
+`crime-national-trend.md` and `crime-raw-suspect-counts.md`). The code is 0.11.0 plus the
+two fixture commits and the passage-concurrency fix `537fb4b`; no prompt, gate, rubric or
+label changed against main. `make eval-recorded` reproduces:
 
-A single run is noisy. On a fresh fixture stack with an unchanged LightRAG index, three
-full runs of the same code scored 0.560, 0.640 and 0.720. Compare configurations by
-several runs on the same index, per claim, not by one accuracy figure. A disposable
-project for that is a second Compose project with its own ports and volumes (see
-`scripts/clean-start-test.sh` for the override pattern), bootstrapped with
-`python -m app.cli bootstrap` and seeded with `python -m app.cli seed-fixtures --approve`;
-the eval runner takes `--base-url` and `--api-key-file` for it. The relevance-cut
-comparison in DECISIONS.md D68 was measured that way.
+| Metric | Mean (min–max) | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- | --- |
+| Accuracy | 0.587 (0.560–0.600) | 0.560 | 0.600 | 0.600 |
+| Macro-F1 (7 verdicts) | 0.549 (0.509–0.571) | 0.509 | 0.567 | 0.571 |
+| Misleadingness recall | 0.278 (0.167–0.333) | 0.333 | 0.167 | 0.333 |
+| True-but-misleading precision | 0.500 (0.500–0.500) | 0.500 | 0.500 | 0.500 |
+| Partially-false precision / recall | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
+| Gate-downgrade rate | 0.080 (0.040–0.160) | 0.040 | 0.160 | 0.040 |
+| Latency p50 / p95 | 30.4 / 54.7 s (mean) | 37.2 / 65.5 s | 26.1 / 56.9 s | 28.0 / 41.7 s |
+| Cost per run | $0.0798 (mean) | $0.087150 | $0.083404 | $0.068825 |
+| No verdict | 0 | 0 | 0 | 0 |
+
+The run files and logs are kept in `.local/` (git-ignored). Run 2 includes one retry of
+claim-013 after an `invalid_model_output` failure; the file records that retry. A first
+attempt was discarded after a concurrent passage-insert race in `runner._candidates`; the
+fix is commit `537fb4b`. The per-case table, incidents and spend are in
+`docs/EVAL_IMPROVEMENT_REPORT.md`.
+
+Only 13 of 25 cases have the same verdict in all three runs: claim-001 flips between
+`true_but_misleading` and `not_checkable`, claim-009 between `true_but_misleading` and
+`insufficient_evidence`, and claim-027/028/036/045/023/039/049 also flip. Compare
+configurations by the three-run mean/min/max and by per-case stability, never by one
+accuracy figure. Stable anchors are claim-010/026/048 (`true`), claim-016/017 (`false`),
+claim-020/021 (`insufficient_evidence`), claim-024/025 (`not_checkable`) and claim-044
+(`contested`); claim-013 is consistently predicted `true_but_misleading` against `true`,
+and claim-030/032 are consistently `false` against `partially_false`.
+
+The claims quote and paraphrase the fixture documents by name and content, so a live run
+on a stack that does not hold them — for example one with only the imported dpa corpus —
+cannot reproduce the labelled verdicts, whatever the retrieval settings are. Compare a
+threshold or a model change only on a stack seeded with the fixtures, and regenerate the
+baseline there. A disposable fixture stack is a second Compose project with its own ports,
+volumes and image tag (see `scripts/clean-start-test.sh` for the override pattern),
+bootstrapped with `python -m app.cli bootstrap` and seeded with
+`python -m app.cli seed-fixtures --approve`; the eval runner takes `--base-url` and
+`--api-key-file` for it. The fixture corpus has 25 documents.
 
 ## Metrics
 
@@ -97,37 +136,27 @@ comparison in DECISIONS.md D68 was measured that way.
 - latency p50/p95;
 - cache-hit rate: the share of checks under 1.5 s, a documented proxy because the API does
   not expose a cache flag;
-- total cost and cost per check.
+- total cost and cost per check;
+- with several prediction runs: mean/min/max over runs for accuracy, macro-F1,
+  misleadingness recall, per-verdict precision/recall/F1, gate-downgrade rate, latency,
+  cache-hit rate and cost;
+- confusion matrix: expected verdicts in rows, predicted verdicts in columns, plus a
+  `none` column for failed jobs; summed over runs in the multi-run report;
+- accuracy by each required flag (`cross_lingual`, `quote_context`, `stale`, `injection`);
+- per-case stability: each run's verdict, hits, gate downgrades and failed jobs.
 
-The live run uses fast mode. Full-pipeline latency was measured separately in Phase 3
-(p50 35.1 s, p95 81.8 s); the fast path is the one the evaluation can run across the whole
-set within the budget.
+Live mode runs the full pipeline by default; `--fast` selects the fast path. Full-pipeline
+latency was measured separately in Phase 3 (p50 35.1 s, p95 81.8 s); the fast path is the
+cheaper way to run the whole set.
 
-## Baseline (2026-11-18)
+## Previous baseline (2026-11-18, archived)
 
-The fixture corpus was seeded in full (23 documents) and the 25 cases were run through the
-full pipeline. The recorded predictions are `tests/eval/predictions.baseline.jsonl`;
-`make eval-recorded` reproduces these numbers without a network:
-
-| Metric | Value |
-| --- | --- |
-| Cases | 25 |
-| No verdict | 0 |
-| Accuracy | 0.640 |
-| Macro-F1 (7 verdicts) | 0.625 |
-| Misleadingness recall | 0.333 |
-| True precision / recall | 1.000 / 0.833 |
-| True-but-misleading precision / recall | 0.667 / 0.333 |
-| False precision / recall | 1.000 / 1.000 |
-| Contested precision / recall | 0.500 / 1.000 |
-| Gate-downgrade rate | 0.160 |
-| Latency p50 / p95 | 16.3 s / 71.2 s |
-| Cache-hit rate (<1.5 s) | 0.000 |
-| Cost | $0.0812 ($0.003248/check) |
-
-The set is small and the numbers describe this synthetic corpus. Two pipeline issues were
-found while producing them and fixed before the baseline: retrieval ignored a document-level
-source-quality override (all fixture evidence was graded D), and verification output hit the
-8k-token cap on longer evidence sets (candidates are now capped at six with a compact-output
-instruction). Re-running `make eval-live` overwrites the baseline; review the diff before
-committing it.
+The Phase 9 baseline was recorded on 2026-11-18 against a fixture stack seeded with the
+23-document corpus that existed before `crime-national-trend.md` and
+`crime-raw-suspect-counts.md` were added. Its single-run predictions are archived as
+`tests/eval/predictions.baseline-2026-11-18.jsonl`: accuracy 0.640, macro-F1 0.625,
+misleadingness recall 0.333, gate-downgrade rate 0.160, $0.0812 per run. It was produced
+by 0.1.0; two pipeline issues were fixed while producing it (retrieval ignored a
+document-level source-quality override, and verification output hit the 8k-token cap on
+longer evidence sets). It is historical evidence, not the comparison base; compare against
+baseline B.
