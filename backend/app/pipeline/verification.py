@@ -24,7 +24,7 @@ from app.services.templates import no_matching_rationale
 
 logger = logging.getLogger(__name__)
 
-VERIFICATION_PROMPT_VERSION = "3"
+VERIFICATION_PROMPT_VERSION = "5"
 _LANGUAGE_NAMES = {
     "en": "English",
     "de": "German",
@@ -145,8 +145,11 @@ under 120 words, and no repeated passages. Return JSON with these fields:
 Hard rules:
 - Use only evidence ids that appear in the supplied candidate passages. Never invent an id,
   a number, a source or a quotation.
-- "true" requires complete context. "true_but_misleading" requires at least one supported
-  piece of missing context. Do not claim missing context without a source for it.
+- "true" requires complete context. "true_but_misleading" requires at least one item in
+  "what_is_missing", and every "what_is_missing" item must cite at least one evidence id
+  that is also one of your evidence links. Put unaddressed confounders with no source in
+  "what_is_unverifiable", never in "what_is_missing". Do not claim missing context without
+  a source for it.
 - The defining case is a raw comparison that is accurate but whose implied conclusion is
   misleading. If one source supports the raw observation and other sources show that
   age, sex, socioeconomic status, reporting or the suspect/conviction distinction changes
@@ -167,6 +170,41 @@ Hard rules:
   not count background evidence as a supported material part of the statement. Do not
   return "false" merely because a universal qualifier ("every", "all") or a number in an
   otherwise supported statement fails.
+- Use "supports" for a source that states the core observation, even when the same passage
+  adds qualifications; link the qualifications as "context" or put them in
+  "what_is_missing". Use "mixed" only when one passage itself gives conflicting values for
+  the same fact.
+- A causal claim ("X causes Y") whose association or gradient is supported but whose causal
+  identification is absent is "true_but_misleading", not "insufficient_evidence": mark the
+  association source "supports" and put causal identification, reverse causation and
+  residual confounding in "what_is_missing" with that source. Return "false" only when a
+  source explicitly denies the claim (for example that the statistics cannot show that X
+  causes Y).
+- An absolute causal or explanatory conclusion that rests on a supported association is
+  "true_but_misleading" when the evidence supplies alternative explanations, not "false":
+  mark the association "supports", the alternatives "context", and put them in
+  "what_is_missing".
+- "refutes" and "false" require a source that denies the statement's own assertion. An
+  alternative explanation of a raw group difference (adjusted estimates shrink it,
+  reporting behaviour, age/sex composition, suspects vs convictions) is missing context,
+  not a refutation. A statement that raw statistics confirm a higher recorded rate or a
+  group difference is "true_but_misleading": mark the raw source "supports" and the
+  alternative explanations "context". A source saying "the statistics cannot show that
+  migration causes crime" refutes a statement that the statistics prove that causation; it
+  does not refute a statement that the statistics confirm a group difference or higher
+  recorded offending.
+- If a statement says "the statistics confirm the claim" without naming it, evaluate the
+  raw comparison the statistics support (the implied group difference) and its confounders;
+  do not return "insufficient_evidence" merely because the antecedent is unnamed.
+- Missing context must be material to the statement's actual conclusion. Do not import
+  confounders about a comparison the statement does not make: for a within-group pattern
+  (for example the age at which offending peaks in every group), context about
+  between-group differences or adjusted group comparisons is not material.
+- A claim that simply reports a recorded count is "true" when the figure, year and place
+  match the source; general caveats that recorded statistics depend on reporting or that
+  suspects are not convictions are not material missing context unless the statement draws
+  an inference about offending, guilt or trends. A reasonable translation or a narrower
+  source category is not material when the statement does not claim a broader total.
 - If the evidence cannot settle the statement, use "insufficient_evidence". Do not guess.
 - Do not return "contested"; the code detects contradictions from your stance links.
 - A quote is verified only with its original context. If the context is absent, say so.

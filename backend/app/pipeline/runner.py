@@ -53,7 +53,11 @@ from app.db.models import (
 from app.llm.aliases import FS_AUDIT, FS_EXTRACT, FS_MODERATION, FS_VERIFY
 from app.llm.client import LLMError, StructuredLLM
 from app.pipeline.compact import build_compact
-from app.pipeline.extraction import ExtractionResult, extract_statements
+from app.pipeline.extraction import (
+    EXTRACTION_PROMPT_VERSION,
+    ExtractionResult,
+    extract_statements,
+)
 from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
 from app.pipeline.translation import translate_evidence
 from app.pipeline.verification import (
@@ -67,6 +71,7 @@ from app.services.chunk_integrity import chunk_matches_version
 from app.services.gate_policy import effective_gate_min_quality
 from app.services.language import LanguageService
 from app.services.methodology import Confounder, Methodology
+from app.services.moderation import MODERATION_PROMPT_VERSION
 from app.services.publishers import PublisherRegistry
 from app.services.source_refs import parse_sources
 from app.services.templates import (
@@ -81,6 +86,11 @@ from app.version import __version__
 logger = logging.getLogger(__name__)
 
 PIPELINE_VERSION = "1"
+PROMPT_VERSIONS = {
+    "extract": EXTRACTION_PROMPT_VERSION,
+    "verify": VERIFICATION_PROMPT_VERSION,
+    "moderation": MODERATION_PROMPT_VERSION,
+}
 _CONFOUNDER_TOPICS = {
     "crime_statistics": {"racism", "politics"},
     "labor_statistics": {"economics", "poverty"},
@@ -923,11 +933,7 @@ class CheckPipeline:
                 "audit": FS_AUDIT,
                 "moderation": FS_MODERATION,
             },
-            prompt_versions={
-                "extract": "1",
-                "verify": VERIFICATION_PROMPT_VERSION,
-                "moderation": "1",
-            },
+            prompt_versions=dict(PROMPT_VERSIONS),
         )
 
 

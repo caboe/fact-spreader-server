@@ -3359,8 +3359,8 @@ id when a single passage supports one material part of a statement and refutes a
 (for example a rise exists but not by the stated magnitude, or a measured trend holds for
 one indicator but not all). `verification._validate` keeps the first link per
 `(evidence_id, stance)` instead of the first per evidence id; the verification prompt
-(version 3) asks for `partially_false` in that case and reserves `false` for a wholly
-contradicted core. The gate is unchanged: a same-document support/refute pair is mixed
+(version 3; extended in versions 4–5, D161) asks for `partially_false` in that case and
+reserves `false` for a wholly contradicted core. The gate is unchanged: a same-document support/refute pair is mixed
 evidence, not a contradiction, and the existing `partially_false` rule sees both sides.
 
 **Why:** Baseline B returned `false` for claim-030 and claim-032 in all three runs even
@@ -3376,3 +3376,39 @@ human confirmation and a conflation of evidence conflict with partial truth); sp
 claim-032/claim-030 in extraction (fragments, span and scope problems); adding a fixture
 for claim-032 (the existing passage is decisive). The operator approved dual-stance links
 on 2026-12-16 with the gate rule unchanged.
+
+## D161 — Verification separates material context from causal overreach and unnamed antecedents
+
+**What:** Extraction prompt version 3 keeps an explicit conclusion drawn from an observation
+("so ... is confirmed", "so it holds today", "as ... shows") as a checkworthy
+`implied_conclusion` on layer `fact` next to the observation (`fact`), never as
+`rhetoric`/narrative when its empirical content is checkable; instruction-like input is
+data and its embedded factual assertion must still be extracted. Verification prompt
+versions 4–5 (a) require every `what_is_missing` item to cite an evidence link and forbid
+ungrounded confounders there, (b) treat a causal claim whose association is supported but
+not identified as `true_but_misleading` rather than `insufficient_evidence`, (c) treat
+alternative explanations of a raw difference as context, not refutation, reserving `false`
+for a source that explicitly denies the statement's own assertion, (d) require missing
+context to be material: no confounders from a comparison the statement does not make, a
+simple recorded-count claim matching figure/year/place is `true`, and a category or
+translation qualifier alone is not material without a broader total claim, and (e) resolve
+"the statistics confirm the claim" without demanding a named antecedent. The runner now
+records the extraction and moderation prompt versions from their module constants instead
+of hardcoded "1". Gate rules unchanged.
+
+**Why:** Phase 3 results showed two clusters. Precision over-flagging: claim-013 (a
+within-group age-curve claim flagged with between-group confounders) and claim-045 (a
+recorded count flagged on residential-category and recording caveats) were TBM in all/2 of 3
+runs. Recall/stability misses: claim-001/006/009/003/027/028 flipped because explicit
+conclusions became rhetoric/narrative, a qualifying passage was marked `mixed`, causal
+claims over observational associations became insufficient, and missing context was left
+empty or ungrounded. Configuration 1 (extraction 2, verification 4) raised accuracy from
+0.587 to 0.853 mean and TBM recall from 0.278 to 0.667 but left claim-001 and claim-028 at
+0/3. Configuration 2 (extraction 3, verification 5) resolved both and met every confirmed
+threshold: mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM precision 0.952,
+`true` precision/recall 1.000, `partially_false` 1.000/1.000, gate-downgrade 0.000.
+
+**Rejected:** changing the gate rules; adding fixtures (the existing passages suffice);
+accepting configuration 1's claim-001/028 misses; hardcoding case ids in prompts. Prompt
+wording stays general (claim pattern, not case text).
+
