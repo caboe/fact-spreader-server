@@ -61,6 +61,7 @@ from app.services.text_cleanup import strip_publisher_footer
 
 DEFAULT_FIXTURES = (
     "crime-raw-suspect-rates",
+    "crime-raw-suspect-counts",
     "crime-adjusted-study",
     "crime-adjusted-study-shared-dataset",
     "crime-age-curve",
