@@ -3,9 +3,11 @@
 **Date:** 2026-12-16.
 **Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0 is
 complete and reported in `docs/EVAL_IMPROVEMENT_REPORT.md`. The claim-030 fixture is approved
-and committed (`bfc4b92`); the claim-001 raw-count fixture is committed (`1357514`) and
-awaits operator approval of its wording and numbers before indexing. Baseline B has not
-run yet.
+and committed (`bfc4b92`); the claim-001 raw-count fixture is approved and committed
+(`1357514`). Both are indexed on the disposable fixture stack, and baseline B is recorded
+(three full-pipeline runs, 25 documents, current code plus the passage-concurrency fix
+`537fb4b`). Awaiting operator acceptance of baseline B; no dual-stance or rubric change is
+implemented yet.
 
 ## Goal
 
@@ -25,7 +27,8 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
   `environment-distractor.md` already contains the decisive passage.
 - **Claim-001 gets Option B2:** keep `true_but_misleading`, read the first clause as a
   raw-count claim, and add one fixture document with the raw suspect counts; the existing
-  fixtures only give rates per 100,000, which fell. The label stays unchanged.
+  fixtures only give rates per 100,000, which fell. The label stays unchanged. Wording and
+  numbers approved; committed in `1357514`.
 - **Dual-stance links:** one evidence id may carry one `supports` and one `refutes` link;
   the gate rule stays unchanged. The validator/prompt change comes after baseline B.
 - **Ordering (Variante A):** baseline B is recorded on current code with the new fixture
@@ -113,8 +116,7 @@ recommended experiment per case.
   recording changes and on suspects not being convictions.
 - `claim-030` keeps `expected_verdict: partially_false`; its `note` cites the new document.
 
-**Fixture document 2 (claim-001, Option B2; committed in `1357514`, awaiting approval before
-indexing):**
+**Fixture document 2 (claim-001, Option B2; approved, committed in `1357514`, indexed):**
 `tests/fixtures/corpus/crime-raw-suspect-counts.md`
 
 - Title: "Registered non-German suspects: raw counts, 2015 to 2024 (fixture)".
@@ -236,9 +238,12 @@ actual figure for the rest of the budget. The $20 ceiling and the $5 stop thresh
 
 1. Phase 0: stored results read and cause report written. Done (`docs/EVAL_IMPROVEMENT_REPORT.md`). `[agent]`
 2. Claim-030 fixture and note: approved, committed in `bfc4b92`. Not yet indexed. `[human]`
-3. Claim-001 raw-count fixture and note: committed in `1357514`; awaiting operator approval
-   of wording and numbers before indexing. `[agent]` then `[human]`
-4. Baseline B: after step 3 approval, seed a disposable fixture stack with the 25-document
-   corpus and record three fresh runs. `[agent]`
+3. Claim-001 raw-count fixture and note: approved, committed in `1357514`, indexed.
+   `[agent]` then `[human]`
+4. Baseline B: seeded the disposable fixture stack with the 25-document corpus and recorded
+   three fresh runs on current code. Done; results in `docs/EVAL_IMPROVEMENT_REPORT.md`
+   ("Baseline B"). The first attempt hit a passage-insert race; fixed in `537fb4b`. One run
+   had an `invalid_model_output` failure on claim-013 and was completed by one retry.
+   Awaiting operator acceptance. `[agent]` then `[human]`
 5. Dual-stance links, claim-032, claim-045 precision guard and the claim-003/006/009 rubric
-   experiments: after baseline B. `[agent]`
+   experiments: after baseline B acceptance. `[agent]`

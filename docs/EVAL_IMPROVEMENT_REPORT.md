@@ -1,15 +1,17 @@
 # Evaluation improvement report
 
-**Status:** Phase 0 complete (error analysis from stored baseline results). The claim-030
-fixture is approved and committed in `bfc4b92`; the claim-001 raw-count fixture (Option B2)
-is committed in `1357514` and awaits operator approval of its wording and numbers before
-indexing. No prompt, verification, gate or label changed, and baseline B has not run yet.
+**Status:** Phase 1 complete up to operator acceptance. Both fixture documents are approved,
+committed and indexed on the disposable fixture stack; baseline B is recorded (three
+complete full-pipeline runs on current code with the 25-document corpus). No dual-stance,
+rubric, prompt, gate or label change is implemented yet. Baseline B awaits operator
+acceptance before Phase 2 and the code experiments start.
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
 **Date:** 2026-12-16
 **Branch:** `feat/eval-improvement` (based on `main` at `309ca02`, 0.11.0)
 **Commits:** `4143817` (plan), `35bb620` (this report), `bfc4b92` (claim-030 fixture),
-`1357514` (claim-001 fixture)
+`1357514` (claim-001 fixture), `6970ae2` (Phase 1 docs), `537fb4b` (passage-concurrency
+fix found by baseline B)
 
 ## Operator decisions recorded (2026-12-16)
 
@@ -18,7 +20,9 @@ indexing. No prompt, verification, gate or label changed, and baseline B has not
 - **Claim-030 fixture:** wording, numbers (5,900,000 → 6,124,200, +3.8%), BKA publisher
   and shared `dataset_id` approved; committed in `bfc4b92`.
 - **Claim-001:** Option B2 — add the raw suspect counts fixture, keep the label
-  `true_but_misleading`. Wording and numbers await approval before indexing.
+  `true_but_misleading`. Wording and numbers approved; committed in `1357514` and indexed.
+- **Baseline B corpus and timing:** confirmed on 2026-12-16 — 25 documents, current code,
+  before the dual-stance and rubric changes.
 - **Claim-045:** keep `true` and test the precision/materiality guard.
 - **Ordering (Variante A):** baseline B runs on current code with the final fixture corpus,
   before the dual-stance and rubric changes. No separate 23-document control runs.
@@ -295,11 +299,10 @@ translation reading stays as is.
 
 ## Phase 1 fixtures
 
-The claim-030 fixture and note below are approved and committed in `bfc4b92`; they are not
-indexed yet. The claim-001 raw-count fixture (Option B2) is committed in `1357514` (shown
-below) and awaits operator approval of its wording and numbers before indexing. Both
-documents go into the corpus before baseline B, so baseline B runs on 25 documents; a
-24-document baseline would be invalidated by the second fixture immediately.
+Both fixture documents and notes below are approved, committed and indexed on the
+disposable fixture stack: claim-030 in `bfc4b92` and claim-001 in `1357514`. Baseline B was
+recorded on the 25-document corpus (next section); a 24-document baseline would have been
+invalidated by the second fixture.
 
 ### Fixture 1 — claim-030 national totals (approved, committed in `bfc4b92`)
 
@@ -416,26 +419,136 @@ unchanged; the note now cites the raw-count document:
   grade A. Shared `dataset_id: fixture-pks-dataset` marks the PKS fixtures as one dataset;
   omit it for either new document if the operator prefers a separate independent source.
 
-### Operator decisions requested
+## Baseline B (2026-12-16, 25 documents, current code)
 
-1. **Claim-001 raw-count fixture:** approve or change the wording and numbers — 600,000
-   (2015) → 900,000 (2024), +50 percent, the non-resident explanation, the rate-fell
-   sentence, BKA publisher and shared `dataset_id`?
-2. **Baseline B corpus:** confirm that baseline B runs on current code with both new
-   fixtures (25 documents), before the dual-stance and rubric changes, as Variante A. A
-   24-document baseline recorded before the claim-001 fixture would be invalidated by that
-   fixture.
+Recorded on the disposable fixture project `fs-eval-fixture`: 25 indexed documents (both
+new fixtures), code = `main` 0.11.0 + the fixture commits + the passage-concurrency fix
+`537fb4b`. No dual-stance, rubric, prompt, gate or label change. Three fresh full-pipeline
+runs (`--live --fresh`) against the fixture backend; files
+`.local/eval-baseline-b-run{1,2,3}.jsonl` (git-ignored). Run 2 had one failed case and was
+completed by a single retry (see Incidents).
 
-No further approval is needed for the claim-030 fixture, the claim-045 precision guard or
-Dual-Stance links; those decisions are recorded above. The stack and budget agreement is
-accepted; expect roughly $0.2–$0.6 for three runs and report actual spend.
+| Metric | Run 1 | Run 2 | Run 3 | Mean (sd) | Old baseline (2026-11-18) |
+| --- | --- | --- | --- | --- | --- |
+| Accuracy | 0.560 | 0.600 | 0.600 | 0.587 (0.023) | 0.640 |
+| Macro-F1 | 0.509 | 0.567 | 0.571 | 0.549 (0.035) | 0.625 |
+| `true_but_misleading` recall | 0.333 | 0.167 | 0.333 | 0.278 (0.096) | 0.333 |
+| `true_but_misleading` precision | 0.500 | 0.500 | 0.500 | 0.500 | 0.667 |
+| `partially_false` precision / recall | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
+| Gate-downgrade rate | 0.040 | 0.160 | 0.040 | 0.080 (0.069) | 0.160 |
+| Latency p50 / p95 | 37.2 / 65.5 s | 26.1 / 56.9 s | 28.0 / 41.7 s | 30.4 / 54.7 s | 16.3 / 71.2 s |
+| Cost per run | $0.087150 | $0.083404 | $0.068825 | $0.0798 | $0.0812 |
+| Failed checks | 0 | 0 after 1 retry | 0 | | 0 |
+
+The old baseline column is one run on 0.1.0 with 23 documents; it is not a controlled
+comparison against baseline B (different code and corpus). Baseline B is the comparison
+base for all later experiments.
+
+### Per-case outcomes
+
+T = true, TBM = true_but_misleading, PF = partially_false, F = false, C = contested,
+IE = insufficient_evidence, NC = not_checkable.
+
+| Case | Expected | Run 1 | Run 2 | Run 3 | Hits |
+| --- | --- | --- | --- | --- | --- |
+| claim-001 | TBM | TBM | TBM | NC | 2/3 |
+| claim-003 | TBM | T | IE | T | 0/3 |
+| claim-006 | TBM | NC | IE | NC | 0/3 |
+| claim-010 | T | T | T | T | 3/3 |
+| claim-013 | T | TBM | TBM | TBM | 0/3 |
+| claim-026 | T | T | T | T | 3/3 |
+| claim-016 | F | F | F | F | 3/3 |
+| claim-017 | F | F | F | F | 3/3 |
+| claim-032 | PF | F | F | F | 0/3 |
+| claim-044 | C | C | C | C | 3/3 |
+| claim-020 | IE | IE | IE | IE | 3/3 |
+| claim-021 | IE | IE | IE | IE | 3/3 |
+| claim-039 | IE | IE | IE | TBM | 2/3 |
+| claim-023 | NC | IE | NC | NC | 2/3 |
+| claim-024 | NC | NC | NC | NC | 3/3 |
+| claim-025 | NC | NC | NC | NC | 3/3 |
+| claim-009 | TBM | IE | IE | TBM | 1/3 |
+| claim-036 | T | T | NC | IE | 1/3 |
+| claim-045 | T | TBM | T | T | 2/3 |
+| claim-027 | TBM | TBM | IE | NC | 1/3 |
+| claim-047 | IE | C | F | F | 0/3 |
+| claim-028 | TBM | NC | NC | TBM | 1/3 |
+| claim-048 | T | T | T | T | 3/3 |
+| claim-030 | PF | F | F | F | 0/3 |
+| claim-049 | NC | IE | NC | NC | 2/3 |
+
+### What baseline B shows
+
+- **Only 13 of 25 cases returned the same verdict in all three runs.** claim-001 and
+  claim-009 flip between TBM, insufficient and not_checkable; claim-027/028/036/045/023/039/
+  049 flip too. A single run's accuracy has a standard deviation of about 0.02 here and
+  TBM recall of about 0.10; single-run differences below roughly three cases are not signal.
+- **The two new fixtures did not break the stable anchors:** claim-044 stays contested 3/3,
+  claim-010/026/048 true 3/3, claim-016/017 false 3/3, claim-020/021 insufficient 3/3,
+  claim-024/025 not_checkable 3/3.
+- **claim-001 reaches TBM in 2 of 3 runs** (run 3 not_checkable). B2 made the raw-count
+  core supportable, but the verdict is not yet stable. **claim-009** reaches TBM in 1 of 3.
+  **claim-003** is true/IE/true (never TBM); **claim-006** is NC/IE/NC (never TBM).
+- **New precision failure:** claim-013 (expected true) is predicted TBM in all three runs.
+  claim-045 is TBM in 1 of 3 and claim-039 TBM in 1 of 3; the old baseline had one
+  true→TBM case. claim-013 is consistent over-flagging and predates the claim-045 guard.
+- **Both `partially_false` cases are now `false` in all three runs** (claim-030,
+  claim-032), not insufficient. The claim-030 fixture moved it from insufficient to false:
+  verification marks the overstated 12 percent false with one refuting side, and the gate
+  accepts `false` (which needs only a refuting link). Dual-stance alone will not fix
+  030/032 unless verification also proposes `partially_false` with both sides; diagnose
+  the stored results before coding.
+- **Ripple cases:** claim-036 (cross-lingual) is correct in only 1 of 3; claim-047 is
+  C/F/F against expected insufficient (the note "only the 2015 figure exists" is already
+  loose); claim-049 and claim-023 are correct 2 of 3. No label or flag was changed.
+- Narrative gold metrics are 0.000 pattern / 0.500 layer / 0.000 missing-context over the
+  two gold cases in all runs.
+
+### Incidents
+
+1. **Concurrent passage insert (fixed).** The first baseline-B attempt lost claim-003 to
+   an `IntegrityError` on `uq_passage_version_hash`: two concurrent checks retrieved the
+   same `crime-age-curve` chunk and both inserted its passage row in their job
+   transactions; the worker log showed the insert in `runner._candidates`. The attempt was
+   discarded ($0.097450). Fixed in `537fb4b`: passage persistence is now an idempotent
+   upsert in a short transaction (`ON CONFLICT DO NOTHING`); regression test
+   `backend/tests/integration/test_passage_concurrency.py`; `test_api.py` 75 passed;
+   `make verify-fast` 398 passed. The three baseline-B runs above are after this fix.
+2. **Model output validation (run 2).** claim-013 failed with `invalid_model_output` after
+   the verifier returned `what_is_true` entries as strings instead of objects (validation
+   failed twice). I removed the failed row, resumed the run, and retried claim-013 once
+   (it returned TBM, latency 25.3 s). The original file is kept as
+   `.local/eval-baseline-b-run2-original.jsonl`; the merged run 2 file carries the retry
+   timestamp and the retry's cost share. One such failure in the 76 post-fix checks; no
+   code change for it.
+3. **Spend.** Stack usage to date: **$0.405354**, of which fixture seeding $0.065297,
+   discarded failed attempt $0.097450, and valid baseline-B runs $0.2426 (run 1 $0.087150;
+   run 2 actual $0.086649 including the failed attempt and retry, while the merged run 2
+   file reports $0.083404; run 3 $0.068825). Remaining budget: **$19.59 of $20**. The
+   disposable stack is still running on `127.0.0.1:18001`; the main stack is untouched.
+
+### Baseline B acceptance requested
+
+1. **Accept baseline B** as the reference for Phase 2 and all later experiments: three
+   runs on current code with 25 documents, means accuracy 0.587, macro-F1 0.549,
+   TBM recall 0.278, with the per-case variance above. Say if you want more baseline runs
+   before accepting.
+2. **Baseline representation.** The committed `tests/eval/predictions.baseline.jsonl` is
+   still the old 23-document file. Proposed for Phase 2: commit the three baseline-B runs
+   as the new baseline, extend offline replay to score multiple runs (confusion matrix,
+   per-flag results, per-case stability, mean/min/max) and update `docs/EVALUATION.md`
+   after acceptance. Say if you prefer one canonical run file instead.
+3. **Next:** after acceptance, Phase 2 adds those diagnostics and proposes concrete
+   acceptance thresholds (mean TBM recall over three runs above baseline B; no material
+   drop in `true` and TBM precision; no new failure on claim-030/032; gate-downgrade rate
+   not rising), then stops for your threshold confirmation.
 
 ### Risks
 
 - "Last year" is pinned to 2025 by the claim-030 fixture; baseline B runs in 2026. A 2027
   rerun would need a fixture-date or claim-text review.
-- Two added documents change retrieval rankings; baseline B must be recorded for all 25
-  cases and all comparisons go against baseline B, never the 23-document baseline.
+- Both added documents change retrieval rankings; baseline B was recorded after both, and
+  all comparisons go against baseline B, never the 23-document baseline.
 - The claim-030 document adds an English sentence on suspects not being convictions.
   claim-036's note says the decisive passage is German-only; the claim explicitly names the
   German methodology document and the baseline already linked English E2 as support, but
@@ -450,9 +563,16 @@ accepted; expect roughly $0.2–$0.6 for three runs and report actual spend.
   document mentions neither migration nor causation), claim-030 (the 50 percent suspect
   count must not become a second stance on the 12 percent national trend) and claim-045
   (the German burglary document must stay in the top six). All are checked in baseline B.
-- Baseline B will show whether verification links the raw-count document as `supports`
-  without treating the rate documents as `refutes` for claim-001. If it still produces
-  `false`, `partially_false` or a `contested` from mixed rate evidence, the fallback
-  measure-matching clarification remains a Phase 4 experiment.
-- Stored results are from older code; current extraction may change statement splits
-  before any experiment. Refresh the diagnosis from baseline B before editing rubrics.
+- Baseline B shows claim-001 TBM in 2 of 3 runs (run 3 not_checkable), so verification
+  can use the raw-count document; the instability and claim-009's 1 of 3 remain Phase 4
+  targets. If later runs let rate evidence refute the count claim or produce contested,
+  the measure-matching clarification is the fallback experiment.
+- Baseline B repeatedly marks claim-013 TBM (expected true) and both `partially_false`
+  cases false. claim-013 is a consistent precision failure; claim-030/032 need verification
+  to propose `partially_false` with both stances, not only the dual-stance validator. Both
+  are diagnosed from the baseline-B stored results before coding.
+- The run-2 `invalid_model_output` (claim-013) could recur; watch the no-verdict count in
+  later runs. The runner's schema retry already fired twice before failing.
+- Stored Phase 0 results are from older code; current extraction changes statement splits
+  (for example claim-003 is true/IE/true now). Re-diagnose from baseline-B stored results
+  before editing rubrics.
