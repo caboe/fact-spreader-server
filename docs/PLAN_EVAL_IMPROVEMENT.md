@@ -1,12 +1,13 @@
 # Plan — evaluation recall and precision improvements
 
 **Date:** 2026-12-16.
-**Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0–2
+**Status:** approved by the operator on 2026-12-16; implementation in progress. Phase 0–3
 are complete and accepted; baseline B is committed (`4fed7ce`) and the acceptance thresholds
-are confirmed. Phase 3 (dual-stance links, prompt version 3, `partially_false` for
-claim-032/claim-030) is implemented and measured: claim-032 and claim-030 reach
-`partially_false` in all three runs, gate unchanged. Phase 3 awaits operator acceptance; the
-full threshold set is not yet met and Phase 4 remains.
+are confirmed. Phase 4 is complete: configuration 2 (extraction prompt 3, verification
+prompt 5, commit `3a4f949`) meets every confirmed threshold in three runs (mean accuracy
+0.907, macro-F1 0.886, TBM recall 0.944, TBM precision 0.952, `true` and `partially_false`
+1.000/1.000, gate 0.000). Phase 5 verification is green; the new predictions await operator
+acceptance of the new baseline and the `docs/EVALUATION.md` update.
 
 ## Goal
 
@@ -42,7 +43,9 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
   thresholds proposed for operator confirmation (report, Phase 2).
 - **Acceptance thresholds confirmed (2026-12-16):** as proposed in Phase 2/report.
 - **Phase 3 (2026-12-16):** dual-stance links approved; implemented with prompt version 3;
-  gate rules unchanged.
+  gate rules unchanged. Accepted by the operator.
+- **Phase 4 (2026-12-17):** configuration 2 meets all confirmed thresholds; becomes the new
+  baseline only after operator acceptance (Phase 5).
 - Changes to the promo film (A5 wording and numbers) are **out of scope** until the operator
   decides separately.
 
@@ -242,8 +245,24 @@ For each candidate configuration:
   mean values against baseline B;
 - stop and report after each configuration; do not silently replace the baseline.
 
+**Done (2026-12-17, configuration 2; awaiting acceptance).** Two configurations were run on
+the same stack/index, three runs each. Configuration 1 (extraction prompt 2, verification
+prompt 4) gave mean accuracy 0.853, macro-F1 0.843, TBM recall 0.667 and TBM precision
+1.000, but claim-001 and claim-028 stayed 0/3. Configuration 2 (extraction prompt 3,
+verification prompt 5, commit `3a4f949`) added narrow rules for explicit conclusions and
+instruction-like input, explicit causal denial versus alternative explanations, and
+unnamed "the claim" antecedents; it meets every threshold: mean accuracy **0.907**,
+macro-F1 **0.886**, TBM recall **0.944**, TBM precision **0.952**, `true` and
+`partially_false` 1.000/1.000, gate-downgrade 0.000; claim-001/003/006/009/027/028 are each
+≥ 2/3 and claim-013/045 are 3/3. Diagnosis, tables, remaining non-threshold misses
+(claim-023, claim-039, claim-047) and spend are in the report (Phase 4). Predictions stay
+in `.local/eval-phase4-c2-run{1,2,3}.jsonl`; the committed baseline is not replaced until
+operator acceptance. `make verify-fast` (409 passed, 239 deselected) and `make verify` are
+green.
+
 **Done when:** a configuration improves `true_but_misleading` recall over baseline B
-across the repeated runs and meets the agreed precision/guardrail thresholds. `[human]`
+across the repeated runs and meets the agreed precision/guardrail thresholds. `[human]` —
+met by configuration 2; awaiting operator acceptance of the new baseline.
 
 ## Phase 5 — Verification and acceptance
 
@@ -274,9 +293,10 @@ report if experiments approach $5, and do not exceed $20. Latency per full run m
 than cost: budget time for repeated runs on the fixture stack.
 
 The $0.081 figure is the recorded 2026-11-18 baseline. Baseline B cost $0.0798 per run on
-average; the Phase 3 three-run configuration cost $0.259750. Total stack spend to date is
-$0.665102 (seed, baseline attempts, baseline-B runs, Phase 3 runs), leaving **$19.33 of the
-$20 budget**. The $5 stop threshold stands.
+average; the Phase 3 three-run configuration cost $0.259750. Phase 4 configuration 1 cost
+$0.245000 and configuration 2 cost $0.262150. Total stack spend to date is **$1.172267**
+(seed, baseline attempts, baseline-B runs, Phase 3 and Phase 4 runs), leaving **$18.83 of
+the $20 budget**. The $5 stop threshold stands.
 
 ## Progress
 
@@ -295,6 +315,11 @@ $20 budget**. The $5 stop threshold stands.
    the operator. Done. `[agent]` then `[human]`
 6. Phase 3: dual-stance links, prompt version 3 and `_validate` (id, stance) implemented;
    claim-032 and claim-030 reach `partially_false` 3/3 in three runs with the gate
-   unchanged. Done; awaiting operator acceptance. `[agent]` then `[human]`
-7. Phase 4: precision guards claim-013/045, claim-001/003/006/009 stability and TBM
-   cases 027/028, one configuration at a time. After Phase 3 acceptance. `[agent]`
+   unchanged. Done and accepted. `[agent]` then `[human]`
+7. Phase 4: configurations 1 and 2 evaluated (three runs each). Configuration 2 meets all
+   confirmed thresholds (commit `3a4f949`); results in the report. Done; awaiting operator
+   acceptance of the new baseline. `[agent]` then `[human]`
+8. Phase 5: `make verify-fast` (409 passed, 239 deselected) and `make verify` green;
+   predictions in `.local/eval-phase4-c2-run{1,2,3}.jsonl`. After acceptance: commit the
+   three runs as the new baseline, update `docs/EVALUATION.md`, re-run `make eval-recorded`.
+   `[human]`

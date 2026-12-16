@@ -1,19 +1,22 @@
 # Evaluation improvement report
 
-**Status:** Phase 1 accepted, Phase 2 diagnostics accepted, and the acceptance thresholds
-confirmed by the operator on 2026-12-16. Phase 3 is implemented and measured: dual-stance
-links and verification prompt version 3 make claim-032 and claim-030 `partially_false` in
-all three runs, with the gate rules unchanged. Phase 3 results are recorded below and await
-operator acceptance; the full threshold set is not yet met and Phase 4 remains.
+**Status:** Phase 4 is complete and configuration 2 meets every confirmed threshold:
+three runs give mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM precision
+0.952, `true` and `partially_false` precision/recall 1.000/1.000, and gate-downgrade rate
+0.000, with no failed checks. Phase 5 verification is green (`make verify`), and the new
+predictions are kept in `.local/eval-phase4-c2-run{1,2,3}.jsonl`. They have not replaced
+the committed baseline; operator acceptance of the new baseline and the `docs/EVALUATION.md`
+update remain.
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
-**Date:** 2026-12-16
+**Date:** 2026-12-17
 **Branch:** `feat/eval-improvement` (based on `main` at `309ca02`, 0.11.0)
 **Commits:** `4143817` (plan), `35bb620` (this report), `bfc4b92` (claim-030 fixture),
 `1357514` (claim-001 fixture), `6970ae2` (Phase 1 docs), `537fb4b` (passage-concurrency
 fix), `4fed7ce` (baseline-B runs, multi-run replay, EVALUATION docs), `e5db61a` (baseline B
 report), `eac5e45` (Phase 2 report/thresholds), `b2ddc20` (prompt v3, dual-stance
-validator, PROTOCOL/DECISIONS, tests)
+validator, PROTOCOL/DECISIONS, tests), `95d050c` (Phase 3 report), `3a4f949` (Phase 4
+rubrics, prompt-version recording, D161)
 
 ## Operator decisions recorded (2026-12-16)
 
@@ -37,7 +40,9 @@ validator, PROTOCOL/DECISIONS, tests)
   multiple runs with diagnostics; `docs/EVALUATION.md` updated.
 - **Acceptance thresholds (2026-12-16):** confirmed as proposed in Phase 2 below.
 - **Phase 3 (2026-12-16):** dual-stance links and the `partially_false` verification rule
-  implemented (prompt version 3); gate rules unchanged.
+  implemented (prompt version 3); gate rules unchanged. Accepted by the operator.
+- **Phase 4 (2026-12-17):** two configurations evaluated; configuration 2 meets all
+  confirmed thresholds. Awaiting operator acceptance of the new baseline (Phase 5).
 
 ## Method and limits
 
@@ -716,6 +721,122 @@ Diagnose the stored Phase 3 results before each change, then one configuration a
    handling; TBM recall mean needs these plus 006/009/001 stability.
 6. **Monitoring:** claim-016/023/049 flip in one run; claim-047 remains false 3/3; open
    label/note decisions below are unchanged.
+
+## Phase 4 — Raising TBM recall (2026-12-17)
+
+### Diagnosis from the Phase 3 stored results
+
+- **claim-013 (expected `true`, TBM 3/3):** verification imported between-group confounders
+  (age/sex composition, adjusted group differences) into a within-group age-curve claim.
+  The claim states the age at which offending peaks in every group, not a group comparison.
+- **claim-045 (expected `true`, TBM in runs 2–3):** the count claim matches E1; verification
+  flagged the residential-burglary category and generic police-recording/suspect caveats
+  (E2, the claim-030 totals document, supplied those caveats).
+- **claim-001 (TBM 1/3):** extraction sometimes made the whole claim rhetoric/narrative
+  (run 2, no checkable statement) or split off the conclusion as narrative; a passage that
+  supported the count rise and added qualifications was sometimes linked as `mixed` (no
+  supporting link → gate downgrade); S2 was linked as `refutes` from E10/E8 ("the statistics
+  cannot show that migration causes crime") and became `false`/`contested`.
+- **claim-006 (TBM 1/3):** in runs 1/3 extraction split "Lower income causes worse health"
+  from "as the income gradient in the data shows" as rhetoric/narrative; S1 was proposed
+  `insufficient_evidence` because the causal effect is not identified, although E1 supports
+  the association.
+- **claim-009 (TBM 1/3):** S2 had the TBM rationale but left `what_is_missing` empty (or
+  ungrounded) and put its points in `what_is_unverifiable`; the gate correctly downgraded.
+- **claim-003 (TBM 2/3):** run 3 kept the whole sentence as one statement and linked E1/E3
+  supports with E5 refutes from different documents, so the gate returned `contested`.
+- **claim-027/028 (TBM 1/3 each):** extraction sometimes lost the main statement (027: only
+  a narrative fragment plus parse warning) or returned no statements at all (028 in runs
+  1/3); verification demanded a named antecedent for "the claim" in S2.
+- claim-016/023/049/047 flip; claim-016 false stayed correct, claim-047 remains an open
+  label/note case.
+
+### Configuration 1 (extraction prompt 2, verification prompt 4)
+
+Changes: explicit conclusions are checkworthy `implied_conclusion` facts split from the
+observation; causal claims with a supported association become TBM; alternatives are
+context; TBM needs grounded `what_is_missing`; a materiality guard for within-group claims,
+recorded-count claims and category/translation qualifiers; prompt versions now recorded
+from module constants. Three live runs, no fixture/index change, no failed jobs.
+
+| Metric | Run 1 | Run 2 | Run 3 | Mean (min–max) | Baseline B | Phase 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Accuracy | 0.840 | 0.840 | 0.880 | 0.853 (0.840–0.880) | 0.587 | 0.707 |
+| Macro-F1 | 0.824 | 0.827 | 0.878 | 0.843 (0.824–0.878) | 0.549 | 0.745 |
+| TBM recall | 0.667 | 0.667 | 0.667 | 0.667 (0.667–0.667) | 0.278 | 0.389 |
+| TBM precision | 1.000 | 1.000 | 1.000 | 1.000 | 0.500 | 0.460 |
+| `true` precision / recall | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 0.867 / 0.667 | 1.000 / 0.722 |
+| `partially_false` precision / recall | 0.667 / 1.000 | 1.000 / 1.000 | 0.667 / 1.000 | 0.778 / 1.000 | 0.000 / 0.000 | 1.000 / 1.000 |
+| Gate-downgrade rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.080 | 0.053 |
+| Cost per run | $0.079075 | $0.086475 | $0.079450 | $0.0817 | $0.0798 | $0.0866 |
+
+All thresholds were met except **claim-001 0/3** (run 1 `partially_false`, run 2
+`contested`, run 3 `partially_false`) and **claim-028 0/3** (not_checkable, insufficient,
+not_checkable), which also broke "no TBM case below 1/3". Everything else was correct in
+all three runs except claim-023 (2 misses) and claim-047 (3 misses).
+
+### Configuration 2 (extraction prompt 3, verification prompt 5) — candidate for acceptance
+
+Added narrow rules: extraction keeps the embedded factual assertion when the input contains
+instructions and never returns an empty list for injection-like text; verification treats
+"a source says the statistics cannot show X causes Y" as refuting a claim that the
+statistics prove causation, but not a claim that raw statistics confirm a group difference
+or higher recorded offending; "the statistics confirm the claim" is evaluated from the raw
+comparison without demanding a named antecedent. Prompt versions: extract 3, verify 5
+(recorded in the stored results; config 1 had recorded extract "1" before the runner fix).
+
+| Metric | Run 1 | Run 2 | Run 3 | Mean (min–max) | Baseline B |
+| --- | --- | --- | --- | --- | --- |
+| Accuracy | 0.880 | 0.920 | 0.920 | **0.907** (0.880–0.920) | 0.587 |
+| Macro-F1 | 0.860 | 0.896 | 0.903 | **0.886** (0.860–0.903) | 0.549 |
+| TBM recall | 1.000 | 1.000 | 0.833 | **0.944** (0.833–1.000) | 0.278 |
+| TBM precision | 0.857 | 1.000 | 1.000 | **0.952** (0.857–1.000) | 0.500 |
+| `true` precision / recall | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 0.867 / 0.667 |
+| `partially_false` precision / recall | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 1.000 / 1.000 | 0.000 / 0.000 |
+| Gate-downgrade rate | 0.000 | 0.000 | 0.000 | 0.000 | 0.080 |
+| Cost per run | $0.089400 | $0.088675 | $0.084075 | $0.0874 | $0.0798 |
+| Failed checks | 0 | 0 | 0 | | |
+
+Per-case outcomes: all six TBM cases are right in at least 2/3 runs — claim-001 3/3,
+claim-003 3/3, claim-006 2/3 (run 3 not_checkable), claim-009 3/3, claim-027 3/3, claim-028
+3/3. All six `true` cases are 3/3 (claim-010, 013, 026, 036, 045, 048); both
+`partially_false` 3/3; claim-016/017 false 3/3; claim-044 contested 3/3; claim-020/021
+insufficient 3/3; claim-024/025/049 not_checkable 3/3. Remaining misses: claim-039 (run 1
+TBM, expected insufficient; 2/3), claim-023 (runs 1–2 insufficient, expected not_checkable;
+1/3), claim-047 (`contested` 3/3, expected insufficient; open label/note case).
+
+### Threshold check (confirmed Phase 2 thresholds)
+
+- **Primary:** mean TBM recall 0.944 ≥ 0.444; all runs ≥ 0.333 (min 0.833); claim-003 3/3,
+  claim-006 2/3, claim-009 3/3 and claim-001 3/3 all meet ≥ 2/3; no TBM case below 1/3.
+- **Precision/other classes:** `true` precision 1.000 ≥ 0.800 and recall 1.000 ≥ 0.667;
+  TBM precision 0.952 ≥ 0.500; accuracy 0.907 ≥ 0.587; macro-F1 0.886 ≥ 0.549; all ten
+  stable anchors 3/3; claim-013 3/3 and claim-045 3/3.
+- **Partially false:** claim-030 3/3 and claim-032 3/3.
+- **Gate/hygiene:** mean gate-downgrade rate 0.000 ≤ 0.080 (max 0.000 ≤ 0.160); no failed
+  jobs; spend reported.
+
+**Configuration 2 meets every confirmed threshold**, so Phase 4's done condition is met.
+The predictions remain experiment files in `.local/eval-phase4-c2-run{1,2,3}.jsonl`; the
+committed baseline has not been replaced. Phase 5: `make verify-fast` (409 passed, 239
+deselected) and `make verify` are green; after operator acceptance the three runs become
+the new baseline files and `docs/EVALUATION.md` is updated.
+
+### Spend
+
+Configuration 1: $0.079075 + $0.086475 + $0.079450 = **$0.245000**. Configuration 2:
+$0.089400 + $0.088675 + $0.084075 = **$0.262150**. Total fixture-stack spend to date
+**$1.172267**; remaining **$18.83 of $20**.
+
+### Remaining items after acceptance
+
+- Open label/note decisions: claim-047 (expected insufficient; 0/3), claim-036 note/flag
+  (now 3/3 true in config 2); nothing changed.
+- Non-threshold residue: claim-023 (`Immigration policy is a failure...` sometimes extracted
+  as fact → insufficient), claim-039 (one TBM on an insufficient case), claim-006's run-3
+  not_checkable flake.
+- After acceptance: commit the three config-2 runs as the new baseline, update
+  `docs/EVALUATION.md` and the plan, and re-run `make eval-recorded`.
 
 ## Open label/note decisions (not part of the thresholds)
 
