@@ -219,6 +219,30 @@ def test_an_insufficient_proposal_without_a_qualifying_contradiction_stays_insuf
         assert decision.contradiction is None
 
 
+def test_partially_false_with_one_source_supporting_and_refuting_parts_is_not_contested() -> None:
+    """One passage may support one material part and refute another (partially_false).
+
+    Dual-stance links for the same evidence id satisfy the partially_false gate; because the
+    support and refutation come from the same source, they are not a contradiction between
+    documents and the gate does not turn the statement into contested.
+    """
+    evidence = {"E1": make_evidence("E1")}
+    decision = gate_statement(
+        proposal(
+            Verdict.PARTIALLY_FALSE,
+            links=[("E1", "supports"), ("E1", "refutes")],
+        ),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(),
+    )
+    assert decision.verdict is Verdict.PARTIALLY_FALSE
+    assert decision.contradiction is None
+    assert decision.gate.independent_sources == 1
+    assert not decision.gate.downgraded
+
+
 def test_a_not_checkable_proposal_is_never_contested() -> None:
     evidence = {"E1": make_evidence("E1"), "E2": make_evidence("E2")}
     decision = gate_statement(

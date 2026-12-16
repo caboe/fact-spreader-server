@@ -3351,3 +3351,28 @@ for narratives but extracted none echoes false, because the result has no framin
 the layer and the plan keeps this change migration-free); a hidden copy in the pipeline
 JSONB (a second source of truth that can drift); reading the request payload from the job
 (redacted by retention).
+
+## D160 — One source may support one part and refute another (partially_false)
+
+**What:** Verification may emit one `supports` and one `refutes` link for the same evidence
+id when a single passage supports one material part of a statement and refutes another
+(for example a rise exists but not by the stated magnitude, or a measured trend holds for
+one indicator but not all). `verification._validate` keeps the first link per
+`(evidence_id, stance)` instead of the first per evidence id; the verification prompt
+(version 3) asks for `partially_false` in that case and reserves `false` for a wholly
+contradicted core. The gate is unchanged: a same-document support/refute pair is mixed
+evidence, not a contradiction, and the existing `partially_false` rule sees both sides.
+
+**Why:** Baseline B returned `false` for claim-030 and claim-032 in all three runs even
+though verification recorded the supported part in `what_is_true`; the model treated the
+whole statement as contradicted and linked its single passage only as `refutes`. The gate
+cannot accept `partially_false` without both sides, and the old validator would have
+dropped a second stance for the same id. Splitting the claim in extraction would produce
+fragments with awkward spans; no new fixture is needed because the decisive passage
+already contains both parts.
+
+**Rejected:** changing the gate to accept `mixed` as both sides (a gate-rule change without
+human confirmation and a conflation of evidence conflict with partial truth); splitting
+claim-032/claim-030 in extraction (fragments, span and scope problems); adding a fixture
+for claim-032 (the existing passage is decisive). The operator approved dual-stance links
+on 2026-12-16 with the gate rule unchanged.

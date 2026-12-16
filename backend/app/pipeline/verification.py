@@ -24,7 +24,7 @@ from app.services.templates import no_matching_rationale
 
 logger = logging.getLogger(__name__)
 
-VERIFICATION_PROMPT_VERSION = "2"
+VERIFICATION_PROMPT_VERSION = "3"
 _LANGUAGE_NAMES = {
     "en": "English",
     "de": "German",
@@ -152,10 +152,21 @@ Hard rules:
   age, sex, socioeconomic status, reporting or the suspect/conviction distinction changes
   the conclusion, return "true_but_misleading": mark the raw source "supports", the
   qualifying sources "context", and put the qualifications in "what_is_missing".
-- "refutes" means the evidence contradicts the empirical core itself, not that it explains
-  or qualifies it. An adjusted estimate that is smaller than the raw estimate does not
-  refute the raw statistic; it supplies missing context. Do not turn a context problem
+- "refutes" means the evidence contradicts a material part of the statement, not that it
+  explains or qualifies it. An adjusted estimate that is smaller than the raw estimate does
+  not refute the raw statistic; it supplies missing context. Do not turn a context problem
   into "partially_false".
+- Use "partially_false" only when the statement itself contains a material part the
+  evidence supports and a material part it contradicts: for example a rise is supported
+  but the stated magnitude is wrong, a trend holds for one measured item but not all, or a
+  universal qualifier fails while the core observation holds. Emit separate links:
+  "supports" for the supported part and "refutes" for the contradicted part. If one
+  passage does both, add two links for the same evidence id, one "supports" and one
+  "refutes"; the code accepts both stances for one id.
+- Use "false" when the evidence contradicts the statement's empirical core as a whole; do
+  not count background evidence as a supported material part of the statement. Do not
+  return "false" merely because a universal qualifier ("every", "all") or a number in an
+  otherwise supported statement fails.
 - If the evidence cannot settle the statement, use "insufficient_evidence". Do not guess.
 - Do not return "contested"; the code detects contradictions from your stance links.
 - A quote is verified only with its original context. If the context is absent, say so.
@@ -282,10 +293,14 @@ def _validate(
         )
 
     links: list[_EvidenceLinkOut] = []
-    seen: set[str] = set()
+    # One evidence id may carry one supports and one refutes link: a single passage can
+    # support one material part of a statement and refute another (partially_false). Keep
+    # the first link per (id, stance); a repeated id with the same stance is dropped.
+    seen: set[tuple[str, str]] = set()
     for link in output.evidence:
-        if link.id not in seen:
-            seen.add(link.id)
+        key = (link.id, link.stance)
+        if key not in seen:
+            seen.add(key)
             link.addresses_confounders = [
                 value for value in link.addresses_confounders if value in confounder_ids
             ]

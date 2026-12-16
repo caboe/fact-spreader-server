@@ -216,7 +216,10 @@ verification/audit call, never delegated to a model:
    `gate.reason = missing_context_unsupported`.
 5. **`partially_false`.** The accurate part and the false part are gated separately; if
    either lacks a qualifying source, the statement becomes `insufficient_evidence` with
-   the reason for the failing part.
+   the reason for the failing part. One source may supply both sides: verification emits
+   one `supports` and one `refutes` link for the same evidence id when one passage
+   supports one material part of the statement and refutes another. Such a same-source
+   pair satisfies this rule and is not a contradiction under rule 7.
 6. **`false`.** Needs a qualifying source with stance `refutes`.
 7. **Contradiction.** If the qualifying set contains at least one `supports` and at least
    one `refutes` link:
@@ -227,7 +230,9 @@ verification/audit call, never delegated to a model:
      the newest source is decisive and the older side is presented as historical context.
      No `contradictions` record is created.
    `contested` requires qualifying evidence on both sides. If one side is not qualifying,
-   it cannot create a contradiction; the qualifying side decides.
+   it cannot create a contradiction; the qualifying side decides. Support and refutation
+   from the same source (same `independence_key`) are mixed evidence, not a contradiction
+   between documents; only different independent sources create `contested`.
    The rule applies whatever verdict the model proposed, including
    `insufficient_evidence`: a proposal that links qualifying `supports` and `refutes`
    sources over overlapping or unknown time scopes becomes `contested`. Only
@@ -489,6 +494,9 @@ result relying on an unchecked description carries `relies_on_figure_description
 - `gate.reason`: `null`, `no_qualifying_source`, `source_below_min_quality`,
   `missing_context_unsupported`, `audit_incomplete`, `stale_evidence`,
   `quote_context_unavailable`.
+- `evidence_links` may contain two entries with the same `evidence_id` when their stances
+  differ (one `supports`, one `refutes`) for a `partially_false` statement; links are
+  unique per `(evidence_id, stance)`.
 - For `contested`, the statement also appears in the result's `contradictions` list.
 
 ### 3.5 `FactCheckResult` (the substance)
