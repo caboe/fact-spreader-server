@@ -49,9 +49,9 @@ other verdict classes from regressing. The evaluation set stays at 25 cases.
 - **Baseline C accepted (2026-12-17):** committed as
   `tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`; default `make eval-recorded`
   and `docs/EVALUATION.md` follow it. Baseline B is kept as the previous comparison base.
-- **Promo film (2026-12-17):** the operator approved updating Cut A (mechanism framing,
-  first-name introduction, Baseline C / optimization numbers) on the separate
-  `feat/promo-prototype` branch; Cut B remains deferred.
+- **Promo film (2026-12-17):** Cut A was updated (mechanism framing, first-name
+  introduction, Baseline C / optimization numbers) and rendered on the separate
+  `feat/promo-prototype` branch (commit `c292579`); Cut B remains deferred.
 
 ## Baselines
 
@@ -296,8 +296,9 @@ defaults to them.
 
 ## Out of scope / deferred
 
-- Promo-film Cut B (B1–B7) remains deferred; Cut A is being updated separately on
-  `feat/promo-prototype` (mechanism framing, first-name introduction, Baseline C figures).
+- Promo-film Cut B (B1–B7) remains deferred; Cut A was updated on
+  `feat/promo-prototype` (`c292579`: mechanism framing, first-name introduction,
+  Baseline C figures).
 - Any change to the 25-case count.
 - Any further fixture document beyond the two approved for Phase 1 (claim-030 totals,
   claim-001 raw counts), unless Phase 0/3 proves the current corpus has no solution for a
