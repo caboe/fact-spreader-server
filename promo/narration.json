@@ -1,5 +1,5 @@
 {
-  "_comment": "Voice-over text per scene clip for Cut A. Updated 2026-12-17: first-name-only introduction, approved-corpus / newer-studies framing, and the Baseline C optimization numbers in A5. The spoken name is Carsten; the full name stays on screen and in credits.",
+  "_comment": "Voice-over text per scene clip for Cut A and Cut B. Updated 2026-12-17: Cut A v2 plus Cut B (users and institutions), built from the same recorded climate example.",
   "clips": [
     {
       "id": "A1",
@@ -35,6 +35,41 @@
       "id": "A7",
       "scene": "Close",
       "text": "A model on its own answers from memory. It cannot know the study that appeared after its training. Fact Spreader retrieves approved, current sources, binds every claim to evidence, and lets code decide. That system is what I build. Interested in a walkthrough or access? Get in touch."
+    },
+    {
+      "id": "B1",
+      "scene": "Hook",
+      "text": "Some of the most convincing misinformation starts with a true sentence."
+    },
+    {
+      "id": "B2",
+      "scene": "The claim",
+      "text": "'The climate has always changed. So today's warming can't be caused by humans.' It sounds reasonable. Is it?"
+    },
+    {
+      "id": "B3",
+      "scene": "The check",
+      "text": "Fact Spreader checks each statement on its own — against the current sources your organisation has approved, not against what a model happens to remember. That can include newer studies the model has never seen. The first holds, but it is misleading: Earth's climate has changed throughout its history. The second is false: the IPCC finds that human influence has warmed the planet. Past natural changes don't rule out a human cause today. Overall: partially false. Every point is cited."
+    },
+    {
+      "id": "B4",
+      "scene": "Trust",
+      "text": "If your sources don't cover a claim, it says so. If they contradict each other, it says that too. The verdict follows fixed rules — it is not a language model's guess. And every change to the checking logic is measured against the same labelled test set before it ships."
+    },
+    {
+      "id": "B5",
+      "scene": "Tone",
+      "text": "The same findings can be written for analysts, for heated discussions, or in plain words. The facts never change with the tone."
+    },
+    {
+      "id": "B6",
+      "scene": "For institutions",
+      "text": "Your editors decide what enters the knowledge base. When they approve a new study, it can be used right away — no model retraining. You host it yourself, choose your own models, set budgets, and can share approved collections with partner organisations. It's open source."
+    },
+    {
+      "id": "B7",
+      "scene": "Call to action",
+      "text": "Fact Spreader. Check what a claim says, and what it implies. It also works through tools like the browser extension, right where the claim appears. Interested in a walkthrough or access? Get in touch."
     }
   ]
 }

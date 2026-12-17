@@ -10,6 +10,7 @@ import {A4Decides} from './scenes/A4Decides';
 import {A5Evaluation} from './scenes/A5Evaluation';
 import {A6Architecture} from './scenes/A6Architecture';
 import {A7Close} from './scenes/A7Close';
+import {B1Hook, B2Claim, B3Check, B4Trust, B5Tone, B6Institutions, B7Close} from './scenes/CutB';
 import {MusicBed} from './components/MusicBed';
 import {sceneDurationMs, type VoiceClip} from './timing';
 
@@ -32,9 +33,17 @@ const SCENE_COMPONENTS: Record<string, React.FC> = {
   A5: A5Evaluation,
   A6: A6Architecture,
   A7: A7Close,
+  B1: B1Hook,
+  B2: B2Claim,
+  B3: B3Check,
+  B4: B4Trust,
+  B5: B5Tone,
+  B6: B6Institutions,
+  B7: B7Close,
 };
 
 const SCENE_IDS = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+const B_SCENE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'];
 const GAP_FRAMES = msToFrames(GAP_MS);
 
 const totalFrames = (ids: string[]): number =>
@@ -63,8 +72,9 @@ export const RemotionRoot: React.FC = () => {
   return (
     <>
       <Composition id="CutA" component={() => <MultiScene ids={SCENE_IDS} withMusic />} durationInFrames={totalFrames(SCENE_IDS)} fps={FPS} width={1920} height={1080} />
+      <Composition id="CutB" component={() => <MultiScene ids={B_SCENE_IDS} withMusic />} durationInFrames={totalFrames(B_SCENE_IDS)} fps={FPS} width={1920} height={1080} />
       <Composition id="Prototype" component={() => <MultiScene ids={['A1', 'A4']} withMusic />} durationInFrames={totalFrames(['A1', 'A4'])} fps={FPS} width={1920} height={1080} />
-      {SCENE_IDS.map((id) => {
+      {[...SCENE_IDS, ...B_SCENE_IDS].map((id) => {
         const Component = SCENE_COMPONENTS[id];
         return (
           <Composition key={id} id={`${id}-Scene`} component={Component} durationInFrames={framesOf(id)} fps={FPS} width={1920} height={1080} />

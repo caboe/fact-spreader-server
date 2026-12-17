@@ -162,71 +162,100 @@ after its training. Fact Spreader retrieves approved, current sources, binds eve
 evidence, and lets code decide. That system is what I build. Interested in a walkthrough or
 access? Get in touch."
 
-## Cut B: users and institutions (about 1:35, about 230 words)
+## Cut B: users and institutions (about 1:51, about 260 words)
 
 Goal: make the problem tangible, build trust, and show the control an organisation keeps.
-No technical terms.
+No technical terms. Built 2026-12-17; uses the recorded climate result and the saved UI
+snapshots in `promo/public/ui/` (statement cards and evidence are rendered from the real
+result; B3/B6 show saved current-UI screenshots, to be refreshed only if the UI changes).
 
-### B1 · Hook (0:00–0:08)
+### B1 · Hook (0:00–0:05)
 
-**Picture:** a feed scrolls fast and stops at one post.
+**Picture:** a staged feed scrolls past two muted posts and stops on a highlighted post.
+The first sentence lights up as accurate; the rest of the claim follows. A small note says
+it is a feed illustration, not a real post.
 
 **VO:** "Some of the most convincing misinformation starts with a true sentence."
 
-### B2 · The claim (0:08–0:20)
+### B2 · The claim (0:06–0:14)
 
-**Picture:** the post, large; a faint temperature curve over Earth's history in the
-background.
+**Picture:** the post, large, as a neutral card; a faint illustrative temperature curve
+over Earth's history draws in behind it. "Checked in German; shown in English
+translation." sits below the claim.
 
 **VO:** "'The climate has always changed. So today's warming can't be caused by humans.' It
 sounds reasonable. Is it?"
 
-### B3 · The check (0:20–0:50)
+### B3 · The check (0:14–0:48)
 
-**Picture:** real UI excerpts, recorded with Playwright, cropped and zoomed. Both statements
-appear as cards with their own verdict, then the overall verdict "Partially false". A click
-on a citation opens the evidence.
+**Picture:** statement cards from the recorded result, each with its verdict
+(`true_but_misleading`, `false`), a highlighted "from the evidence" line ("Past natural
+changes don't rule out a human cause today"), and the overall verdict "partially false".
+The right column says "Where the answer comes from": approved corpus, current sources,
+"not model memory", a note that newer studies can be approved without retraining the
+model, the four dpa evidence rows from the recorded report, and the approved Science
+Feedback review as a reviewed source (source grade B, CC BY-NC-SA 4.0; credited on
+screen). A saved evidence-card UI screenshot appears with "Every point is cited".
 
-**VO:** "Fact Spreader checks each statement on its own, against sources your organisation
-has approved. The first holds, but it is misleading: Earth's climate has changed throughout
-its history. The second is false: the IPCC finds that human influence has warmed the planet. Past natural
-changes don't rule out a human cause today. Overall: partially false. Every point is
-cited."
+**VO:** "Fact Spreader checks each statement on its own — against the current sources your
+organisation has approved, not against what a model happens to remember. That can include
+newer studies the model has never seen. The first holds, but it is misleading: Earth's
+climate has changed throughout its history. The second is false: the IPCC finds that human
+influence has warmed the planet. Past natural changes don't rule out a human cause today.
+Overall: partially false. Every point is cited."
 
-⚠ Say "Past natural changes don't rule out a human cause today" only if the real report
-contains this point as rationale or missing context; otherwise cut it.
+"Past natural changes don't rule out a human cause today" is supported by the recorded
+report's dpa context (E6) and by the Science Feedback review uploaded to the live corpus on
+2026-12-17: `doc_01MA1VK1R4PHYB61W6EX34T03E` (John Doherty, Science Feedback, 2023-01-23,
+CC BY-NC-SA 4.0, approved at B, `redistribution: excerpts_only`). A fresh English check
+(`fc_01MA1VPMA9D23MGJESD0M74J38`) cites it as E1. Credit: John Doherty / Science Feedback,
+CC BY-NC-SA 4.0.
 
-### B4 · Trust (0:50–1:02)
+### B4 · Trust (0:48–1:08)
 
-**Picture:** two short counter-examples from real checks: "Insufficient evidence" and
-"Contested" with two sources side by side.
+**Picture:** two large cards for the non-simple outcomes: *insufficient evidence* ("Your
+sources don't cover it.") and *contested* ("Your sources disagree."). Below: "Follows fixed
+rules — not a model's guess", an evidence → gate → verdict strip with a struck-through
+"model guess", and "Every change is measured before it ships" (same labelled test set,
+three runs, fixed gate rules).
 
 **VO:** "If your sources don't cover a claim, it says so. If they contradict each other, it
-says that too. The verdict follows fixed rules. It is not a language model's guess."
+says that too. The verdict follows fixed rules — it is not a language model's guess. And
+every change to the checking logic is measured against the same labelled test set before
+it ships."
 
-### B5 · Tone (1:02–1:12)
+### B5 · Tone (1:08–1:17)
 
-**Picture:** the same findings in three cards for Analyst, Mediator and Straight-Talker; the
-verdict block stays identical in all three.
+**Picture:** three cards for Analyst, Mediator and Straight-Talker; each shows a different
+voice and the identical `partially false` verdict block with the same evidence. A banner
+says: "Tone changes. The facts never do."
 
 **VO:** "The same findings can be written for analysts, for heated discussions, or in plain
 words. The facts never change with the tone."
 
-### B6 · For institutions (1:12–1:27)
+### B6 · For institutions (1:17–1:36)
 
-**Picture:** icons for editorial approval, own server, model choice, budget, a partner
-network and "Open source · AGPL".
+**Picture:** a saved screenshot of the current editorial queue (rotated card) beside: "Your
+editors decide what enters the knowledge base"; "New study? Approved? It can be used right
+away — no model retraining" (approve → index → next check cites it); chips for Self-hosted,
+Your own models, Budgets, Partner sharing; an instance ↔ partner instance card; and
+"Open source · AGPL-3.0".
 
-**VO:** "Your editors decide what enters the knowledge base. You host it yourself, choose
-your own models, set budgets, and can share approved collections with partner
-organisations. It's open source."
+**VO:** "Your editors decide what enters the knowledge base. When they approve a new study,
+it can be used right away — no model retraining. You host it yourself, choose your own
+models, set budgets, and can share approved collections with partner organisations. It's
+open source."
 
-### B7 · Call to action (1:27–1:35)
+### B7 · Call to action (1:37–1:51)
 
-**Picture:** logo, GitHub and LinkedIn, and "Walkthrough and access on request — get in
-touch."; small below: "Browser extension in development".
+**Picture:** logo and tagline "Check what a claim says, and what it implies."; a row with
+"Fact Spreader — web app & API" and "Browser extension — right where the claim appears"
+linked by "also works with"; Carsten Böttcher, role, GitHub/LinkedIn cards, the access
+pill, and the music credit. No "in development" label: the extension is tested and works
+with Fact Spreader.
 
-**VO:** "Fact Spreader. Check what a claim says, and what it implies. Interested in a
+**VO:** "Fact Spreader. Check what a claim says, and what it implies. It also works through
+tools like the browser extension, right where the claim appears. Interested in a
 walkthrough or access? Get in touch."
 
 ## Production notes
@@ -249,4 +278,7 @@ walkthrough or access? Get in touch."
 1. English corpus documents for the English claim (so the check itself returns
    `partially_false`).
 2. Evaluation case for the climate claim, labelled against the fixture corpus.
-3. Final voice choice (prototype uses George on the free plan) and cut B (B1–B7).
+3. Refresh the two saved UI screenshots in `promo/public/ui/` when new captures of the
+   climate report are available, then re-render Cut B. The current snapshots are saved
+   handbook assets (`report-evidence.png`, `editorial-overview.png`).
+4. Final voice choice (prototype and current cuts use George on the free plan).

@@ -14,7 +14,16 @@ the first name only (the full name stays on screen and in the credits), makes th
 approved-corpus / newer-studies argument explicit, and replaces the old A5 with the
 measured Baseline B to Baseline C optimization story. The previous cut is kept as
 `out/cut-a-v1-2026-12-15.mp4`. The earlier two-scene prototype (A1 + A4) is kept as the
-`Prototype` composition. Cut B (B1-B7) is not yet built.
+`Prototype` composition.
+
+Cut B (B1-B7, users and institutions) is built: about 1:51 in English, rendered with
+ElevenLabs narration, the same music bed and burned-in captions. It uses the same
+recorded climate example; B3 also names the approved Science Feedback review added to
+the live corpus on 2026-12-17, B4 adds the "measured before it ships" point, B6 says that
+a newly approved study can be used without retraining a model, and B7 replaces the old
+"browser extension in development" label with a spoken sentence and card for the browser
+extension (tested by the operator). B3/B6 use currently saved UI screenshots (see
+"Screenshots" below); no new UI capture was made for this cut.
 
 ## Setup
 
@@ -63,6 +72,18 @@ corpus (statement 1 `insufficient_evidence`, statement 2 `false`). English corpu
 documents about past climate changes and attribution are still needed before the English
 claim itself can be shown with `partially_false`.
 
+A Science Feedback review was added to the live corpus on 2026-12-17 as the evidence for
+the "past natural changes don't rule out a human cause today" point:
+`doc_01MA1VK1R4PHYB61W6EX34T03E`, "Pre-human changes in climate do not negate contemporary
+human influence on modern warming" by John Doherty, Science Feedback, 2023-01-23,
+CC BY-NC-SA 4.0. It was approved at source grade B (document override; the publisher list
+has no entry yet) with `redistribution: excerpts_only`, indexed, and a fresh English check
+(`fc_01MA1VPMA9D23MGJESD0M74J38`, overall `false`) cites it as E1. The recorded German
+result used by Cut A/B (`fc_01M9X1PB3PRS1N9CJXTVHXTGAC`) predates this upload; a re-check
+of the German original on 2026-12-17 was `not_checkable` because extraction classified it
+as narrative. Cut B names the review as a reviewed source in the approved corpus
+(credit on screen and in the description) alongside the recorded report's dpa evidence.
+
 ## Voice
 
 ```bash
@@ -85,26 +106,47 @@ voices that were tested.
 A2 deliberately speaks only "Hi, I'm Carsten"; the TTS voice mispronounces the surname.
 The full name `Carsten Böttcher` is rendered on screen in A2 and A7 and in the link cards,
 so attribution stays complete while the spoken introduction stays natural and easy to
-reuse for a future colleague. Only A2, A3, A5 and A7 were regenerated on 2026-12-17:
+reuse for a future colleague. A2, A3, A5, A7 and the seven Cut B clips (B1-B7) were
+generated on 2026-12-17:
 
 ```bash
 python3 scripts/tts.py --clips A2,A3,A5,A7
+python3 scripts/tts.py --clips B1,B2,B3,B4,B5,B6,B7
 ```
+
+Cut B's end card carries the full name `Carsten Böttcher`; the voice is the same George
+voice and does not introduce a narrator. The music credit is shown on the B7 end card.
+
+## Screenshots
+
+Cut B uses saved UI snapshots; no new capture was taken for this cut:
+
+- `public/ui/evidence-card.png` ← `handbook/content/assets/report-evidence.png`
+- `public/ui/editorial-queue.png` ← `handbook/content/assets/editorial-overview.png`
+
+The exact claims in those snapshots differ from the climate example (they are current
+UI snapshots from the handbook). When fresh screenshots of the climate report are
+available, replace the two files and re-render Cut B; the scenes read them through
+`staticFile`. The statement cards, evidence list, overall verdict and all numbers are
+rendered from the recorded result and committed metrics, not from the screenshots.
 
 ## Preview and render
 
 ```bash
 npx remotion studio src/index.ts
 npx remotion render src/index.ts CutA out/cut-a.mp4
+npx remotion render src/index.ts CutB out/cut-b.mp4
 npx remotion render src/index.ts Prototype out/prototype.mp4
 npx remotion still src/index.ts A1-Scene out/a1.png --frame=410
 ```
 
-Compositions: `CutA` (A1-A7 with music), `Prototype` (A1 + A4 with music), and one
-`<id>-Scene` composition per scene (`A1-Scene` to `A7-Scene`).
+Compositions: `CutA` (A1-A7 with music), `CutB` (B1-B7 with music), `Prototype`
+(A1 + A4 with music), and one `<id>-Scene` composition per scene (`A1-Scene` to
+`A7-Scene`, `B1-Scene` to `B7-Scene`).
 
 ## Music
 
 `public/music/deliberate-thought.mp3` is "Deliberate Thought" by Kevin MacLeod
 (incompetech.com), CC BY 4.0. See `public/music/CREDITS.md`. The attribution must appear
-in the description or end credits of every published cut.
+in the description or end credits of every published cut; Cut B shows it on the B7 end
+card, Cut A relies on the description.
