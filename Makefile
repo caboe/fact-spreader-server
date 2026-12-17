@@ -19,9 +19,9 @@ WEB := web
 SITE := site
 API_KEY_FILE := .local/api-key
 EVAL_API_KEY_FILE ?= .local/eval-api-key
-EVAL_PREDICTIONS ?= ../tests/eval/predictions.baseline-2026-12-16-run1.jsonl \
-	../tests/eval/predictions.baseline-2026-12-16-run2.jsonl \
-	../tests/eval/predictions.baseline-2026-12-16-run3.jsonl
+EVAL_PREDICTIONS ?= ../tests/eval/predictions.baseline-2026-12-17-run1.jsonl \
+	../tests/eval/predictions.baseline-2026-12-17-run2.jsonl \
+	../tests/eval/predictions.baseline-2026-12-17-run3.jsonl
 EVAL_OUT ?= ../.local/eval-live.jsonl
 # Narrow a test run while iterating, e.g. PYTEST_ARGS="tests/unit/test_gate.py -k stale"
 # or PYTEST_ARGS=--lf; E2E_ARGS="tests/e2e/check.spec.ts". Empty means the whole suite.

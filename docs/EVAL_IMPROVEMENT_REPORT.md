@@ -1,12 +1,13 @@
 # Evaluation improvement report
 
-**Status:** Phase 4 is complete and configuration 2 meets every confirmed threshold:
-three runs give mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM precision
-0.952, `true` and `partially_false` precision/recall 1.000/1.000, and gate-downgrade rate
-0.000, with no failed checks. Phase 5 verification is green (`make verify`), and the new
-predictions are kept in `.local/eval-phase4-c2-run{1,2,3}.jsonl`. They have not replaced
-the committed baseline; operator acceptance of the new baseline and the `docs/EVALUATION.md`
-update remain.
+**Status:** Phase 4 is complete and accepted. Configuration 2 met every confirmed
+threshold: three runs give mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM
+precision 0.952, `true` and `partially_false` precision/recall 1.000/1.000, and
+gate-downgrade rate 0.000, with no failed checks. The operator accepted the runs on
+2026-12-17; they are committed as **Baseline C**
+(`tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`), the default
+`make eval-recorded` replays them, and `docs/EVALUATION.md` is updated. Phase 5 is
+complete (verification green; baseline adopted).
 
 **Plan:** `docs/PLAN_EVAL_IMPROVEMENT.md`
 **Date:** 2026-12-17
@@ -41,8 +42,11 @@ rubrics, prompt-version recording, D161)
 - **Acceptance thresholds (2026-12-16):** confirmed as proposed in Phase 2 below.
 - **Phase 3 (2026-12-16):** dual-stance links and the `partially_false` verification rule
   implemented (prompt version 3); gate rules unchanged. Accepted by the operator.
-- **Phase 4 (2026-12-17):** two configurations evaluated; configuration 2 meets all
-  confirmed thresholds. Awaiting operator acceptance of the new baseline (Phase 5).
+- **Phase 4 (2026-12-17):** two configurations evaluated; configuration 2 met all
+  confirmed thresholds. Accepted by the operator.
+- **Baseline C accepted (2026-12-17):** the three configuration-2 runs were adopted as
+  `tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`; `make eval-recorded`
+  defaults to them and `docs/EVALUATION.md` records Baseline C.
 
 ## Method and limits
 
@@ -775,7 +779,7 @@ All thresholds were met except **claim-001 0/3** (run 1 `partially_false`, run 2
 not_checkable), which also broke "no TBM case below 1/3". Everything else was correct in
 all three runs except claim-023 (2 misses) and claim-047 (3 misses).
 
-### Configuration 2 (extraction prompt 3, verification prompt 5) — candidate for acceptance
+### Configuration 2 (extraction prompt 3, verification prompt 5) — accepted baseline (Baseline C)
 
 Added narrow rules: extraction keeps the embedded factual assertion when the input contains
 instructions and never returns an empty list for injection-like text; verification treats
@@ -817,10 +821,11 @@ TBM, expected insufficient; 2/3), claim-023 (runs 1–2 insufficient, expected n
   jobs; spend reported.
 
 **Configuration 2 meets every confirmed threshold**, so Phase 4's done condition is met.
-The predictions remain experiment files in `.local/eval-phase4-c2-run{1,2,3}.jsonl`; the
-committed baseline has not been replaced. Phase 5: `make verify-fast` (409 passed, 239
-deselected) and `make verify` are green; after operator acceptance the three runs become
-the new baseline files and `docs/EVALUATION.md` is updated.
+The operator accepted the runs on 2026-12-17. They are committed as Baseline C in
+`tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`; `make eval-recorded`
+defaults to those three files, reproduces the numbers above, and `docs/EVALUATION.md`
+records Baseline C as the current baseline. Phase 5 verification: `make verify-fast` (409
+passed, 239 deselected) and `make verify` are green.
 
 ### Spend
 
@@ -835,8 +840,9 @@ $0.089400 + $0.088675 + $0.084075 = **$0.262150**. Total fixture-stack spend to 
 - Non-threshold residue: claim-023 (`Immigration policy is a failure...` sometimes extracted
   as fact → insufficient), claim-039 (one TBM on an insufficient case), claim-006's run-3
   not_checkable flake.
-- After acceptance: commit the three config-2 runs as the new baseline, update
-  `docs/EVALUATION.md` and the plan, and re-run `make eval-recorded`.
+- Done on 2026-12-17: the three config-2 runs were committed as Baseline C,
+  `docs/EVALUATION.md` and the plan were updated, and `make eval-recorded` was re-run
+  against the committed files.
 
 ## Open label/note decisions (not part of the thresholds)
 
