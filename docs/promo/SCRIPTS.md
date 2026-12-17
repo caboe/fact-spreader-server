@@ -1,6 +1,8 @@
 # Promo film scripts
 
-**Status:** Cut A (A1–A7) is implemented under `promo/` and rendered in English. Cut B is still a script.
+**Status:** Cut A (A1–A7) is implemented under `promo/` and rendered in English; updated
+2026-12-17 with the first-name-only voice introduction, the approved-corpus / newer-studies
+framing, and the Baseline B → Baseline C evaluation story. Cut B is still a script.
 **Language:** English first; other languages follow from the same script.
 **Voice:** text-to-speech, one voice for both cuts; captions are generated from this script and burned in.
 
@@ -39,21 +41,23 @@ and checked. The film shows only what a real check returns.
    for example "Climate changed before, so this is natural too."
 3. **Narration matches the report.** Every narrated sentence that describes the report must
    be backed by the real report. Lines marked ⚠ depend on this.
-4. **Evaluation case (optional for A5).** A5 does not claim that the climate post is in the
-   evaluation set. To add it, label a case in `tests/eval/claims.jsonl` against
-   `tests/fixtures/corpus` (not the live corpus), run `make eval-check` and
-   `make eval-recorded`; only then can A5 mention it as one of its cases. The numbers in A5
-   are the Phase 9 baseline (`docs/PHASE_9_REPORT.md`); if the current baseline differs, the
-   narration follows the numbers, not the other way round.
+4. **Evaluation figures in A5.** A5 reports the committed Baseline B (2026-12-16) and
+   Baseline C (2026-12-17) runs on the same 25 labelled fixture cases: accuracy
+   0.587 → 0.907, TBM recall 0.278 → 0.944, TBM precision 0.500 → 0.952, gate-downgrade
+   0.080 → 0.000, 10 → 21 cases right in all three runs, about $0.0035 per check. The values
+   come from `make eval-recorded` via `promo/scripts/export_metrics.py`, not from this
+   script. A5 does not claim that the climate post is in the evaluation set; do not add
+   "this post is one of its cases" until the claim is a labelled case.
 5. **No extension on screen as if it existed.** The feed in the opening scenes is staged; the
    browser extension is shown only as "in development".
 
-## Cut A: technical, job application (about 2:35, about 380 words)
+## Cut A: technical, job application (about 3:02, about 415 words)
 
 Goal: show understanding of RAG, judgement about where a language model must not decide,
-measurement instead of demos, and the ability to design a complete system.
+measurement instead of demos, the system that makes an answer more grounded than asking a
+model directly, and the ability to design and continuously improve a complete system.
 
-### A1 · Hook (0:00–0:15)
+### A1 · Hook (0:00–0:16)
 
 **Picture:** a neutral, invented feed. The post comes into focus. Sentence 1 gets a green
 underline, then switches to amber at "misleading"; sentence 2 gets a red underline; the
@@ -63,32 +67,37 @@ word "So" flashes briefly. A small note says the check was run on the German ori
 first sentence holds, but it is misleading. The second is false. A fact-checker that rates
 the post as a whole gets it wrong either way."
 
-### A2 · Title (0:15–0:25)
+### A2 · Title (0:17–0:24)
 
 **Picture:** logo and wordmark; below: "A RAG system for checking what claims say and what
-they imply." Name: Carsten Böttcher, role: "AI Engineer · RAG & LLM systems".
+they imply." Name on screen: **Carsten Böttcher**, role: "AI Engineer · RAG & LLM systems".
 
-**VO:** "I'm Carsten Böttcher. I designed and built Fact Spreader, a retrieval-augmented
+**VO:** "Hi, I'm Carsten. I designed and built Fact Spreader, a retrieval-augmented
 fact-checking system."
 
-### A3 · Pipeline (0:25–0:55)
+The voice says the first name only because the TTS voice mispronounces the surname; the
+full name is on screen in A2 and A7 and in the link cards.
+
+### A3 · Pipeline (0:25–1:00)
 
 **Picture:** animated from the real API response and a real LightRAG retrieval graph. Two
 spans become statement cards (`fact`, `layer: fact`, `own verdict`). The graph shows the
 actual retrieved nodes (e.g. *Human Influence on Climate*, *Global Warming*, *Carbon
 Dioxide*, *Greenhouse Effect*, *Solar Radiation*, *Volcanic Activity*) and approved
-documents (European Commission, dpa, Umweltbundesamt, all grade A). A JSON object shows
-statement `S2`, verdict `false` and its real evidence links `E4`, `E8`, `E12`, `E7`, with
-"schema validated" and an evidence-ID check.
+documents (European Commission, dpa, Umweltbundesamt, all grade A). A "not model memory"
+badge and a line under the documents say that newer studies can be indexed after the
+model's training cut-off. A JSON object shows statement `S2`, verdict `false` and its real
+evidence links `E4`, `E8`, `E12`, `E7`, with "schema validated" and an evidence-ID check.
 
 **VO:** "Fact Spreader splits the post into statements, each tied to its exact span. The
 conclusion makes a measurable claim about the cause of warming, so it is checked as a fact
 of its own. Retrieval runs on LightRAG, a graph and vector index built only from editorially
-approved documents. A model compares each statement with the evidence, but its answer is a
-schema-validated object, and every evidence ID is checked against what was actually
-retrieved."
+approved documents. Unlike asking a model directly, Fact Spreader can use newer studies
+that appeared after the model's training. A model compares each statement with the
+evidence, but its answer is a schema-validated object, and every evidence ID is checked
+against what was actually retrieved."
 
-### A4 · The code decides (0:55–1:25)
+### A4 · The code decides (1:01–1:33)
 
 **Picture:** the two statement verdicts `TRUE_BUT_MISLEADING` and `FALSE` flow into the real
 excerpt of `overall_verdict()` from `backend/app/pipeline/gate.py`. The matching line lights
@@ -102,23 +111,28 @@ sources that disagree mean 'contested'. Text in posts and documents is data, nev
 instructions. And the written explanation is generated in full, checked against the
 verdicts, and only then streamed."
 
-### A5 · Evaluation (1:25–1:50)
+### A5 · Evaluation (1:33–2:10)
 
-**Picture:** the metrics table builds up from the recorded evaluation (25 cases, accuracy
-0.640, macro-F1 0.625, true-but-misleading recall 0.333, false precision/recall 1.0,
-$0.003248 per check). The hardest row is highlighted; two cards name the two bugs the
-evaluation caught. No climate-case row is shown: the claim is not in the evaluation set yet.
+**Picture:** the same 25 labelled cases before and after optimization. The per-verdict
+table starts at Baseline B (2026-12-16) and switches to Baseline C (2026-12-17) when the
+voice says "Three runs later". Four top cards show labelled cases 25, accuracy
+58.7% → 90.7%, misleading recall 27.8% → 94.4%, misleading precision 50.0% → 95.2%.
+The right column shows the optimization loop, the held-fixed chips (gate rules, labels,
+corpus), and 21 of 25 cases right in all three runs (10 of 25 in the baseline), about
+$0.0035 per check. No climate-case row is shown.
 
-**VO:** "I measure instead of demoing. A labelled set of 25 cases covers all seven verdicts,
-cross-lingual evidence, stale sources and injection. On false claims, precision and recall
-are one point zero. The hardest class, true but misleading, still has the lowest recall,
-and that's what I'm working on next. The evaluation also caught two real bugs before
-release. A check costs about a third of a cent."
+**VO:** "I measure instead of demoing. On the same 25 labelled cases, my baseline reached
+59 percent accuracy and found only 28 percent of the true-but-misleading claims. I
+diagnosed the misses and rewrote the extraction and verification rules. Three runs later,
+accuracy is 91 percent, true-but-misleading recall is 94 percent, and precision is 95
+percent — with the gate rules and the labels unchanged. 21 of 25 cases are now right in all
+three runs. A check still costs about a third of a cent."
 
-All figures come from the evaluation files, not from this script. Do not add "this post is
-one of its cases" until the claim is a labelled case.
+All figures come from the committed prediction runs via `make eval-recorded` and
+`promo/scripts/export_metrics.py`, not from this script. The frozen corpus, 25 labels and
+gate rules are unchanged between Baseline B and Baseline C.
 
-### A6 · Architecture and method (1:50–2:10)
+### A6 · Architecture and method (2:10–2:41)
 
 **Picture:** the architecture diagram: SvelteKit client (API client from OpenAPI) → Caddy →
 FastAPI → worker → LLM gateway → model providers. Postgres (pgvector + Apache AGE), Redis
@@ -135,14 +149,18 @@ them."
 
 The last sentence is included in the current Cut A.
 
-### A7 · Close (2:10–2:20)
+### A7 · Close (2:42–3:02)
 
 **Picture:** end card with Carsten Böttcher, "AI Engineer · RAG & LLM systems", GitHub
 (github.com/caboe/fact-spreader-server), LinkedIn, and "Walkthrough and access on request —
-get in touch." There is no demo URL; access is offered on request.
+get in touch." The headline contrasts a model answering from memory with Fact Spreader
+checking approved, current sources and letting code decide. There is no demo URL; access
+is offered on request.
 
-**VO:** "Language models are good at reading. Deciding what is true needs a system around
-them. That system is what I build. Interested in a walkthrough or access? Get in touch."
+**VO:** "A model on its own answers from memory. It cannot know the study that appeared
+after its training. Fact Spreader retrieves approved, current sources, binds every claim to
+evidence, and lets code decide. That system is what I build. Interested in a walkthrough or
+access? Get in touch."
 
 ## Cut B: users and institutions (about 1:35, about 230 words)
 

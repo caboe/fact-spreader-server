@@ -30,7 +30,8 @@ export const A2Title: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const ms = (frame / fps) * 1000 - PRE_MS;
-  const nameAt = findPhraseMs(clip, "I'm Carsten Böttcher", 0.05);
+  // The voice introduces the first name only; the full name stays on screen.
+  const nameAt = findPhraseMs(clip, "Hi, I'm Carsten", 0.05);
   const subtitleAt = findPhraseMs(clip, 'Fact Spreader', 0.35);
 
   const mask = interpolate(frame, [0, 24], [1, 0], clamp);

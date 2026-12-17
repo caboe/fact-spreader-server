@@ -47,11 +47,11 @@ export const A7Close: React.FC = () => {
   const ms = (frame / fps) * 1000 - PRE_MS;
   const enter = interpolate(frame, [0, 16], [0, 1], clamp);
 
-  const line1At = findPhraseMs(clip, 'Language models are good at reading', 0.03);
-  const line2At = findPhraseMs(clip, 'Deciding what is true', 0.18);
-  const buildAt = findPhraseMs(clip, 'That system is what I build', 0.38);
-  const contactAt = findPhraseMs(clip, 'Interested in a walkthrough', 0.56);
-  const touchAt = findPhraseMs(clip, 'Get in touch', 0.82);
+  const line1At = findPhraseMs(clip, 'A model on its own', 0.03);
+  const line2At = findPhraseMs(clip, 'Fact Spreader retrieves', 0.28);
+  const buildAt = findPhraseMs(clip, 'That system is what I build', 0.62);
+  const contactAt = findPhraseMs(clip, 'Interested in a walkthrough', 0.78);
+  const touchAt = findPhraseMs(clip, 'Get in touch', 0.93);
 
   return (
     <div className="scene">
@@ -64,12 +64,12 @@ export const A7Close: React.FC = () => {
 
       <div style={{position: 'absolute', left: 180, right: 180, top: 160, textAlign: 'center'}}>
         <div style={{...fade(ms, line1At, 18), fontFamily: 'var(--font-display)', fontWeight: 560, fontSize: 54, lineHeight: 1.18, letterSpacing: '-0.012em', color: 'var(--text)'}}>
-          Language models are good at reading.
+          A model on its own answers from memory.
         </div>
-        <div style={{...fade(ms, line2At, 18), marginTop: 14, fontFamily: 'var(--font-display)', fontWeight: 560, fontSize: 54, lineHeight: 1.18, letterSpacing: '-0.012em', color: 'var(--text)'}}>
-          Deciding what is true needs a system around them.
+        <div style={{...fade(ms, line2At, 18), marginTop: 12, fontFamily: 'var(--font-display)', fontWeight: 560, fontSize: 50, lineHeight: 1.16, letterSpacing: '-0.012em', color: 'var(--text)'}}>
+          Fact Spreader checks approved, current sources —<br />and lets code decide.
         </div>
-        <div style={{...fade(ms, buildAt, 14), marginTop: 20, fontSize: 28, fontWeight: 750, color: 'var(--accent)'}}>
+        <div style={{...fade(ms, buildAt, 14), marginTop: 18, fontSize: 28, fontWeight: 750, color: 'var(--accent)'}}>
           That system is what I build.
         </div>
       </div>

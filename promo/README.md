@@ -9,9 +9,12 @@ verify`, and its dependencies do not enter the application build.
 ## Status
 
 Technical cut A is complete: scenes A1-A7 in English, rendered with ElevenLabs
-narration, a music bed and burned-in captions (about 2:37). The earlier two-scene
-prototype (A1 + A4) is kept as the `Prototype` composition. Cut B (B1-B7) is not yet
-built.
+narration, a music bed and burned-in captions. The 2026-12-17 update (about 3:02) speaks
+the first name only (the full name stays on screen and in the credits), makes the
+approved-corpus / newer-studies argument explicit, and replaces the old A5 with the
+measured Baseline B to Baseline C optimization story. The previous cut is kept as
+`out/cut-a-v1-2026-12-15.mp4`. The earlier two-scene prototype (A1 + A4) is kept as the
+`Prototype` composition. Cut B (B1-B7) is not yet built.
 
 ## Setup
 
@@ -35,12 +38,22 @@ The film is driven by a real check result, not by hand-written example data.
 ```bash
 python3 scripts/export_result.py <result_id>   # writes src/data/result.json
 python3 scripts/export_gate.py                 # writes src/data/gate.json
-python3 scripts/export_metrics.py              # writes src/data/metrics.json
 python3 scripts/export_retrieval.py            # writes src/data/retrieval.json
+python3 scripts/export_metrics.py --eval-repo <checkout>  # Baseline B -> Baseline C metrics
 ```
 
-The current result is `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`: the German original of the climate
-claim, checked on 2026-12-15, overall `partially_false`, statement 1
+`src/data/metrics.json` is generated from the committed prediction runs by
+`export_metrics.py`: Baseline B
+(`tests/eval/predictions.baseline-2026-12-16-run{1,2,3}.jsonl`) and Baseline C
+(`tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`) on the same 25 labelled
+cases and fixture corpus. The script lives in the promo worktree; point `--eval-repo` at a
+checkout that has those files (for example feat/eval-improvement) when the promo branch
+does not. A5 shows accuracy 58.7% -> 90.7%, TBM recall 27.8% -> 94.4%, TBM precision
+50.0% -> 95.2%, and 21 of 25 cases right in all three runs after optimization; the film
+never carries hand-typed metrics.
+
+The recorded example result is `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`: the German original of the
+climate claim, checked on 2026-12-15, overall `partially_false`, statement 1
 `true_but_misleading`, statement 2 `false`. The English cut shows the English translation
 of the claim (with a small note that the check was run on the German original) and uses
 this recorded result and the real LightRAG retrieval graph.
@@ -68,6 +81,15 @@ API key. The prototype voice is George (`JBFqnCBsd6RMkjVDRZzb`), available on th
 ElevenLabs free plan. Library voices such as `sEvGe9OwdHzYMnAxOHZM` return
 `402 paid_plan_required` on the free plan. Adam, Bella and Antoni are other free-plan
 voices that were tested.
+
+A2 deliberately speaks only "Hi, I'm Carsten"; the TTS voice mispronounces the surname.
+The full name `Carsten Böttcher` is rendered on screen in A2 and A7 and in the link cards,
+so attribution stays complete while the spoken introduction stays natural and easy to
+reuse for a future colleague. Only A2, A3, A5 and A7 were regenerated on 2026-12-17:
+
+```bash
+python3 scripts/tts.py --clips A2,A3,A5,A7
+```
 
 ## Preview and render
 

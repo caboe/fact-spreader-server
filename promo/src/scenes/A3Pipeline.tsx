@@ -122,7 +122,9 @@ export const A3Pipeline: React.FC = () => {
   const retrievalAt = findPhraseMs(clip, 'Retrieval runs on LightRAG', 0.4);
   const graphAt = findPhraseMs(clip, 'a graph and vector index', 0.45);
   const approvedAt = findPhraseMs(clip, 'editorially approved documents', 0.55);
-  const modelAt = findPhraseMs(clip, 'A model compares', 0.63);
+  const notMemoryAt = findPhraseMs(clip, 'Unlike asking a model directly', 0.58);
+  const newerAt = findPhraseMs(clip, 'newer studies', 0.63);
+  const modelAt = findPhraseMs(clip, 'A model compares', 0.68);
   const schemaAt = findPhraseMs(clip, 'schema-validated', 0.75);
   const checkAt = findPhraseMs(clip, 'every evidence ID', 0.85);
 
@@ -270,7 +272,12 @@ export const A3Pipeline: React.FC = () => {
                 <span style={{width: 32, height: 32, borderRadius: 999, background: 'var(--accent)', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 17}}>2</span>
                 Retrieval on LightRAG
               </div>
-              <Tag accent>graph + vector index</Tag>
+              <div style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end'}}>
+                <Tag>graph + vector index</Tag>
+                <span style={{opacity: interpolate(ms, [notMemoryAt, notMemoryAt + 320], [0, 1], clamp)}}>
+                  <Tag accent>not model memory</Tag>
+                </span>
+              </div>
             </div>
 
             <div style={{flex: 1, marginTop: 4, position: 'relative'}}>
@@ -299,6 +306,22 @@ export const A3Pipeline: React.FC = () => {
                   <span style={{fontSize: 13, fontWeight: 800, color: 'var(--approved-text)', background: 'var(--approved-bg)', borderRadius: 5, padding: '2px 6px'}}>A</span>
                 </span>
               ))}
+            </div>
+            <div
+              style={{
+                ...appear(ms, newerAt, 10),
+                marginTop: 9,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 16,
+                lineHeight: 1.25,
+                fontWeight: 650,
+                color: 'var(--accent-hover)',
+              }}
+            >
+              <span style={{display: 'inline-block', width: 8, height: 8, borderRadius: 999, background: 'var(--accent)', flexShrink: 0}} />
+              Newer studies can be indexed after the model's training cut-off.
             </div>
           </div>
 

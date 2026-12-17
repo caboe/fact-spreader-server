@@ -1,32 +1,49 @@
 {
   "cases": 25,
-  "accuracy": 0.64,
-  "macroF1": 0.625,
-  "misleadingnessRecall": 0.333,
-  "gateDowngradeRate": 0.16,
-  "costTotalUsd": 0.0812,
-  "costPerCheckUsd": 0.003248,
+  "runsPerConfiguration": 3,
+  "baseline": {
+    "label": "Baseline B",
+    "accuracy": 0.587,
+    "macroF1": 0.549,
+    "tbmRecall": 0.278,
+    "tbmPrecision": 0.5,
+    "gateDowngradeRate": 0.08,
+    "stableCorrectCases": 10,
+    "costPerRunUsd": 0.079793,
+    "costPerCheckUsd": 0.0031917
+  },
+  "optimized": {
+    "label": "Baseline C",
+    "accuracy": 0.907,
+    "macroF1": 0.886,
+    "tbmRecall": 0.944,
+    "tbmPrecision": 0.952,
+    "gateDowngradeRate": 0.0,
+    "stableCorrectCases": 21,
+    "costPerRunUsd": 0.087383,
+    "costPerCheckUsd": 0.0034953
+  },
   "verdicts": [
     {
       "verdict": "true",
       "support": 6,
       "precision": 1.0,
-      "recall": 0.833,
-      "f1": 0.909
+      "recall": 1.0,
+      "f1": 1.0
     },
     {
       "verdict": "true_but_misleading",
       "support": 6,
-      "precision": 0.667,
-      "recall": 0.333,
-      "f1": 0.444
+      "precision": 0.952,
+      "recall": 0.944,
+      "f1": 0.944
     },
     {
       "verdict": "partially_false",
       "support": 2,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
     },
     {
       "verdict": "false",
@@ -45,16 +62,67 @@
     {
       "verdict": "insufficient_evidence",
       "support": 4,
-      "precision": 0.375,
-      "recall": 0.75,
-      "f1": 0.5
+      "precision": 0.806,
+      "recall": 0.667,
+      "f1": 0.726
     },
     {
       "verdict": "not_checkable",
       "support": 4,
-      "precision": 1.0,
-      "recall": 0.75,
-      "f1": 0.857
+      "precision": 0.933,
+      "recall": 0.833,
+      "f1": 0.868
+    }
+  ],
+  "baselineVerdicts": [
+    {
+      "verdict": "true",
+      "support": 6,
+      "precision": 0.867,
+      "recall": 0.667,
+      "f1": 0.752
+    },
+    {
+      "verdict": "true_but_misleading",
+      "support": 6,
+      "precision": 0.5,
+      "recall": 0.278,
+      "f1": 0.35
+    },
+    {
+      "verdict": "partially_false",
+      "support": 2,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    },
+    {
+      "verdict": "false",
+      "support": 2,
+      "precision": 0.433,
+      "recall": 1.0,
+      "f1": 0.603
+    },
+    {
+      "verdict": "contested",
+      "support": 1,
+      "precision": 0.833,
+      "recall": 1.0,
+      "f1": 0.889
+    },
+    {
+      "verdict": "insufficient_evidence",
+      "support": 4,
+      "precision": 0.532,
+      "recall": 0.667,
+      "f1": 0.572
+    },
+    {
+      "verdict": "not_checkable",
+      "support": 4,
+      "precision": 0.579,
+      "recall": 0.833,
+      "f1": 0.676
     }
   ]
 }
