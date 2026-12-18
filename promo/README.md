@@ -84,6 +84,35 @@ of the German original on 2026-12-17 was `not_checkable` because extraction clas
 as narrative. Cut B names the review as a reviewed source in the approved corpus
 (credit on screen and in the description) alongside the recorded report's dpa evidence.
 
+### Corpus update (2026-12-17/18) and metadata cleanup
+
+Three peer-reviewed studies were added to the live corpus on 2026-12-17 (Nature and
+Nature Climate Change; source grade A; `redistribution: metadata_only`). Their metadata
+was cleaned on 2026-12-18 from Crossref and the Nature article pages: publisher,
+authors, publication date, canonical URL, DOI and the rights statement were filled in;
+the `license_missing` warning was cleared. The three documents are:
+
+| Document | Journal | Date | DOI | Rights |
+| --- | --- | --- | --- | --- |
+| `doc_01MA2EAKSAYMFC3V6RY5HJ3497` | Nature | 1996-07-04 | 10.1038/382039a0 | © 1996 Springer Nature Limited, all rights reserved |
+| `doc_01MA2EARPJ0KTT583QS38GFNAJ` | Nature | 1999-06-10 | 10.1038/21164 | © 1999 Macmillan Magazines Ltd., all rights reserved |
+| `doc_01MA2EAWWCWW108RCYMPRXFTRM` | Nature Climate Change | 2021-01-18 | 10.1038/s41558-020-00965-9 | © 2021 The Author(s), under exclusive licence to Springer Nature Limited, all rights reserved |
+
+With these sources, fresh checks cite several providers — Science Feedback, European
+Commission, Umweltbundesamt, Nature, Nature Climate Change and dpa — instead of dpa only.
+The recorded result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC` used by Cut A/B predates the uploads
+and keeps its stored dpa-only provenance. In the fresh runs the first statement's only
+supports link is the 2023 Science Feedback review; the gate's 1095-day staleness rule
+marks it `stale_evidence`, so S1 becomes `insufficient_evidence` and the overall verdict
+becomes `false` (S2 `false`) rather than the recorded `partially_false`. Refresh the
+videos only after deciding how to tell that changed outcome.
+
+Metadata cleanup was a controlled data correction in the live database (no v1 endpoint
+exists for post-submission bibliographic metadata); before/after snapshots and the SQL
+are in `.local/science-feedback/metadata-cleanup/`, and three
+`document_metadata_cleaned` audit entries record the change. Historical results keep
+their stored provenance (still showing `Unknown`); new checks show the cleaned names.
+
 ## Voice
 
 ```bash
