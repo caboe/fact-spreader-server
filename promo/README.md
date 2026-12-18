@@ -16,7 +16,7 @@ measured Baseline B to Baseline C optimization story. The previous cut is kept a
 `out/cut-a-v1-2026-12-15.mp4`. The earlier two-scene prototype (A1 + A4) is kept as the
 `Prototype` composition.
 
-Cut B (B1-B7, users and institutions) is built: about 1:51 in English, rendered with
+The 2026-12-17 build of Cut B (B1-B7, users and institutions) is about 1:51 in English, rendered with
 ElevenLabs narration, the same music bed and burned-in captions. It uses the same
 recorded climate example; B3 also names the approved Science Feedback review added to
 the live corpus on 2026-12-17, B4 adds the "measured before it ships" point, B6 says that
@@ -24,6 +24,13 @@ a newly approved study can be used without retraining a model, and B7 replaces t
 "browser extension in development" label with a spoken sentence and card for the browser
 extension (tested by the operator). B3/B6 use currently saved UI screenshots (see
 "Screenshots" below); no new UI capture was made for this cut.
+
+**2026-12-18 refresh (Cut A v3, 3:00; Cut B v2, 2:01).** Both cuts now use the fresh main-stack
+result `fc_01MA4E9GMJWGXPC10NDNRTXP94`: statement 1 `true` (timeless), statement 2
+`false`, overall `partially_false`, with six cited sources. The A1/B3 narration was
+regenerated for the corrected result; A3/A4/B3 show the new six-source evidence and the
+`TRUE` + `FALSE` statement verdicts. The old 2026-12-17 files are kept as
+`out/cut-a-v2-2026-12-17.mp4` and `out/cut-b-v1-2026-12-17.mp4`.
 
 ## Setup
 
@@ -61,11 +68,21 @@ does not. A5 shows accuracy 58.7% -> 90.7%, TBM recall 27.8% -> 94.4%, TBM preci
 50.0% -> 95.2%, and 21 of 25 cases right in all three runs after optimization; the film
 never carries hand-typed metrics.
 
-The recorded example result is `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`: the German original of the
-climate claim, checked on 2026-12-15, overall `partially_false`, statement 1
-`true_but_misleading`, statement 2 `false`. The English cut shows the English translation
-of the claim (with a small note that the check was run on the German original) and uses
-this recorded result and the real LightRAG retrieval graph.
+The current 2026-12-18 cuts use the fresh main-stack result
+`fc_01MA4E9GMJWGXPC10NDNRTXP94`: the German original of the climate claim, checked on
+2026-12-18 with extraction prompt 4 / verification prompt 6, overall `partially_false`,
+statement 1 `true`, statement 2 `false`, with six cited sources (Science Feedback B,
+European Commission A, Umweltbundesamt A, Nature A, Nature Climate Change A, dpa A). The
+English cut shows the English translation of the claim (with a small note that the check
+was run on the German original) and uses this result and the real LightRAG retrieval graph
+exported from the rebuilt main stack on 2026-12-18.
+
+The earlier 2026-12-17 cuts use the previously recorded result
+`fc_01M9X1PB3PRS1N9CJXTVHXTGAC` (German original, checked 2026-12-15, overall
+`partially_false`, S1 `true_but_misleading`, S2 `false`; dpa evidence only). They are kept
+as `out/cut-a-v2-2026-12-17.mp4` and `out/cut-b-v1-2026-12-17.mp4`. The English translation
+of the same claim returned overall `false` against the corpus on 2026-12-15 (S1
+`insufficient_evidence`, S2 `false`).
 
 Note: the English version of the same claim returned overall `false` against the current
 corpus (statement 1 `insufficient_evidence`, statement 2 `false`). English corpus
@@ -78,11 +95,12 @@ the "past natural changes don't rule out a human cause today" point:
 human influence on modern warming" by John Doherty, Science Feedback, 2023-01-23,
 CC BY-NC-SA 4.0. It was approved at source grade B (document override; the publisher list
 has no entry yet) with `redistribution: excerpts_only`, indexed, and a fresh English check
-(`fc_01MA1VPMA9D23MGJESD0M74J38`, overall `false`) cites it as E1. The recorded German
-result used by Cut A/B (`fc_01M9X1PB3PRS1N9CJXTVHXTGAC`) predates this upload; a re-check
-of the German original on 2026-12-17 was `not_checkable` because extraction classified it
-as narrative. Cut B names the review as a reviewed source in the approved corpus
-(credit on screen and in the description) alongside the recorded report's dpa evidence.
+(`fc_01MA1VPMA9D23MGJESD0M74J38`, overall `false`) cites it as E1. The 2026-12-17 cuts used the earlier recorded result
+`fc_01M9X1PB3PRS1N9CJXTVHXTGAC`, which predates this upload; a re-check of the German
+original on 2026-12-17 was `not_checkable` because extraction classified it as narrative.
+The 2026-12-18 cuts use fresh result `fc_01MA4E9GMJWGXPC10NDNRTXP94`, which cites the
+Science Feedback review as E1; Cut B credits it as a reviewed source in the approved
+corpus (source grade B, CC BY-NC-SA 4.0).
 
 ### Corpus update (2026-12-17/18) and metadata cleanup
 
@@ -100,12 +118,11 @@ the `license_missing` warning was cleared. The three documents are:
 
 With these sources, fresh checks cite several providers — Science Feedback, European
 Commission, Umweltbundesamt, Nature, Nature Climate Change and dpa — instead of dpa only.
-The recorded result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC` used by Cut A/B predates the uploads
-and keeps its stored dpa-only provenance. In the fresh runs the first statement's only
-supports link is the 2023 Science Feedback review; the gate's 1095-day staleness rule
-marks it `stale_evidence`, so S1 becomes `insufficient_evidence` and the overall verdict
-becomes `false` (S2 `false`) rather than the recorded `partially_false`. Refresh the
-videos only after deciding how to tell that changed outcome.
+After the uploads, early fresh runs capped S1 (`insufficient_evidence`) because the only
+dated supporting source was the 2023 Science Feedback review and the gate's 1095-day
+staleness rule marked it `stale_evidence`; the overall verdict became `false`. D163 (below)
+fixed the rule for timeless claims, and the 2026-12-18 cuts use result
+`fc_01MA4E9GMJWGXPC10NDNRTXP94` with these six sources.
 
 Metadata cleanup was a controlled data correction in the live database (no v1 endpoint
 exists for post-submission bibliographic metadata); before/after snapshots and the SQL
@@ -119,8 +136,8 @@ timeless claims are not capped for age. After rebuilding the main stack, three f
 of the exact claim return S1 `true` (timeless, no `stale_evidence` warning), S2 `false` and
 overall **`partially_false` 3/3** (results `fc_01MA4E9GMJWGXPC10NDNRTXP94`,
 `fc_01MA4EC8A1Z3QT9JGR7CE6GZ68`, `fc_01MA4EDFEXNDR08MWTA32Z8C4D`; prompts extract 4, verify
-6). The recorded result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC` used by Cut A/B predates this and
-keeps its stored dpa-only provenance; the videos were not rerendered.
+6). The 2026-12-18 cuts were rendered from `fc_01MA4E9GMJWGXPC10NDNRTXP94` and these six
+sources; the earlier 2026-12-17 files remain as dated cuts.
 
 ## Voice
 
@@ -132,8 +149,8 @@ python3 scripts/tts.py --clips A1   # only one clip
 
 The script writes `public/audio/<clip>.mp3` and `src/data/voice.json` (word and caption
 timings). Scene durations come from the audio, so picture and narration stay in sync.
-`narration.json` holds the voice-over text. A1 follows the recorded result: statement 1
-is true but misleading, not simply true.
+`narration.json` holds the voice-over text. A1 and B3 follow the current recorded result:
+statement 1 is true, statement 2 is false, overall partially false.
 
 The generated clips under `public/audio/` are committed so the cut renders without an
 API key. The prototype voice is George (`JBFqnCBsd6RMkjVDRZzb`), available on the
@@ -145,11 +162,12 @@ A2 deliberately speaks only "Hi, I'm Carsten"; the TTS voice mispronounces the s
 The full name `Carsten Böttcher` is rendered on screen in A2 and A7 and in the link cards,
 so attribution stays complete while the spoken introduction stays natural and easy to
 reuse for a future colleague. A2, A3, A5, A7 and the seven Cut B clips (B1-B7) were
-generated on 2026-12-17:
+generated on 2026-12-17; A1 and B3 were regenerated on 2026-12-18 for the refreshed cuts:
 
 ```bash
 python3 scripts/tts.py --clips A2,A3,A5,A7
 python3 scripts/tts.py --clips B1,B2,B3,B4,B5,B6,B7
+python3 scripts/tts.py --clips A1,B3   # 2026-12-18 refresh
 ```
 
 Cut B's end card carries the full name `Carsten Böttcher`; the voice is the same George
@@ -157,16 +175,12 @@ voice and does not introduce a narrator. The music credit is shown on the B7 end
 
 ## Screenshots
 
-Cut B uses saved UI snapshots; no new capture was taken for this cut:
-
-- `public/ui/evidence-card.png` ← `handbook/content/assets/report-evidence.png`
-- `public/ui/editorial-queue.png` ← `handbook/content/assets/editorial-overview.png`
-
-The exact claims in those snapshots differ from the climate example (they are current
-UI snapshots from the handbook). When fresh screenshots of the climate report are
-available, replace the two files and re-render Cut B; the scenes read them through
-`staticFile`. The statement cards, evidence list, overall verdict and all numbers are
-rendered from the recorded result and committed metrics, not from the screenshots.
+Cut B's B6 still uses the saved editorial-queue UI snapshot
+(`public/ui/editorial-queue.png` ← `handbook/content/assets/editorial-overview.png`).
+The 2026-12-18 B3 no longer uses `public/ui/evidence-card.png`: that screenshot showed the
+older dpa evidence, so the refreshed B3 renders the six-source evidence list directly
+from `result.json` plus the Science Feedback review card. The file remains in
+`public/ui/` for the older cuts; the 2026-12-17 B3 still shows it in the old video file.
 
 ## Preview and render
 
@@ -180,7 +194,10 @@ npx remotion still src/index.ts A1-Scene out/a1.png --frame=410
 
 Compositions: `CutA` (A1-A7 with music), `CutB` (B1-B7 with music), `Prototype`
 (A1 + A4 with music), and one `<id>-Scene` composition per scene (`A1-Scene` to
-`A7-Scene`, `B1-Scene` to `B7-Scene`).
+`A7-Scene`, `B1-Scene` to `B7-Scene`). The 2026-12-18 cut files are
+`out/cut-a-v3-2026-12-18.mp4` and `out/cut-b-v2-2026-12-18.mp4`; `out/cut-a.mp4` and
+`out/cut-b.mp4` are copies of these current files. The previous versions remain as
+`out/cut-a-v2-2026-12-17.mp4` and `out/cut-b-v1-2026-12-17.mp4`.
 
 ## Music
 

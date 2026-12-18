@@ -1,9 +1,41 @@
 {
   "query": "The climate has always changed. So today's warming can't be caused by humans.",
-  "tookMs": 549,
+  "tookMs": 1288,
   "nodes": [
     {
+      "id": "Modern Warming",
+      "type": "concept"
+    },
+    {
+      "id": "Human Activity",
+      "type": "concept"
+    },
+    {
+      "id": "Human Activities",
+      "type": "concept"
+    },
+    {
       "id": "Global Warming",
+      "type": "concept"
+    },
+    {
+      "id": "Anthropogenic Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "2017 US National Climate Assessment",
+      "type": "content"
+    },
+    {
+      "id": "Climate Change",
+      "type": "concept"
+    },
+    {
+      "id": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "type": "data"
+    },
+    {
+      "id": "Human Influence on Climate",
       "type": "concept"
     },
     {
@@ -11,19 +43,19 @@
       "type": "other"
     },
     {
-      "id": "Anthropogenic Climate Change",
+      "id": "Early-Century Temperature Changes",
+      "type": "data"
+    },
+    {
+      "id": "Global Mean Near-Surface Air Temperature",
+      "type": "data"
+    },
+    {
+      "id": "Natural Variability",
       "type": "concept"
     },
     {
-      "id": "Climate Change",
-      "type": "concept"
-    },
-    {
-      "id": "Human Health",
-      "type": "concept"
-    },
-    {
-      "id": "Human Influence on Climate",
+      "id": "Anthropogenic Forcings",
       "type": "concept"
     },
     {
@@ -35,27 +67,27 @@
       "type": "concept"
     },
     {
+      "id": "Human Health",
+      "type": "concept"
+    },
+    {
       "id": "Analysis of Over 88,000 Climate Studies",
       "type": "content"
     },
     {
-      "id": "Climate Warming",
+      "id": "Anthropogenic Components",
       "type": "concept"
     },
     {
-      "id": "Observed Climate Change",
-      "type": "concept"
-    },
-    {
-      "id": "Extreme Weather Events",
-      "type": "concept"
-    },
-    {
-      "id": "Sea Level Rise",
-      "type": "entity"
+      "id": "Greenhouse Gases",
+      "type": "naturalobject"
     },
     {
       "id": "Carbon Dioxide",
+      "type": "entity"
+    },
+    {
+      "id": "Gillett, N. P.",
       "type": "entity"
     },
     {
@@ -71,15 +103,15 @@
       "type": "entity"
     },
     {
-      "id": "Helmholtz-Zentrum für Ozeanforschung",
-      "type": "entity"
-    },
-    {
       "id": "Solar Radiation",
       "type": "entity"
     },
     {
       "id": "Pre-Industrial Period",
+      "type": "entity"
+    },
+    {
+      "id": "Cumulative CO2 Emissions",
       "type": "entity"
     },
     {
@@ -103,11 +135,23 @@
       "type": "entity"
     },
     {
-      "id": "Fossil Fuels",
+      "id": "Paris Agreement",
       "type": "entity"
     },
     {
-      "id": "European Commission",
+      "id": "Observed Climate Change",
+      "type": "entity"
+    },
+    {
+      "id": "Aerosols",
+      "type": "entity"
+    },
+    {
+      "id": "Sun",
+      "type": "entity"
+    },
+    {
+      "id": "Industrialization",
       "type": "entity"
     },
     {
@@ -115,11 +159,31 @@
       "type": "entity"
     },
     {
+      "id": "Natural Forcings",
+      "type": "entity"
+    },
+    {
       "id": "Climate Change Skepticism",
       "type": "entity"
     },
     {
-      "id": "Global Mean Near-Surface Air Temperature",
+      "id": "Observed Warming of 1.1 °C",
+      "type": "entity"
+    },
+    {
+      "id": "Figure 1",
+      "type": "entity"
+    },
+    {
+      "id": "Solar Variations",
+      "type": "entity"
+    },
+    {
+      "id": "Temperature Change",
+      "type": "entity"
+    },
+    {
+      "id": "Pattern Similarity",
       "type": "entity"
     },
     {
@@ -127,19 +191,7 @@
       "type": "entity"
     },
     {
-      "id": "Snow Cover",
-      "type": "entity"
-    },
-    {
-      "id": "Mountain Glaciers",
-      "type": "entity"
-    },
-    {
-      "id": "Beobachteter Klimawandel",
-      "type": "entity"
-    },
-    {
-      "id": "Observation and Measurement Data",
+      "id": "Pre-Industrial Period (1850–1900)",
       "type": "entity"
     },
     {
@@ -148,10 +200,6 @@
     },
     {
       "id": "2°C Limit",
-      "type": "entity"
-    },
-    {
-      "id": "Helmholtz-Zentrum",
       "type": "entity"
     }
   ],
@@ -169,6 +217,12 @@
       "weight": 1.0
     },
     {
+      "source": "Early-Century Temperature Changes",
+      "target": "Natural Variability",
+      "keywords": "combined with anthropogenic causes,possible explanation",
+      "weight": 1.0
+    },
+    {
       "source": "Anthropogenic Climate Change",
       "target": "Humans",
       "keywords": "cause,human responsibility",
@@ -181,9 +235,9 @@
       "weight": 1.0
     },
     {
-      "source": "Global Warming",
-      "target": "Sea Level Rise",
-      "keywords": "causes",
+      "source": "Climate Change",
+      "target": "Modern Warming",
+      "keywords": "causes,includes",
       "weight": 1.0
     },
     {
@@ -193,22 +247,40 @@
       "weight": 1.0
     },
     {
-      "source": "Analysis of Over 88,000 Climate Studies",
-      "target": "Climate Change",
-      "keywords": "consensus,evidence",
-      "weight": 1.0
-    },
-    {
       "source": "Carbon Dioxide",
       "target": "Global Warming",
       "keywords": "Largest Contributor",
       "weight": 1.0
     },
     {
+      "source": "Analysis of Over 88,000 Climate Studies",
+      "target": "Climate Change",
+      "keywords": "consensus,evidence",
+      "weight": 1.0
+    },
+    {
       "source": "Climate Change",
-      "target": "Extreme Weather Events",
-      "keywords": "causal link,causes,long-term climate impact",
-      "weight": 2.0
+      "target": "Human Health",
+      "keywords": "Negative Consequences",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Components",
+      "target": "Early-Century Temperature Changes",
+      "keywords": "combined with natural variability,possible explanation",
+      "weight": 1.0
+    },
+    {
+      "source": "Gillett, N. P.",
+      "target": "Global Warming",
+      "keywords": "constrains,studies",
+      "weight": 1.0
+    },
+    {
+      "source": "Greenhouse Gases",
+      "target": "Human Activity",
+      "keywords": "anthropogenic influence,caused by",
+      "weight": 1.0
     },
     {
       "source": "Global Warming",
@@ -223,21 +295,9 @@
       "weight": 1.0
     },
     {
-      "source": "Climate Change",
-      "target": "Human Health",
-      "keywords": "Negative Consequences",
-      "weight": 1.0
-    },
-    {
       "source": "Deforestation",
       "target": "Global Warming",
       "keywords": "Contribution,Emissions",
-      "weight": 1.0
-    },
-    {
-      "source": "Global Warming",
-      "target": "Helmholtz-Zentrum für Ozeanforschung",
-      "keywords": "attribution,warning",
       "weight": 1.0
     },
     {
@@ -250,6 +310,12 @@
       "source": "Global Warming",
       "target": "Pre-Industrial Period",
       "keywords": "Comparison Baseline",
+      "weight": 1.0
+    },
+    {
+      "source": "Cumulative CO2 Emissions",
+      "target": "Global Warming",
+      "keywords": "constrained,ratio",
       "weight": 1.0
     },
     {
@@ -283,45 +349,45 @@
       "weight": 1.0
     },
     {
-      "source": "Climate Warming",
-      "target": "Sea Level Rise",
-      "keywords": "causation,climate impact",
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Greenhouse Gases",
+      "keywords": "forcing contribution,warms",
       "weight": 1.0
     },
     {
-      "source": "Fossil Fuels",
-      "target": "Humanity",
-      "keywords": "combustion,use",
+      "source": "Greenhouse Gases",
+      "target": "Modern Warming",
+      "keywords": "causes,drives",
       "weight": 1.0
     },
     {
-      "source": "Climate Warming",
-      "target": "European Commission",
-      "keywords": "institutional source,reference",
+      "source": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "target": "Greenhouse Gases",
+      "keywords": "contributes to,forcing agent",
       "weight": 1.0
     },
     {
-      "source": "IPCC Assessment Reports",
-      "target": "Observed Climate Change",
-      "keywords": "consequences,observations",
+      "source": "Anthropogenic Forcings",
+      "target": "Greenhouse Gases",
+      "keywords": "component of,forcing agent",
       "weight": 1.0
     },
     {
-      "source": "Anthropogenic Climate Change",
-      "target": "IPCC Assessment Reports",
-      "keywords": "anthropogenic change,scientific basis",
+      "source": "Greenhouse Gases",
+      "target": "Human Activities",
+      "keywords": "emitted by",
       "weight": 1.0
     },
     {
-      "source": "Anthropogenic Climate Change",
-      "target": "Climate Change Skepticism",
-      "keywords": "debate,doubt",
+      "source": "2017 US National Climate Assessment",
+      "target": "Greenhouse Gases",
+      "keywords": "identifies as dominant cause",
       "weight": 1.0
     },
     {
-      "source": "Extreme Weather Events",
-      "target": "Observed Climate Change",
-      "keywords": "extreme events,frequency",
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Paris Agreement",
+      "keywords": "governance,temperature target",
       "weight": 1.0
     },
     {
@@ -331,39 +397,45 @@
       "weight": 1.0
     },
     {
+      "source": "Aerosols",
+      "target": "Global Mean Near-Surface Air Temperature",
+      "keywords": "cools,forcing contribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Forcings",
+      "target": "Paris Agreement",
+      "keywords": "policy implication,urgency of action",
+      "weight": 1.0
+    },
+    {
+      "source": "Modern Warming",
+      "target": "Sun",
+      "keywords": "negligible influence on",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Industrialization",
+      "keywords": "increase,industrialization",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Forcings",
+      "target": "Global Mean Near-Surface Air Temperature",
+      "keywords": "climate forcing,warms",
+      "weight": 1.0
+    },
+    {
       "source": "Anthropogenic Climate Change",
-      "target": "Scientific Consensus on Anthropogenic Climate Change",
-      "keywords": "anthropogenic change,scientific consensus",
+      "target": "IPCC Assessment Reports",
+      "keywords": "anthropogenic change,scientific basis",
       "weight": 1.0
     },
     {
-      "source": "Observed Climate Change",
-      "target": "Snow Cover",
-      "keywords": "decline,observation",
-      "weight": 1.0
-    },
-    {
-      "source": "Mountain Glaciers",
-      "target": "Observed Climate Change",
-      "keywords": "decline,observation",
-      "weight": 1.0
-    },
-    {
-      "source": "Beobachteter Klimawandel",
-      "target": "Observed Climate Change",
-      "keywords": "information,observed change",
-      "weight": 1.0
-    },
-    {
-      "source": "Observation and Measurement Data",
-      "target": "Observed Climate Change",
-      "keywords": "data basis,evidence",
-      "weight": 1.0
-    },
-    {
-      "source": "Humans",
-      "target": "Scientific Research",
-      "keywords": "evidence,responsibility",
+      "source": "Aerosols",
+      "target": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "keywords": "contributes to,cooling effect",
       "weight": 1.0
     },
     {
@@ -373,25 +445,136 @@
       "weight": 1.0
     },
     {
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Natural Forcings",
+      "keywords": "forcing agent,negligible contribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Climate Change Skepticism",
+      "keywords": "debate,doubt",
+      "weight": 1.0
+    },
+    {
+      "source": "Human Activities",
+      "target": "Modern Warming",
+      "keywords": "dominant cause of",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Forcings",
+      "target": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "keywords": "attribution,causes",
+      "weight": 1.0
+    },
+    {
+      "source": "Global Mean Near-Surface Air Temperature",
+      "target": "Observed Warming of 1.1 °C",
+      "keywords": "measures,observation",
+      "weight": 1.0
+    },
+    {
+      "source": "Aerosols",
+      "target": "Anthropogenic Forcings",
+      "keywords": "component of,forcing agent",
+      "weight": 1.0
+    },
+    {
+      "source": "Figure 1",
+      "target": "Modern Warming",
+      "keywords": "illustrates",
+      "weight": 1.0
+    },
+    {
+      "source": "Modern Warming",
+      "target": "Solar Variations",
+      "keywords": "negligible influence on",
+      "weight": 1.0
+    },
+    {
+      "source": "2017 US National Climate Assessment",
+      "target": "Modern Warming",
+      "keywords": "concludes cause of",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "target": "Natural Forcings",
+      "keywords": "negligible contribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Human Activities",
+      "target": "Temperature Change",
+      "keywords": "attribution,likely cause",
+      "weight": 1.0
+    },
+    {
+      "source": "Human Activities",
+      "target": "Pattern Similarity",
+      "keywords": "likely cause,partial attribution",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "target": "Observed Warming of 1.1 °C",
+      "keywords": "compared with,consistency",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Climate Change",
+      "target": "Scientific Consensus on Anthropogenic Climate Change",
+      "keywords": "anthropogenic change,scientific consensus",
+      "weight": 1.0
+    },
+    {
+      "source": "Anthropogenic Warming of 0.9 to 1.3 °C",
+      "target": "Pre-Industrial Period (1850–1900)",
+      "keywords": "baseline,measured relative to",
+      "weight": 1.0
+    },
+    {
+      "source": "Humans",
+      "target": "Scientific Research",
+      "keywords": "evidence,responsibility",
+      "weight": 1.0
+    },
+    {
       "source": "2°C Limit",
       "target": "Human Health",
       "keywords": "Negative Impacts",
       "weight": 1.0
-    },
-    {
-      "source": "Climate Warming",
-      "target": "Helmholtz-Zentrum",
-      "keywords": "reference,research institution",
-      "weight": 1.0
     }
   ],
   "documents": [
+    {
+      "publisher": "Science Feedback",
+      "title": "Pre-human changes in climate do not negate contemporary human influence on modern warming, contrary to implication in popular Instagram post",
+      "grade": "B",
+      "language": "en",
+      "license": "CC BY-NC-SA 4.0"
+    },
     {
       "publisher": "European Commission",
       "title": "Causes of climate change - Climate Action - European Commission",
       "grade": "A",
       "language": "en",
       "license": "CC BY 4.0"
+    },
+    {
+      "publisher": "Nature",
+      "title": "Causes of twentieth-century temperature change near the Earth's surface",
+      "grade": "A",
+      "language": "en",
+      "license": "All rights reserved (© 1999 Macmillan Magazines Ltd.)"
+    },
+    {
+      "publisher": "Nature Climate Change",
+      "title": "Constraining human contributions to observed warming since the pre-industrial period",
+      "grade": "A",
+      "language": "en",
+      "license": "All rights reserved (© 2021 The Author(s), under exclusive licence to Springer Nature Limited)"
     },
     {
       "publisher": "dpa",
@@ -401,32 +584,18 @@
       "license": null
     },
     {
+      "publisher": "Nature",
+      "title": "A search for human influences on the thermal structure of the atmosphere",
+      "grade": "A",
+      "language": "en",
+      "license": "All rights reserved (© 1996 Springer Nature Limited)"
+    },
+    {
       "publisher": "Umweltbundesamt",
       "title": "Grundlagen des Klimawandels | Umweltbundesamt",
       "grade": "A",
       "language": "de",
       "license": "CC BY-NC-ND 4.0"
-    },
-    {
-      "publisher": "dpa",
-      "title": "Bilder ohne Beweiskraft - Der Meeresspiegel sinkt und steigt – und zwar täglich",
-      "grade": "A",
-      "language": "de",
-      "license": null
-    },
-    {
-      "publisher": "dpa",
-      "title": "Trockenheit - Zusammenhang von Hitze und Waldbränden - was wirklich stimmt",
-      "grade": "A",
-      "language": "de",
-      "license": null
-    },
-    {
-      "publisher": "dpa",
-      "title": "Alles wie früher - «Wetterstudio»-Clip ist KI-generiert - Hitzetage nehmen zu",
-      "grade": "A",
-      "language": "de",
-      "license": null
     }
   ]
 }

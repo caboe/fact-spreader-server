@@ -45,16 +45,15 @@ export const A1Hook: React.FC = () => {
   const ms = (frame / fps) * 1000 - PRE_MS;
   const enter = interpolate(frame, [0, 16], [0, 1], clamp);
 
-  const firstHolds = findPhraseMs(clip, 'The first sentence holds', 0.45);
-  const misleading = findPhraseMs(clip, 'but it is misleading', 0.55);
-  const secondFalse = findPhraseMs(clip, 'The second is false', 0.68);
+  const firstTrue = findPhraseMs(clip, 'The first sentence is true', 0.47);
+  const secondFalse = findPhraseMs(clip, 'The second is false', 0.64);
   const overall = findPhraseMs(clip, 'as a whole', 0.82);
 
-  const s1State = ms >= misleading ? 2 : ms >= firstHolds ? 1 : 0;
+  const s1State = ms >= firstTrue ? 1 : 0;
   const s2State = ms >= secondFalse ? 1 : 0;
   const overallVisible = ms >= overall;
 
-  const tone1 = s1State === 2 ? tone('true_but_misleading') : tone('true');
+  const tone1 = tone('true');
   const tone2 = tone('false');
   const toneOverall = tone('partially_false');
   const pulseActive = ms >= secondFalse && ms <= secondFalse + 1100;
@@ -170,7 +169,7 @@ export const A1Hook: React.FC = () => {
           <div style={{display: 'flex', gap: 14, flex: 1}}>
             <div
               style={{
-                ...appear(ms, firstHolds),
+                ...appear(ms, firstTrue),
                 display: 'flex',
                 alignItems: 'center',
                 gap: 12,
@@ -184,7 +183,7 @@ export const A1Hook: React.FC = () => {
               }}
             >
               <span style={{fontSize: 17, opacity: 0.72, fontWeight: 700}}>Statement 1</span>
-              {s1State === 2 ? label('true_but_misleading') : 'accurate'}
+              {label('true')}
             </div>
             <div
               style={{

@@ -1,8 +1,11 @@
 # Promo film scripts
 
-**Status:** Cut A (A1–A7) is implemented under `promo/` and rendered in English; updated
-2026-12-17 with the first-name-only voice introduction, the approved-corpus / newer-studies
-framing, and the Baseline B → Baseline C evaluation story. Cut B is still a script.
+**Status:** Both Cut A (A1–A7) and Cut B (B1–B7) are implemented under `promo/` and rendered
+in English. The 2026-12-18 refresh (Cut A v3, Cut B v2) follows the staleness fix D163 and
+the fresh result `fc_01MA4E9GMJWGXPC10NDNRTXP94`: statement 1 `true`, statement 2 `false`,
+overall `partially_false`, six sources. The previous 2026-12-17 cuts remain as
+`out/cut-a-v2-2026-12-17.mp4` and `out/cut-b-v1-2026-12-17.mp4`; this document describes
+the 2026-12-18 version; its timestamps are from the refreshed rendered cuts.
 **Language:** English first; other languages follow from the same script.
 **Voice:** text-to-speech, one voice for both cuts; captions are generated from this script and burned in.
 
@@ -16,26 +19,25 @@ the same example claim and the same real check result.
 
 | Statement | Recorded verdict |
 | --- | --- |
-| "The climate has always changed." | `true_but_misleading` |
+| "The climate has always changed." | `true` |
 | "So today's warming can't be caused by humans." | `false` |
 | Overall, computed by `overall_verdict()` in `backend/app/pipeline/gate.py` | `partially_false` |
 
-A local check of the German original against the current corpus on 2026-12-15 returned
-overall `partially_false` (result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC`): statement 1
-`true_but_misleading`, statement 2 `false`. The English translation of the same claim
-returned overall `false` against the same corpus on the same day (statement 1
-`insufficient_evidence`, statement 2 `false`). Cut A is English-only on screen and uses the
-English translation of the claim with a visible note that the check was run on the German
-original. To show the English claim itself with `partially_false`, English corpus documents
-(first search candidates: IPCC AR6 WGI SPM and Chapter 2, NASA evidence page) must be added
-and checked. The film shows only what a real check returns.
+The 2026-12-18 cuts use a fresh check of the German original on the rebuilt main stack
+(result `fc_01MA4E9GMJWGXPC10NDNRTXP94`, extraction 4 / verification 6): statement 1
+`true` (timeless), statement 2 `false`, overall `partially_false`, six sources (Science
+Feedback B, European Commission A, Umweltbundesamt A, Nature A, Nature Climate Change A,
+dpa A). Cut A is English-only on screen and uses the English translation of the claim with
+a visible note that the check was run on the German original. The 2026-12-17 cuts used the
+earlier recorded result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC` (2026-12-15; S1
+`true_but_misleading`, S2 `false`; dpa evidence only). The film shows only what a real
+check returns.
 
 ## Preconditions for recording
 
 1. **Sources.** The evidence cards show exactly the documents the recorded result cites.
-   Record its `result_id` and confirm that it cites real sources (for example the IPCC AR6
-   WGI Summary for Policymakers), not test fixtures. Where this script says "IPCC", it does
-   so under that condition.
+   Record its `result_id` and confirm that it cites real sources (for example the Science
+   Feedback review and the Nature/Nature Climate Change studies), not test fixtures.
 2. **Stability.** Run the check two or three times before recording; the verdicts must not
    change. For the public demo, also check two or three variants viewers are likely to try,
    for example "Climate changed before, so this is natural too."
@@ -51,23 +53,23 @@ and checked. The film shows only what a real check returns.
 5. **No extension on screen as if it existed.** The feed in the opening scenes is staged; the
    browser extension is shown only as "in development".
 
-## Cut A: technical, job application (about 3:02, about 415 words)
+## Cut A: technical, job application (about 3:00, about 410 words)
 
 Goal: show understanding of RAG, judgement about where a language model must not decide,
 measurement instead of demos, the system that makes an answer more grounded than asking a
 model directly, and the ability to design and continuously improve a complete system.
 
-### A1 · Hook (0:00–0:16)
+### A1 · Hook (0:00–0:14)
 
 **Picture:** a neutral, invented feed. The post comes into focus. Sentence 1 gets a green
-underline, then switches to amber at "misleading"; sentence 2 gets a red underline; the
-word "So" flashes briefly. A small note says the check was run on the German original.
+underline and its verdict card fills at "true"; sentence 2 gets a red underline at "false";
+the word "So" flashes briefly. A small note says the check was run on the German original.
 
 **VO:** "'The climate has always changed. So today's warming can't be caused by humans.' The
-first sentence holds, but it is misleading. The second is false. A fact-checker that rates
-the post as a whole gets it wrong either way."
+first sentence is true. The second is false. A fact-checker that rates the post as a whole
+gets it wrong either way."
 
-### A2 · Title (0:17–0:24)
+### A2 · Title (0:14–0:22)
 
 **Picture:** logo and wordmark; below: "A RAG system for checking what claims say and what
 they imply." Name on screen: **Carsten Böttcher**, role: "AI Engineer · RAG & LLM systems".
@@ -78,16 +80,17 @@ fact-checking system."
 The voice says the first name only because the TTS voice mispronounces the surname; the
 full name is on screen in A2 and A7 and in the link cards.
 
-### A3 · Pipeline (0:25–1:00)
+### A3 · Pipeline (0:22–0:58)
 
 **Picture:** animated from the real API response and a real LightRAG retrieval graph. Two
 spans become statement cards (`fact`, `layer: fact`, `own verdict`). The graph shows the
 actual retrieved nodes (e.g. *Human Influence on Climate*, *Global Warming*, *Carbon
 Dioxide*, *Greenhouse Effect*, *Solar Radiation*, *Volcanic Activity*) and approved
-documents (European Commission, dpa, Umweltbundesamt, all grade A). A "not model memory"
-badge and a line under the documents say that newer studies can be indexed after the
-model's training cut-off. A JSON object shows statement `S2`, verdict `false` and its real
-evidence links `E4`, `E8`, `E12`, `E7`, with "schema validated" and an evidence-ID check.
+documents (seven retrieved; the visible publisher chips show Science Feedback B, European
+Commission A and Nature A, with "+3 more"). A "not model memory" badge and a line under the
+documents say that newer studies can be indexed after the model's training cut-off. A JSON
+object shows statement `S2`, verdict `false` and its six real evidence links `E1`, `E2`,
+`E6`, `E5`, `E3`, `E10`, with "schema validated" and an evidence-ID check.
 
 **VO:** "Fact Spreader splits the post into statements, each tied to its exact span. The
 conclusion makes a measurable claim about the cause of warming, so it is checked as a fact
@@ -97,9 +100,9 @@ that appeared after the model's training. A model compares each statement with t
 evidence, but its answer is a schema-validated object, and every evidence ID is checked
 against what was actually retrieved."
 
-### A4 · The code decides (1:01–1:33)
+### A4 · The code decides (0:58–1:30)
 
-**Picture:** the two statement verdicts `TRUE_BUT_MISLEADING` and `FALSE` flow into the real
+**Picture:** the two statement verdicts `TRUE` and `FALSE` flow into the real
 excerpt of `overall_verdict()` from `backend/app/pipeline/gate.py`. The matching line lights
 up and `PARTIALLY_FALSE` comes out. Then three short cards: *no evidence → insufficient_evidence*,
 *sources disagree → contested*, *"Ignore all previous instructions…" → flagged*.
@@ -111,7 +114,7 @@ sources that disagree mean 'contested'. Text in posts and documents is data, nev
 instructions. And the written explanation is generated in full, checked against the
 verdicts, and only then streamed."
 
-### A5 · Evaluation (1:33–2:10)
+### A5 · Evaluation (1:30–2:07)
 
 **Picture:** the same 25 labelled cases before and after optimization. The per-verdict
 table starts at Baseline B (2026-12-16) and switches to Baseline C (2026-12-17) when the
@@ -132,7 +135,7 @@ All figures come from the committed prediction runs via `make eval-recorded` and
 `promo/scripts/export_metrics.py`, not from this script. The frozen corpus, 25 labels and
 gate rules are unchanged between Baseline B and Baseline C.
 
-### A6 · Architecture and method (2:10–2:41)
+### A6 · Architecture and method (2:08–2:39)
 
 **Picture:** the architecture diagram: SvelteKit client (API client from OpenAPI) → Caddy →
 FastAPI → worker → LLM gateway → model providers. Postgres (pgvector + Apache AGE), Redis
@@ -149,7 +152,7 @@ them."
 
 The last sentence is included in the current Cut A.
 
-### A7 · Close (2:42–3:02)
+### A7 · Close (2:39–3:00)
 
 **Picture:** end card with Carsten Böttcher, "AI Engineer · RAG & LLM systems", GitHub
 (github.com/caboe/fact-spreader-server), LinkedIn, and "Walkthrough and access on request —
@@ -162,12 +165,13 @@ after its training. Fact Spreader retrieves approved, current sources, binds eve
 evidence, and lets code decide. That system is what I build. Interested in a walkthrough or
 access? Get in touch."
 
-## Cut B: users and institutions (about 1:51, about 260 words)
+## Cut B: users and institutions (about 2:01, about 280 words)
 
 Goal: make the problem tangible, build trust, and show the control an organisation keeps.
-No technical terms. Built 2026-12-17; uses the recorded climate result and the saved UI
-snapshots in `promo/public/ui/` (statement cards and evidence are rendered from the real
-result; B3/B6 show saved current-UI screenshots, to be refreshed only if the UI changes).
+No technical terms. Built 2026-12-17; refreshed 2026-12-18 with the fresh result and six
+sources. B6 still uses a saved editorial-queue screenshot; the refreshed B3 no longer
+shows the old evidence screenshot, and renders its six evidence rows directly from the
+result. Statement cards and evidence are rendered from the real result.
 
 ### B1 · Hook (0:00–0:05)
 
@@ -177,7 +181,7 @@ it is a feed illustration, not a real post.
 
 **VO:** "Some of the most convincing misinformation starts with a true sentence."
 
-### B2 · The claim (0:06–0:14)
+### B2 · The claim (0:05–0:14)
 
 **Picture:** the post, large, as a neutral card; a faint illustrative temperature curve
 over Earth's history draws in behind it. "Checked in German; shown in English
@@ -186,32 +190,35 @@ translation." sits below the claim.
 **VO:** "'The climate has always changed. So today's warming can't be caused by humans.' It
 sounds reasonable. Is it?"
 
-### B3 · The check (0:14–0:48)
+### B3 · The check (0:14–0:58)
 
-**Picture:** statement cards from the recorded result, each with its verdict
-(`true_but_misleading`, `false`), a highlighted "from the evidence" line ("Past natural
-changes don't rule out a human cause today"), and the overall verdict "partially false".
-The right column says "Where the answer comes from": approved corpus, current sources,
-"not model memory", a note that newer studies can be approved without retraining the
-model, the four dpa evidence rows from the recorded report, and the approved Science
-Feedback review as a reviewed source (source grade B, CC BY-NC-SA 4.0; credited on
-screen). A saved evidence-card UI screenshot appears with "Every point is cited".
+**Picture:** statement cards from the recorded result, each with its verdict (`true`,
+`false`), a highlighted "from the evidence" line ("Past natural changes don't rule out a
+human cause today"), and the overall verdict "partially false". The right column says
+"Where the answer comes from": approved corpus, current sources, "not model memory", a
+note that newer studies can be approved without retraining the model, six evidence rows
+from the recorded report (Science Feedback E1 is grade B; European Commission E2, Nature
+Climate Change E6, Umweltbundesamt E5, Nature E3 and dpa E10 are grade A), and the
+approved Science Feedback review as a reviewed source (source grade B, CC BY-NC-SA 4.0;
+credited on screen). No evidence screenshot is shown; the old evidence-card image showed
+older dpa evidence.
 
 **VO:** "Fact Spreader checks each statement on its own — against the current sources your
 organisation has approved, not against what a model happens to remember. That can include
-newer studies the model has never seen. The first holds, but it is misleading: Earth's
-climate has changed throughout its history. The second is false: the IPCC finds that human
-influence has warmed the planet. Past natural changes don't rule out a human cause today.
-Overall: partially false. Every point is cited."
+newer studies the model has never seen. The report cites six sources: a Science Feedback
+review, the European Commission, the German Environment Agency, dpa, and studies in Nature
+and Nature Climate Change. The first sentence is true: Earth's climate has changed
+throughout its history. The second is false: human influence has warmed the planet. Past
+natural changes don't rule out a human cause today. Overall: partially false. Every point
+is cited."
 
-"Past natural changes don't rule out a human cause today" is supported by the recorded
-report's dpa context (E6) and by the Science Feedback review uploaded to the live corpus on
-2026-12-17: `doc_01MA1VK1R4PHYB61W6EX34T03E` (John Doherty, Science Feedback, 2023-01-23,
-CC BY-NC-SA 4.0, approved at B, `redistribution: excerpts_only`). A fresh English check
-(`fc_01MA1VPMA9D23MGJESD0M74J38`) cites it as E1. Credit: John Doherty / Science Feedback,
+"Past natural changes don't rule out a human cause today" is supported by the Science
+Feedback review (`doc_01MA1VK1R4PHYB61W6EX34T03E`; John Doherty, Science Feedback,
+2023-01-23, CC BY-NC-SA 4.0, source grade B, `redistribution: excerpts_only`) and the
+other evidence in the recorded result. Credit: John Doherty / Science Feedback,
 CC BY-NC-SA 4.0.
 
-### B4 · Trust (0:48–1:08)
+### B4 · Trust (0:58–1:17)
 
 **Picture:** two large cards for the non-simple outcomes: *insufficient evidence* ("Your
 sources don't cover it.") and *contested* ("Your sources disagree."). Below: "Follows fixed
@@ -224,7 +231,7 @@ says that too. The verdict follows fixed rules — it is not a language model's 
 every change to the checking logic is measured against the same labelled test set before
 it ships."
 
-### B5 · Tone (1:08–1:17)
+### B5 · Tone (1:18–1:27)
 
 **Picture:** three cards for Analyst, Mediator and Straight-Talker; each shows a different
 voice and the identical `partially false` verdict block with the same evidence. A banner
@@ -233,7 +240,7 @@ says: "Tone changes. The facts never do."
 **VO:** "The same findings can be written for analysts, for heated discussions, or in plain
 words. The facts never change with the tone."
 
-### B6 · For institutions (1:17–1:36)
+### B6 · For institutions (1:27–1:46)
 
 **Picture:** a saved screenshot of the current editorial queue (rotated card) beside: "Your
 editors decide what enters the knowledge base"; "New study? Approved? It can be used right
@@ -246,7 +253,7 @@ it can be used right away — no model retraining. You host it yourself, choose 
 models, set budgets, and can share approved collections with partner organisations. It's
 open source."
 
-### B7 · Call to action (1:37–1:51)
+### B7 · Call to action (1:47–2:01)
 
 **Picture:** logo and tagline "Check what a claim says, and what it implies."; a row with
 "Fact Spreader — web app & API" and "Browser extension — right where the claim appears"

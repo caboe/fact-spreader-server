@@ -1,253 +1,233 @@
 {
   "provider": "elevenlabs",
-  "generatedAt": "2026-12-17T11:21:55.538753+00:00",
+  "generatedAt": "2026-12-18T13:01:42.300420+00:00",
   "voiceId": "JBFqnCBsd6RMkjVDRZzb",
   "modelId": "eleven_multilingual_v2",
   "clips": {
     "A1": {
       "audio": "audio/A1.mp3",
-      "durationMs": 15397,
+      "durationMs": 13353,
       "words": [
         {
           "text": "'The",
-          "startMs": 151,
-          "endMs": 151
+          "startMs": 163,
+          "endMs": 163
         },
         {
           "text": "climate",
           "startMs": 209,
-          "endMs": 580
+          "endMs": 569
         },
         {
           "text": "has",
-          "startMs": 604,
-          "endMs": 697
+          "startMs": 592,
+          "endMs": 685
         },
         {
           "text": "always",
-          "startMs": 743,
-          "endMs": 1022
+          "startMs": 731,
+          "endMs": 1010
         },
         {
           "text": "changed.",
-          "startMs": 1080,
-          "endMs": 1765
+          "startMs": 1068,
+          "endMs": 1707
         },
         {
           "text": "So",
-          "startMs": 2171,
-          "endMs": 2310
+          "startMs": 1962,
+          "endMs": 2101
         },
         {
           "text": "today's",
-          "startMs": 2368,
-          "endMs": 2717
+          "startMs": 2159,
+          "endMs": 2519
         },
         {
           "text": "warming",
-          "startMs": 2775,
-          "endMs": 3123
+          "startMs": 2566,
+          "endMs": 2972
         },
         {
           "text": "can't",
-          "startMs": 3193,
-          "endMs": 3402
+          "startMs": 3158,
+          "endMs": 3448
         },
         {
           "text": "be",
-          "startMs": 3448,
-          "endMs": 3529
+          "startMs": 3506,
+          "endMs": 3599
         },
         {
           "text": "caused",
-          "startMs": 3576,
-          "endMs": 3901
+          "startMs": 3657,
+          "endMs": 4040
         },
         {
           "text": "by",
-          "startMs": 3936,
-          "endMs": 4052
+          "startMs": 4087,
+          "endMs": 4214
         },
         {
           "text": "humans.'",
-          "startMs": 4122,
-          "endMs": 4772
+          "startMs": 4284,
+          "endMs": 5027
         },
         {
           "text": "The",
-          "startMs": 5410,
-          "endMs": 5526
+          "startMs": 5666,
+          "endMs": 5782
         },
         {
           "text": "first",
-          "startMs": 5596,
-          "endMs": 5863
+          "startMs": 5840,
+          "endMs": 6107
         },
         {
           "text": "sentence",
-          "startMs": 5921,
-          "endMs": 6327
-        },
-        {
-          "text": "holds,",
-          "startMs": 6374,
-          "endMs": 6920
-        },
-        {
-          "text": "but",
-          "startMs": 7175,
-          "endMs": 7326
-        },
-        {
-          "text": "it",
-          "startMs": 7372,
-          "endMs": 7430
+          "startMs": 6153,
+          "endMs": 6548
         },
         {
           "text": "is",
-          "startMs": 7488,
-          "endMs": 7570
+          "startMs": 6594,
+          "endMs": 6676
         },
         {
-          "text": "misleading.",
-          "startMs": 7628,
-          "endMs": 8394
+          "text": "true.",
+          "startMs": 6734,
+          "endMs": 7187
         },
         {
           "text": "The",
-          "startMs": 8858,
-          "endMs": 8963
+          "startMs": 7349,
+          "endMs": 7465
         },
         {
           "text": "second",
-          "startMs": 9021,
-          "endMs": 9323
+          "startMs": 7523,
+          "endMs": 7848
         },
         {
           "text": "is",
-          "startMs": 9381,
-          "endMs": 9462
+          "startMs": 7906,
+          "endMs": 7988
         },
         {
           "text": "false.",
-          "startMs": 9520,
-          "endMs": 10077
+          "startMs": 8057,
+          "endMs": 8591
         },
         {
           "text": "A",
-          "startMs": 10612,
-          "endMs": 10693
+          "startMs": 8928,
+          "endMs": 8998
         },
         {
           "text": "fact-checker",
-          "startMs": 10786,
-          "endMs": 11413
+          "startMs": 9091,
+          "endMs": 9648
         },
         {
           "text": "that",
-          "startMs": 11471,
-          "endMs": 11587
+          "startMs": 9683,
+          "endMs": 9799
         },
         {
           "text": "rates",
-          "startMs": 11656,
-          "endMs": 11912
+          "startMs": 9857,
+          "endMs": 10112
         },
         {
           "text": "the",
-          "startMs": 11970,
-          "endMs": 12040
+          "startMs": 10159,
+          "endMs": 10240
         },
         {
           "text": "post",
-          "startMs": 12109,
-          "endMs": 12388
+          "startMs": 10298,
+          "endMs": 10588
         },
         {
           "text": "as",
-          "startMs": 12434,
-          "endMs": 12527
+          "startMs": 10635,
+          "endMs": 10728
         },
         {
           "text": "a",
-          "startMs": 12585,
-          "endMs": 12608
+          "startMs": 10774,
+          "endMs": 10809
         },
         {
           "text": "whole",
-          "startMs": 12666,
-          "endMs": 13096
+          "startMs": 10855,
+          "endMs": 11227
         },
         {
           "text": "gets",
-          "startMs": 13235,
-          "endMs": 13468
+          "startMs": 11320,
+          "endMs": 11552
         },
         {
           "text": "it",
-          "startMs": 13514,
-          "endMs": 13584
+          "startMs": 11598,
+          "endMs": 11668
         },
         {
           "text": "wrong",
-          "startMs": 13630,
-          "endMs": 13886
+          "startMs": 11703,
+          "endMs": 11912
         },
         {
           "text": "either",
-          "startMs": 13978,
-          "endMs": 14245
+          "startMs": 11981,
+          "endMs": 12249
         },
         {
           "text": "way.",
-          "startMs": 14303,
-          "endMs": 15047
+          "startMs": 12307,
+          "endMs": 13003
         }
       ],
       "captions": [
         {
-          "startMs": 151,
-          "endMs": 1885,
+          "startMs": 163,
+          "endMs": 1827,
           "text": "'The climate has always changed."
         },
         {
-          "startMs": 2171,
-          "endMs": 4021,
+          "startMs": 1962,
+          "endMs": 4160,
           "text": "So today's warming can't be caused"
         },
         {
-          "startMs": 3936,
-          "endMs": 4892,
+          "startMs": 4087,
+          "endMs": 5147,
           "text": "by humans.'"
         },
         {
-          "startMs": 5410,
-          "endMs": 7550,
-          "text": "The first sentence holds, but it"
+          "startMs": 5666,
+          "endMs": 7307,
+          "text": "The first sentence is true."
         },
         {
-          "startMs": 7488,
-          "endMs": 8514,
-          "text": "is misleading."
-        },
-        {
-          "startMs": 8858,
-          "endMs": 10197,
+          "startMs": 7349,
+          "endMs": 8711,
           "text": "The second is false."
         },
         {
-          "startMs": 10612,
-          "endMs": 12508,
+          "startMs": 8928,
+          "endMs": 10708,
           "text": "A fact-checker that rates the post"
         },
         {
-          "startMs": 12434,
-          "endMs": 14006,
+          "startMs": 10635,
+          "endMs": 12032,
           "text": "as a whole gets it wrong"
         },
         {
-          "startMs": 13978,
-          "endMs": 15167,
+          "startMs": 11981,
+          "endMs": 13123,
           "text": "either way."
         }
       ]
@@ -2748,493 +2728,603 @@
     },
     "B3": {
       "audio": "audio/B3.mp3",
-      "durationMs": 32394,
+      "durationMs": 42703,
       "words": [
         {
           "text": "Fact",
-          "startMs": 325,
-          "endMs": 325
+          "startMs": 313,
+          "endMs": 313
         },
         {
           "text": "Spreader",
-          "startMs": 360,
-          "endMs": 720
+          "startMs": 337,
+          "endMs": 685
         },
         {
           "text": "checks",
-          "startMs": 789,
-          "endMs": 1115
+          "startMs": 743,
+          "endMs": 1057
         },
         {
           "text": "each",
-          "startMs": 1184,
-          "endMs": 1382
+          "startMs": 1138,
+          "endMs": 1347
         },
         {
           "text": "statement",
-          "startMs": 1428,
-          "endMs": 1846
+          "startMs": 1393,
+          "endMs": 1788
         },
         {
           "text": "on",
-          "startMs": 1904,
-          "endMs": 1974
+          "startMs": 1846,
+          "endMs": 1916
         },
         {
           "text": "its",
-          "startMs": 2020,
-          "endMs": 2148
+          "startMs": 1974,
+          "endMs": 2101
         },
         {
           "text": "own",
-          "startMs": 2206,
-          "endMs": 2519
+          "startMs": 2159,
+          "endMs": 2473
         },
         {
           "text": "—",
-          "startMs": 2682,
-          "endMs": 2763
+          "startMs": 2601,
+          "endMs": 2705
         },
         {
           "text": "against",
-          "startMs": 3228,
-          "endMs": 3611
+          "startMs": 3344,
+          "endMs": 3715
         },
         {
           "text": "the",
-          "startMs": 3657,
-          "endMs": 3727
+          "startMs": 3762,
+          "endMs": 3831
         },
         {
           "text": "current",
-          "startMs": 3773,
-          "endMs": 4075
+          "startMs": 3889,
+          "endMs": 4191
         },
         {
           "text": "sources",
-          "startMs": 4133,
-          "endMs": 4574
+          "startMs": 4238,
+          "endMs": 4632
         },
         {
           "text": "your",
-          "startMs": 4702,
-          "endMs": 4888
+          "startMs": 4714,
+          "endMs": 4899
         },
         {
           "text": "organisation",
-          "startMs": 4946,
-          "endMs": 5666
+          "startMs": 4957,
+          "endMs": 5654
         },
         {
           "text": "has",
-          "startMs": 5712,
-          "endMs": 5805
+          "startMs": 5700,
+          "endMs": 5793
         },
         {
           "text": "approved,",
-          "startMs": 5851,
-          "endMs": 6502
+          "startMs": 5828,
+          "endMs": 6444
         },
         {
           "text": "not",
-          "startMs": 6792,
-          "endMs": 7001
+          "startMs": 6664,
+          "endMs": 6873
         },
         {
           "text": "against",
-          "startMs": 7047,
-          "endMs": 7349
+          "startMs": 6920,
+          "endMs": 7210
         },
         {
           "text": "what",
-          "startMs": 7384,
-          "endMs": 7535
+          "startMs": 7245,
+          "endMs": 7396
         },
         {
           "text": "a",
-          "startMs": 7581,
-          "endMs": 7605
+          "startMs": 7430,
+          "endMs": 7454
         },
         {
           "text": "model",
-          "startMs": 7674,
-          "endMs": 7941
+          "startMs": 7523,
+          "endMs": 7790
         },
         {
           "text": "happens",
-          "startMs": 7999,
-          "endMs": 8313
+          "startMs": 7860,
+          "endMs": 8197
         },
         {
           "text": "to",
-          "startMs": 8359,
-          "endMs": 8417
+          "startMs": 8243,
+          "endMs": 8301
         },
         {
           "text": "remember.",
-          "startMs": 8487,
-          "endMs": 9125
+          "startMs": 8382,
+          "endMs": 9009
         },
         {
           "text": "That",
-          "startMs": 9590,
-          "endMs": 9834
+          "startMs": 9474,
+          "endMs": 9718
         },
         {
           "text": "can",
-          "startMs": 9892,
-          "endMs": 10008
+          "startMs": 9776,
+          "endMs": 9892
         },
         {
           "text": "include",
-          "startMs": 10054,
-          "endMs": 10426
+          "startMs": 9938,
+          "endMs": 10344
         },
         {
           "text": "newer",
-          "startMs": 10472,
-          "endMs": 10704
+          "startMs": 10391,
+          "endMs": 10623
         },
         {
           "text": "studies",
-          "startMs": 10751,
-          "endMs": 11134
+          "startMs": 10681,
+          "endMs": 11076
         },
         {
           "text": "the",
-          "startMs": 11192,
-          "endMs": 11262
+          "startMs": 11134,
+          "endMs": 11204
         },
         {
           "text": "model",
-          "startMs": 11308,
-          "endMs": 11529
+          "startMs": 11262,
+          "endMs": 11505
         },
         {
           "text": "has",
-          "startMs": 11575,
-          "endMs": 11668
+          "startMs": 11552,
+          "endMs": 11645
         },
         {
           "text": "never",
-          "startMs": 11726,
-          "endMs": 11912
+          "startMs": 11703,
+          "endMs": 11900
         },
         {
           "text": "seen.",
-          "startMs": 11970,
-          "endMs": 12458
+          "startMs": 11958,
+          "endMs": 12516
         },
         {
           "text": "The",
-          "startMs": 12922,
-          "endMs": 13038
+          "startMs": 13050,
+          "endMs": 13166
         },
         {
-          "text": "first",
-          "startMs": 13096,
-          "endMs": 13352
+          "text": "report",
+          "startMs": 13224,
+          "endMs": 13630
         },
         {
-          "text": "holds,",
-          "startMs": 13410,
-          "endMs": 13863
+          "text": "cites",
+          "startMs": 13688,
+          "endMs": 13990
         },
         {
-          "text": "but",
-          "startMs": 13990,
-          "endMs": 14141
+          "text": "six",
+          "startMs": 14036,
+          "endMs": 14257
         },
         {
-          "text": "it",
-          "startMs": 14176,
-          "endMs": 14246
-        },
-        {
-          "text": "is",
-          "startMs": 14292,
-          "endMs": 14374
-        },
-        {
-          "text": "misleading:",
-          "startMs": 14432,
-          "endMs": 15140
-        },
-        {
-          "text": "Earth's",
-          "startMs": 15430,
-          "endMs": 15755
-        },
-        {
-          "text": "climate",
-          "startMs": 15802,
-          "endMs": 16185
-        },
-        {
-          "text": "has",
-          "startMs": 16208,
-          "endMs": 16324
-        },
-        {
-          "text": "changed",
-          "startMs": 16394,
-          "endMs": 16788
-        },
-        {
-          "text": "throughout",
-          "startMs": 16812,
-          "endMs": 17148
-        },
-        {
-          "text": "its",
-          "startMs": 17195,
-          "endMs": 17311
-        },
-        {
-          "text": "history.",
-          "startMs": 17357,
-          "endMs": 18042
-        },
-        {
-          "text": "The",
-          "startMs": 18507,
-          "endMs": 18623
-        },
-        {
-          "text": "second",
-          "startMs": 18681,
-          "endMs": 18994
-        },
-        {
-          "text": "is",
-          "startMs": 19052,
-          "endMs": 19134
-        },
-        {
-          "text": "false:",
-          "startMs": 19203,
-          "endMs": 19749
-        },
-        {
-          "text": "the",
-          "startMs": 20039,
-          "endMs": 20144
-        },
-        {
-          "text": "IPCC",
-          "startMs": 20225,
-          "endMs": 20991
-        },
-        {
-          "text": "finds",
-          "startMs": 21154,
-          "endMs": 21502
-        },
-        {
-          "text": "that",
-          "startMs": 21548,
-          "endMs": 21676
-        },
-        {
-          "text": "human",
-          "startMs": 21723,
-          "endMs": 21990
-        },
-        {
-          "text": "influence",
-          "startMs": 22048,
-          "endMs": 22605
-        },
-        {
-          "text": "has",
-          "startMs": 22640,
-          "endMs": 22779
-        },
-        {
-          "text": "warmed",
-          "startMs": 22837,
-          "endMs": 23151
-        },
-        {
-          "text": "the",
-          "startMs": 23174,
-          "endMs": 23244
-        },
-        {
-          "text": "planet.",
-          "startMs": 23278,
-          "endMs": 23870
-        },
-        {
-          "text": "Past",
-          "startMs": 24405,
-          "endMs": 24776
-        },
-        {
-          "text": "natural",
-          "startMs": 24846,
-          "endMs": 25182
-        },
-        {
-          "text": "changes",
-          "startMs": 25252,
-          "endMs": 25774
-        },
-        {
-          "text": "don't",
-          "startMs": 25995,
-          "endMs": 26204
-        },
-        {
-          "text": "rule",
-          "startMs": 26251,
-          "endMs": 26436
-        },
-        {
-          "text": "out",
-          "startMs": 26459,
-          "endMs": 26576
+          "text": "sources:",
+          "startMs": 14315,
+          "endMs": 15000
         },
         {
           "text": "a",
-          "startMs": 26622,
-          "endMs": 26645
+          "startMs": 15221,
+          "endMs": 15279
         },
         {
-          "text": "human",
-          "startMs": 26703,
-          "endMs": 26959
+          "text": "Science",
+          "startMs": 15360,
+          "endMs": 15743
         },
         {
-          "text": "cause",
-          "startMs": 27040,
-          "endMs": 27412
+          "text": "Feedback",
+          "startMs": 15778,
+          "endMs": 16184
         },
         {
-          "text": "today.",
-          "startMs": 27446,
-          "endMs": 28050
+          "text": "review,",
+          "startMs": 16254,
+          "endMs": 16718
         },
         {
-          "text": "Overall:",
-          "startMs": 28514,
-          "endMs": 29223
+          "text": "the",
+          "startMs": 16858,
+          "endMs": 16962
         },
         {
-          "text": "partially",
-          "startMs": 29316,
-          "endMs": 29768
+          "text": "European",
+          "startMs": 17020,
+          "endMs": 17473
         },
         {
-          "text": "false.",
-          "startMs": 29826,
-          "endMs": 30291
+          "text": "Commission,",
+          "startMs": 17531,
+          "endMs": 18158
         },
         {
-          "text": "Every",
-          "startMs": 30511,
-          "endMs": 30813
+          "text": "the",
+          "startMs": 18495,
+          "endMs": 18599
         },
         {
-          "text": "point",
-          "startMs": 30871,
-          "endMs": 31103
+          "text": "German",
+          "startMs": 18669,
+          "endMs": 19005
+        },
+        {
+          "text": "Environment",
+          "startMs": 19052,
+          "endMs": 19551
+        },
+        {
+          "text": "Agency,",
+          "startMs": 19609,
+          "endMs": 20387
+        },
+        {
+          "text": "dpa,",
+          "startMs": 20608,
+          "endMs": 21409
+        },
+        {
+          "text": "and",
+          "startMs": 21467,
+          "endMs": 21618
+        },
+        {
+          "text": "studies",
+          "startMs": 21699,
+          "endMs": 22071
+        },
+        {
+          "text": "in",
+          "startMs": 22117,
+          "endMs": 22175
+        },
+        {
+          "text": "Nature",
+          "startMs": 22245,
+          "endMs": 22558
+        },
+        {
+          "text": "and",
+          "startMs": 22605,
+          "endMs": 22697
+        },
+        {
+          "text": "Nature",
+          "startMs": 22767,
+          "endMs": 23046
+        },
+        {
+          "text": "Climate",
+          "startMs": 23081,
+          "endMs": 23429
+        },
+        {
+          "text": "Change.",
+          "startMs": 23452,
+          "endMs": 24044
+        },
+        {
+          "text": "The",
+          "startMs": 24578,
+          "endMs": 24694
+        },
+        {
+          "text": "first",
+          "startMs": 24764,
+          "endMs": 25031
+        },
+        {
+          "text": "sentence",
+          "startMs": 25089,
+          "endMs": 25519
         },
         {
           "text": "is",
-          "startMs": 31150,
-          "endMs": 31220
+          "startMs": 25553,
+          "endMs": 25635
+        },
+        {
+          "text": "true:",
+          "startMs": 25704,
+          "endMs": 26285
+        },
+        {
+          "text": "Earth's",
+          "startMs": 26749,
+          "endMs": 27098
+        },
+        {
+          "text": "climate",
+          "startMs": 27144,
+          "endMs": 27527
+        },
+        {
+          "text": "has",
+          "startMs": 27550,
+          "endMs": 27655
+        },
+        {
+          "text": "changed",
+          "startMs": 27713,
+          "endMs": 28096
+        },
+        {
+          "text": "throughout",
+          "startMs": 28119,
+          "endMs": 28479
+        },
+        {
+          "text": "its",
+          "startMs": 28526,
+          "endMs": 28642
+        },
+        {
+          "text": "history.",
+          "startMs": 28688,
+          "endMs": 29280
+        },
+        {
+          "text": "The",
+          "startMs": 29536,
+          "endMs": 29652
+        },
+        {
+          "text": "second",
+          "startMs": 29710,
+          "endMs": 30000
+        },
+        {
+          "text": "is",
+          "startMs": 30058,
+          "endMs": 30128
+        },
+        {
+          "text": "false:",
+          "startMs": 30198,
+          "endMs": 30801
+        },
+        {
+          "text": "human",
+          "startMs": 31440,
+          "endMs": 31765
+        },
+        {
+          "text": "influence",
+          "startMs": 31823,
+          "endMs": 32311
+        },
+        {
+          "text": "has",
+          "startMs": 32334,
+          "endMs": 32438
+        },
+        {
+          "text": "warmed",
+          "startMs": 32508,
+          "endMs": 32868
+        },
+        {
+          "text": "the",
+          "startMs": 32903,
+          "endMs": 32972
+        },
+        {
+          "text": "planet.",
+          "startMs": 33019,
+          "endMs": 33576
+        },
+        {
+          "text": "Past",
+          "startMs": 33913,
+          "endMs": 34319
+        },
+        {
+          "text": "natural",
+          "startMs": 34400,
+          "endMs": 34760
+        },
+        {
+          "text": "changes",
+          "startMs": 34830,
+          "endMs": 35364
+        },
+        {
+          "text": "don't",
+          "startMs": 35585,
+          "endMs": 35817
+        },
+        {
+          "text": "rule",
+          "startMs": 35875,
+          "endMs": 36084
+        },
+        {
+          "text": "out",
+          "startMs": 36119,
+          "endMs": 36270
+        },
+        {
+          "text": "a",
+          "startMs": 36316,
+          "endMs": 36351
+        },
+        {
+          "text": "human",
+          "startMs": 36409,
+          "endMs": 36699
+        },
+        {
+          "text": "cause",
+          "startMs": 36780,
+          "endMs": 37082
+        },
+        {
+          "text": "today.",
+          "startMs": 37117,
+          "endMs": 37779
+        },
+        {
+          "text": "Overall:",
+          "startMs": 38243,
+          "endMs": 38975
+        },
+        {
+          "text": "partially",
+          "startMs": 39102,
+          "endMs": 39602
+        },
+        {
+          "text": "false.",
+          "startMs": 39660,
+          "endMs": 40205
+        },
+        {
+          "text": "Every",
+          "startMs": 40739,
+          "endMs": 41041
+        },
+        {
+          "text": "point",
+          "startMs": 41099,
+          "endMs": 41355
+        },
+        {
+          "text": "is",
+          "startMs": 41413,
+          "endMs": 41494
         },
         {
           "text": "cited.",
-          "startMs": 31266,
-          "endMs": 32044
+          "startMs": 41541,
+          "endMs": 42353
         }
       ],
       "captions": [
         {
-          "startMs": 325,
-          "endMs": 2094,
+          "startMs": 313,
+          "endMs": 2036,
           "text": "Fact Spreader checks each statement on"
         },
         {
-          "startMs": 2020,
-          "endMs": 4195,
+          "startMs": 1974,
+          "endMs": 4311,
           "text": "its own — against the current"
         },
         {
-          "startMs": 4133,
-          "endMs": 7121,
+          "startMs": 4238,
+          "endMs": 6993,
           "text": "sources your organisation has approved, not"
         },
         {
-          "startMs": 7047,
-          "endMs": 8537,
+          "startMs": 6920,
+          "endMs": 8421,
           "text": "against what a model happens to"
         },
         {
-          "startMs": 8487,
-          "endMs": 9245,
+          "startMs": 8382,
+          "endMs": 9129,
           "text": "remember."
         },
         {
-          "startMs": 9590,
-          "endMs": 11382,
+          "startMs": 9474,
+          "endMs": 11324,
           "text": "That can include newer studies the"
         },
         {
-          "startMs": 11308,
-          "endMs": 12578,
+          "startMs": 11262,
+          "endMs": 12636,
           "text": "model has never seen."
         },
         {
-          "startMs": 12922,
-          "endMs": 14494,
-          "text": "The first holds, but it is"
+          "startMs": 13050,
+          "endMs": 15399,
+          "text": "The report cites six sources: a"
         },
         {
-          "startMs": 14432,
-          "endMs": 17268,
-          "text": "misleading: Earth's climate has changed throughout"
+          "startMs": 15360,
+          "endMs": 18278,
+          "text": "Science Feedback review, the European Commission,"
         },
         {
-          "startMs": 17195,
-          "endMs": 18162,
-          "text": "its history."
+          "startMs": 18495,
+          "endMs": 21738,
+          "text": "the German Environment Agency, dpa, and"
         },
         {
-          "startMs": 18507,
-          "endMs": 21111,
-          "text": "The second is false: the IPCC"
+          "startMs": 21699,
+          "endMs": 23549,
+          "text": "studies in Nature and Nature Climate"
         },
         {
-          "startMs": 21154,
-          "endMs": 23271,
-          "text": "finds that human influence has warmed"
+          "startMs": 23452,
+          "endMs": 24164,
+          "text": "Change."
         },
         {
-          "startMs": 23174,
-          "endMs": 23990,
-          "text": "the planet."
+          "startMs": 24578,
+          "endMs": 27218,
+          "text": "The first sentence is true: Earth's"
         },
         {
-          "startMs": 24405,
-          "endMs": 26696,
+          "startMs": 27144,
+          "endMs": 29400,
+          "text": "climate has changed throughout its history."
+        },
+        {
+          "startMs": 29536,
+          "endMs": 32431,
+          "text": "The second is false: human influence"
+        },
+        {
+          "startMs": 32334,
+          "endMs": 33696,
+          "text": "has warmed the planet."
+        },
+        {
+          "startMs": 33913,
+          "endMs": 36390,
           "text": "Past natural changes don't rule out"
         },
         {
-          "startMs": 26622,
-          "endMs": 28170,
+          "startMs": 36316,
+          "endMs": 37899,
           "text": "a human cause today."
         },
         {
-          "startMs": 28514,
-          "endMs": 30411,
+          "startMs": 38243,
+          "endMs": 40325,
           "text": "Overall: partially false."
         },
         {
-          "startMs": 30511,
-          "endMs": 32164,
+          "startMs": 40739,
+          "endMs": 42473,
           "text": "Every point is cited."
         }
       ]

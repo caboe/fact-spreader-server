@@ -1,18 +1,18 @@
 {
-  "resultId": "fc_01M9X1PB3PRS1N9CJXTVHXTGAC",
-  "createdAt": "2026-12-15T14:28:50.934487+00:00",
+  "resultId": "fc_01MA4E9GMJWGXPC10NDNRTXP94",
+  "createdAt": "2026-12-18T11:23:43.12321+00:00",
   "claim": "Das Klima hat sich schon immer verändert. Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
   "language": "de",
-  "responseLanguage": "de",
+  "responseLanguage": "en",
   "overallVerdict": "partially_false",
-  "overallExplanation": "Einige wesentliche Teile sind belegt, andere nicht.",
+  "overallExplanation": "Some material parts are supported; others are not.",
   "statements": [
     {
       "id": "S1",
       "text": "Das Klima hat sich schon immer verändert.",
       "kind": "fact",
       "layer": "fact",
-      "verdict": "true_but_misleading",
+      "verdict": "true",
       "span": {
         "end": 41,
         "text": "Das Klima hat sich schon immer verändert.",
@@ -21,19 +21,11 @@
       },
       "evidenceLinks": [
         {
-          "evidenceId": "E4",
+          "evidenceId": "E1",
           "stance": "supports"
         },
         {
-          "evidenceId": "E6",
-          "stance": "context"
-        },
-        {
-          "evidenceId": "E5",
-          "stance": "context"
-        },
-        {
-          "evidenceId": "E3",
+          "evidenceId": "E2",
           "stance": "context"
         }
       ]
@@ -52,73 +44,124 @@
       },
       "evidenceLinks": [
         {
-          "evidenceId": "E4",
+          "evidenceId": "E1",
           "stance": "refutes"
         },
         {
-          "evidenceId": "E8",
+          "evidenceId": "E2",
           "stance": "refutes"
         },
         {
-          "evidenceId": "E12",
-          "stance": "context"
+          "evidenceId": "E6",
+          "stance": "refutes"
         },
         {
-          "evidenceId": "E7",
-          "stance": "context"
+          "evidenceId": "E5",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E3",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E10",
+          "stance": "refutes"
         }
       ]
     }
   ],
-  "evidenceCount": 7,
+  "evidenceCount": 6,
   "evidence": [
     {
-      "id": "E4",
-      "publisher": "dpa",
-      "title": "Klimawandel - Treibhausgase tragen zur Erwärmung der Atmosphäre bei",
-      "url": "https://dpa-factchecking.com/germany/260903-99-523553",
+      "id": "E1",
+      "publisher": "Science Feedback",
+      "title": "Pre-human changes in climate do not negate contemporary human influence on modern warming, contrary to implication in popular Instagram post",
+      "url": "https://science.feedback.org/review/pre-human-changes-climate-not-negate-contemporary-human-influence-modern-warming/",
+      "publicationDate": "2023-01-23",
+      "sourceQuality": "B",
+      "authors": [
+        "John Doherty"
+      ],
+      "license": "CC BY-NC-SA 4.0",
+      "tier": 1
+    },
+    {
+      "id": "E2",
+      "publisher": "European Commission",
+      "title": "Causes of climate change - Climate Action - European Commission",
+      "url": "https://climate.ec.europa.eu/climate-change-explained/causes-climate-change_en",
+      "publicationDate": null,
+      "sourceQuality": "A",
+      "authors": [],
+      "license": "CC BY 4.0",
       "tier": 1
     },
     {
       "id": "E6",
-      "publisher": "dpa",
-      "title": "Kanlaon auf Philippinen - Warum ein Vulkanausbruch die Klimaziele nicht infrage stellt",
-      "url": "https://dpa-factchecking.com/germany/260222-99-611410",
+      "publisher": "Nature Climate Change",
+      "title": "Constraining human contributions to observed warming since the pre-industrial period",
+      "url": "https://www.nature.com/articles/s41558-020-00965-9",
+      "publicationDate": "2021-01-18",
+      "sourceQuality": "A",
+      "authors": [
+        "Nathan P. Gillett",
+        "Megan Kirchmeier-Young",
+        "Aurélien Ribes",
+        "Hideo Shiogama",
+        "Gabriele C. Hegerl",
+        "Reto Knutti",
+        "Guillaume Gastineau",
+        "Jasmin G. John",
+        "Lijuan Li",
+        "Larissa Nazarenko",
+        "Nan Rosenbloom",
+        "Øyvind Seland",
+        "Tongwen Wu",
+        "Seiji Yukimoto",
+        "Tilo Ziehn"
+      ],
+      "license": "All rights reserved (© 2021 The Author(s), under exclusive licence to Springer Nature Limited)",
       "tier": 1
     },
     {
       "id": "E5",
-      "publisher": "dpa",
-      "title": "Wetter ist nicht gleich Klima - Video von Schnee auf der Akropolis ist mehrere Jahre alt",
-      "url": "https://dpa-factchecking.com/germany/260212-99-483269",
+      "publisher": "Umweltbundesamt",
+      "title": "Grundlagen des Klimawandels | Umweltbundesamt",
+      "url": "https://www.umweltbundesamt.de/themen/klima-energie/grundlagen-des-klimawandels",
+      "publicationDate": null,
+      "sourceQuality": "A",
+      "authors": [],
+      "license": "CC BY-NC-ND 4.0",
       "tier": 1
     },
     {
       "id": "E3",
-      "publisher": "dpa",
-      "title": "Gefälschte Titelseiten - Collage zeigt keine echten Zeitungsartikel",
-      "url": "https://dpa-factchecking.com/germany/260828-99-462934",
+      "publisher": "Nature",
+      "title": "Causes of twentieth-century temperature change near the Earth's surface",
+      "url": "https://www.nature.com/articles/21164",
+      "publicationDate": "1999-06-10",
+      "sourceQuality": "A",
+      "authors": [
+        "Simon F. B. Tett",
+        "Peter A. Stott",
+        "Myles R. Allen",
+        "William J. Ingram",
+        "John F. B. Mitchell"
+      ],
+      "license": "All rights reserved (© 1999 Macmillan Magazines Ltd.)",
       "tier": 1
     },
     {
-      "id": "E8",
+      "id": "E10",
       "publisher": "dpa",
-      "title": "IPCC-Szenarien - Klimaschutz überflüssig? Wie Prognosen missinterpretiert werden",
-      "url": "https://dpa-factchecking.com/germany/260612-99-710571",
-      "tier": 1
-    },
-    {
-      "id": "E12",
-      "publisher": "dpa",
-      "title": "Nächster IPCC-Bericht 2029 - Erderwärmung: Keine Entwarnung vom Klimarat",
-      "url": "https://dpa-factchecking.com/germany/260515-99-434579",
-      "tier": 1
-    },
-    {
-      "id": "E7",
-      "publisher": "dpa",
-      "title": "Alles wie früher - «Wetterstudio»-Clip ist KI-generiert - Hitzetage nehmen zu",
-      "url": "https://dpa-factchecking.com/germany/260625-99-857779",
+      "title": "Klimawandel - Treibhausgase tragen zur Erwärmung der Atmosphäre bei",
+      "url": "https://dpa-factchecking.com/germany/260903-99-523553",
+      "publicationDate": "2026-09-05",
+      "sourceQuality": "A",
+      "authors": [
+        "Deutsche Presse-Agentur"
+      ],
+      "license": null,
       "tier": 1
     }
   ]

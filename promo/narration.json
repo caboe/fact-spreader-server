@@ -1,10 +1,10 @@
 {
-  "_comment": "Voice-over text per scene clip for Cut A and Cut B. Updated 2026-12-17: Cut A v2 plus Cut B (users and institutions), built from the same recorded climate example.",
+  "_comment": "Voice-over text per scene clip for Cut A and Cut B. Updated 2026-12-18: A1 and B3 follow the corrected fresh result (statement 1 true, statement 2 false, overall partially_false; six sources).",
   "clips": [
     {
       "id": "A1",
       "scene": "Hook",
-      "text": "'The climate has always changed. So today's warming can't be caused by humans.' The first sentence holds, but it is misleading. The second is false. A fact-checker that rates the post as a whole gets it wrong either way."
+      "text": "'The climate has always changed. So today's warming can't be caused by humans.' The first sentence is true. The second is false. A fact-checker that rates the post as a whole gets it wrong either way."
     },
     {
       "id": "A2",
@@ -49,7 +49,7 @@
     {
       "id": "B3",
       "scene": "The check",
-      "text": "Fact Spreader checks each statement on its own — against the current sources your organisation has approved, not against what a model happens to remember. That can include newer studies the model has never seen. The first holds, but it is misleading: Earth's climate has changed throughout its history. The second is false: the IPCC finds that human influence has warmed the planet. Past natural changes don't rule out a human cause today. Overall: partially false. Every point is cited."
+      "text": "Fact Spreader checks each statement on its own — against the current sources your organisation has approved, not against what a model happens to remember. That can include newer studies the model has never seen. The report cites six sources: a Science Feedback review, the European Commission, the German Environment Agency, dpa, and studies in Nature and Nature Climate Change. The first sentence is true: Earth's climate has changed throughout its history. The second is false: human influence has warmed the planet. Past natural changes don't rule out a human cause today. Overall: partially false. Every point is cited."
     },
     {
       "id": "B4",

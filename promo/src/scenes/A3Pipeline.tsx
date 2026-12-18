@@ -287,7 +287,7 @@ export const A3Pipeline: React.FC = () => {
             <div style={{display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', ...appear(ms, approvedAt, 10)}}>
               <span style={{fontSize: 15, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-secondary)'}}>approved documents</span>
               <span style={{fontSize: 16, color: 'var(--text-secondary)'}}>{docCount} retrieved</span>
-              {docPublishers.map((publisher) => (
+              {docPublishers.slice(0, 3).map((publisher) => (
                 <span
                   key={publisher}
                   style={{
@@ -306,6 +306,9 @@ export const A3Pipeline: React.FC = () => {
                   <span style={{fontSize: 13, fontWeight: 800, color: 'var(--approved-text)', background: 'var(--approved-bg)', borderRadius: 5, padding: '2px 6px'}}>A</span>
                 </span>
               ))}
+              {docPublishers.length > 3 && (
+                <span style={{fontSize: 15, fontWeight: 650, color: 'var(--text-secondary)'}}>+{docPublishers.length - 3} more</span>
+              )}
             </div>
             <div
               style={{
@@ -390,7 +393,7 @@ export const A3Pipeline: React.FC = () => {
               <div style={{width: 310, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14}}>
                 <div style={{...appear(ms, checkAt, 12), padding: '14px 15px', borderRadius: 14, background: 'var(--approved-bg)', border: '1.5px solid oklch(0.78 0.06 155)'}}>
                   <div style={{fontSize: 14, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--approved-text)'}}>evidence IDs checked</div>
-                  <div style={{marginTop: 6, fontSize: 19, fontWeight: 750, color: 'var(--approved-text)'}}>E4 · E7 · E8 · E12</div>
+                  <div style={{marginTop: 6, fontSize: 19, fontWeight: 750, color: 'var(--approved-text)'}}>{evidenceIds.join(' · ')}</div>
                   <div style={{marginTop: 5, fontSize: 15, color: 'var(--text-secondary)'}}>all present in the retrieved set</div>
                 </div>
                 <div style={{...appear(ms, checkAt + 250, 12), fontSize: 17, lineHeight: 1.35, color: 'var(--text-secondary)'}}>

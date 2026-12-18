@@ -65,6 +65,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("result_id", nargs="?")
     parser.add_argument("--latest-climate", action="store_true")
+    parser.add_argument("--out", help="output JSON path (default: src/data/result.json)")
     args = parser.parse_args()
     result_id = resolve_result_id(args)
 
@@ -97,6 +98,10 @@ def main() -> None:
             "publisher": provenance.get("publisher"),
             "title": provenance.get("title"),
             "url": provenance.get("url"),
+            "publicationDate": provenance.get("publication_date"),
+            "sourceQuality": provenance.get("source_quality"),
+            "authors": provenance.get("authors") or [],
+            "license": provenance.get("license"),
             "tier": e.get("evidence_tier"),
         })
 
@@ -113,7 +118,7 @@ def main() -> None:
         "evidence": evidence,
     }
 
-    out = PROMO / "src" / "data" / "result.json"
+    out = Path(args.out) if args.out else PROMO / "src" / "data" / "result.json"
     out.write_text(json.dumps(normalized, ensure_ascii=False, indent=2) + "\n")
     print(f"wrote {out.relative_to(REPO)} from {result_id}")
     print("overall:", normalized["overallVerdict"])

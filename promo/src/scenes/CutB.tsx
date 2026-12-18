@@ -110,7 +110,7 @@ export const B1Hook: React.FC = () => {
         </div>
         <div style={{...appear(ms, trueAt + 250, 14), marginTop: 34, display: 'flex', alignItems: 'center', gap: 14, fontSize: 24, fontWeight: 650, color: 'var(--text-secondary)'}}>
           <span style={{width: 44, height: 2, background: 'var(--accent)'}} />
-          A claim can start out accurate — and still end up misleading.
+          A claim can start out accurate — and end with a false conclusion.
         </div>
       </div>
 
@@ -283,24 +283,23 @@ export const B3Check: React.FC = () => {
   const ms = (frame / fps) * 1000 - PRE_MS;
   const enter = interpolate(frame, [0, 18], [0, 1], clamp);
 
-  const ownAt = findPhraseMs(clip, 'checks each statement on its own', 0.05);
-  const sourcesAt = findPhraseMs(clip, 'against the current', 0.16);
-  const notMemoryAt = findPhraseMs(clip, 'not against what a model', 0.27);
-  const newerAt = findPhraseMs(clip, 'That can include newer studies', 0.36);
-  const firstAt = findPhraseMs(clip, 'The first holds', 0.44);
-  const firstMissAt = findPhraseMs(clip, 'misleading', 0.5);
-  const secondAt = findPhraseMs(clip, 'The second is false', 0.58);
-  const pastAt = findPhraseMs(clip, 'Past natural changes', 0.72);
-  const overallAt = findPhraseMs(clip, 'Overall: partially false', 0.84);
-  const citedAt = findPhraseMs(clip, 'Every point is cited', 0.93);
+  const ownAt = findPhraseMs(clip, 'checks each statement on its own', 0.02);
+  const sourcesAt = findPhraseMs(clip, 'against the current', 0.08);
+  const notMemoryAt = findPhraseMs(clip, 'not against what a model', 0.16);
+  const newerAt = findPhraseMs(clip, 'That can include newer studies', 0.22);
+  const firstAt = findPhraseMs(clip, 'The first sentence is true', 0.58);
+  const secondAt = findPhraseMs(clip, 'The second is false', 0.69);
+  const pastAt = findPhraseMs(clip, 'Past natural changes', 0.79);
+  const overallAt = findPhraseMs(clip, 'Overall: partially false', 0.90);
+  const citedAt = findPhraseMs(clip, 'Every point is cited', 0.95);
 
-  const amber = tone('true_but_misleading');
+  const trueTone = tone('true');
   const red = tone('false');
   const overallTone = tone('partially_false');
-  const docs = result.evidence.slice(0, 4);
+  const gradeBTone = tone('true_but_misleading');
+  const docs = result.evidence.slice(0, 6);
   const s1Shown = ms >= firstAt;
   const s2Shown = ms >= secondAt;
-  const evidenceIn = interpolate(ms, [citedAt, citedAt + 380], [0, 1], clamp);
   const sourceIn = interpolate(ms, [sourcesAt, sourcesAt + 380], [0, 1], clamp);
   const sfIn = interpolate(ms, [pastAt, pastAt + 380], [0, 1], clamp);
 
@@ -321,7 +320,7 @@ export const B3Check: React.FC = () => {
       <div style={{position: 'absolute', left: 88, right: 88, top: 196, bottom: 150, display: 'grid', gridTemplateColumns: '1.06fr 0.94fr', gridTemplateRows: 'minmax(0, 1fr)', gap: 26}}>
         <div style={{display: 'flex', flexDirection: 'column', gap: 14, minHeight: 0}}>
           {[0, 1].map((idx) => {
-            const t = idx === 0 ? amber : red;
+            const t = idx === 0 ? trueTone : red;
             const shown = idx === 0 ? s1Shown : s2Shown;
             return (
               <div
@@ -343,20 +342,15 @@ export const B3Check: React.FC = () => {
                     Statement {idx + 1} · {idx === 0 ? 'fact' : 'implied conclusion'}
                   </div>
                   <span style={{opacity: shown ? 1 : 0.15, transform: `translateY(${shown ? 0 : 8}px)`}}>
-                    <VerdictPill verdict={idx === 0 ? 'true_but_misleading' : 'false'} fontSize={19} />
+                    <VerdictPill verdict={idx === 0 ? 'true' : 'false'} fontSize={19} />
                   </span>
                 </div>
                 <div style={{marginTop: 12, fontFamily: 'var(--font-display)', fontSize: 37, lineHeight: 1.24, fontWeight: 560, color: shown ? 'var(--text)' : 'var(--text-secondary)'}}>
                   {film.sentences[idx]}
                 </div>
                 <div style={{marginTop: 12, fontSize: 19, lineHeight: 1.32, color: shown ? t.fg : 'var(--text-secondary)', fontWeight: 650, opacity: shown ? 1 : 0.55}}>
-                  {idx === 0 ? 'The core is accurate; the missing context makes it misleading.' : 'The conclusion is contradicted by the cited evidence.'}
+                  {idx === 0 ? 'The first sentence is supported by the evidence.' : 'The conclusion is contradicted by the cited evidence.'}
                 </div>
-                {idx === 0 && ms >= firstMissAt && (
-                  <div style={{position: 'absolute', right: 26, bottom: 20, fontSize: 15.5, fontWeight: 700, color: amber.fg}}>
-                    context matters →
-                  </div>
-                )}
               </div>
             );
           })}
@@ -398,7 +392,7 @@ export const B3Check: React.FC = () => {
             <div style={{fontSize: 15, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--text-secondary)', width: 100}}>Overall</div>
             <VerdictPill verdict="partially_false" fontSize={26} />
             <div style={{fontSize: 19, color: 'var(--text-secondary)', fontWeight: 600}}>
-              One statement holds but misleads. The other is false.
+              One statement is true. The other is false.
             </div>
           </div>
 
@@ -408,7 +402,7 @@ export const B3Check: React.FC = () => {
           </div>
         </div>
 
-        <div style={{display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0}}>
+        <div style={{display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, minWidth: 0}}>
           <div
             className="card"
             style={{
@@ -448,22 +442,26 @@ export const B3Check: React.FC = () => {
               background: 'var(--surface)',
               flex: 1,
               minHeight: 0,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
             }}
           >
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6}}>
               <div style={{fontSize: 19, fontWeight: 750}}>Evidence in the report</div>
-              <div style={{fontSize: 14, color: 'var(--text-secondary)'}}>retrieved from the approved corpus</div>
+              <div style={{fontSize: 14, color: 'var(--text-secondary)'}}>{result.evidenceCount} sources · retrieved from the approved corpus</div>
             </div>
             {docs.map((e) => (
-              <div key={e.id} style={{display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', borderTop: '1px solid var(--border)'}}>
+              <div key={e.id} style={{display: 'flex', alignItems: 'center', gap: 12, padding: '5px 0', borderTop: '1px solid var(--border)'}}>
                 <span style={{fontFamily: 'var(--font-mono)', fontSize: 16, fontWeight: 750, color: 'var(--accent-hover)', width: 34, flexShrink: 0}}>{e.id}</span>
-                <span style={{fontSize: 16, fontWeight: 650, color: 'var(--text)', flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>{e.title}</span>
+                <span style={{fontSize: 16, fontWeight: 650, color: 'var(--text)', flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>{e.title}</span>
                 <span style={{fontSize: 14, fontWeight: 700, color: 'var(--text-secondary)', flexShrink: 0}}>{e.publisher}</span>
-                <span style={{fontSize: 12.5, fontWeight: 800, color: 'var(--approved-text)', background: 'var(--approved-bg)', borderRadius: 5, padding: '2px 6px', flexShrink: 0}}>A</span>
+                <span style={{fontSize: 12.5, fontWeight: 800, color: e.sourceQuality === 'A' ? 'var(--approved-text)' : gradeBTone.fg, background: e.sourceQuality === 'A' ? 'var(--approved-bg)' : gradeBTone.bg, borderRadius: 5, padding: '2px 6px', flexShrink: 0}}>{e.sourceQuality ?? '?'}</span>
               </div>
             ))}
+            <div style={{marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border)', fontSize: 14, color: 'var(--text-secondary)'}}>
+              All six sources pass the source-quality gate: the Science Feedback review is grade B, the other five are grade A.
+            </div>
           </div>
 
           <div
@@ -495,25 +493,6 @@ export const B3Check: React.FC = () => {
             </div>
           </div>
 
-          <div
-            style={{
-              opacity: evidenceIn,
-              transform: `translateY(${(1 - evidenceIn) * 12}px)`,
-              borderRadius: 16,
-              overflow: 'hidden',
-              border: '1.5px solid var(--border)',
-              boxShadow: 'var(--panel-shadow-soft)',
-              background: 'var(--surface-raised)',
-              height: 122,
-              position: 'relative',
-              flexShrink: 0,
-            }}
-          >
-            <Img src={staticFile('ui/evidence-card.png')} style={{width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center'}} />
-            <div style={{position: 'absolute', left: 14, bottom: 10, padding: '5px 11px', borderRadius: 999, background: 'oklch(0.22 0.02 250 / 0.86)', color: 'white', fontSize: 14, fontWeight: 750}}>
-              Evidence card · saved UI screenshot
-            </div>
-          </div>
         </div>
       </div>
 

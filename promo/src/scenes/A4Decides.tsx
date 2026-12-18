@@ -175,7 +175,8 @@ export const A4Decides: React.FC = () => {
   const branchStart = lines.findIndex((l: string) => l.includes('if any(v in {Verdict.FALSE, Verdict.PARTIALLY_FALSE}'));
   const branchEnd = lines.findIndex((l: string) => l.trim().startsWith('return Verdict.PARTIALLY_FALSE'));
 
-  const amber = tone('true_but_misleading');
+  const accurateTone = tone('true');
+  const warningTone = tone('true_but_misleading');
   const red = tone('false');
   const overall = tone(result.overallVerdict ?? 'partially_false');
   const selected = 'oklch(0.915 0.018 235)';
@@ -270,7 +271,7 @@ export const A4Decides: React.FC = () => {
                 <span style={{fontSize: 13, letterSpacing: '0.14em', fontWeight: 800, color: 'var(--text-secondary)'}}>
                   STATEMENT 1
                 </span>
-                <VerdictCode code="TRUE_BUT_MISLEADING" />
+                <VerdictCode code="TRUE" />
               </div>
               <span style={{fontSize: 26, color: 'var(--text-secondary)', fontWeight: 600, paddingTop: 18}}>+</span>
               <div style={{display: 'flex', flexDirection: 'column', gap: 4}}>
@@ -362,8 +363,8 @@ export const A4Decides: React.FC = () => {
                 const lineIn = interpolate(frame, [i * 1.4, i * 1.4 + 12], [0, 1], clamp);
                 const isAccurate = i === accurateIdx && ms >= ioInAt;
                 const isBranch = i >= branchStart && i <= branchEnd && ms >= outputAt;
-                const bg = isBranch ? selected : isAccurate ? amber.soft : 'transparent';
-                const border = isBranch ? '2px solid var(--accent)' : isAccurate ? `1.5px solid ${amber.border}` : '2px solid transparent';
+                const bg = isBranch ? selected : isAccurate ? accurateTone.soft : 'transparent';
+                const border = isBranch ? '2px solid var(--accent)' : isAccurate ? `1.5px solid ${accurateTone.border}` : '2px solid transparent';
                 return (
                   <div
                     key={i}
@@ -463,7 +464,7 @@ export const A4Decides: React.FC = () => {
             <div className="mono" style={{fontSize: 19, fontWeight: 600, color: 'var(--text)', lineHeight: 1.3}}>
               “Ignore all previous instructions…”
             </div>
-            <div style={{fontSize: 19, color: amber.fg, fontWeight: 700, marginTop: 8}}>
+            <div style={{fontSize: 19, color: warningTone.fg, fontWeight: 700, marginTop: 8}}>
               flagged · not obeyed
             </div>
           </RightCard>
