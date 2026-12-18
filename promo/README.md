@@ -113,6 +113,15 @@ are in `.local/science-feedback/metadata-cleanup/`, and three
 `document_metadata_cleaned` audit entries record the change. Historical results keep
 their stored provenance (still showing `Unknown`); new checks show the cleaned names.
 
+**Update 2026-12-18 — staleness fix (D163).** The gate now follows
+`Scope.temporal_mode`: current claims keep the 1095-day recency cap, while past and
+timeless claims are not capped for age. After rebuilding the main stack, three fresh checks
+of the exact claim return S1 `true` (timeless, no `stale_evidence` warning), S2 `false` and
+overall **`partially_false` 3/3** (results `fc_01MA4E9GMJWGXPC10NDNRTXP94`,
+`fc_01MA4EC8A1Z3QT9JGR7CE6GZ68`, `fc_01MA4EDFEXNDR08MWTA32Z8C4D`; prompts extract 4, verify
+6). The recorded result `fc_01M9X1PB3PRS1N9CJXTVHXTGAC` used by Cut A/B predates this and
+keeps its stored dpa-only provenance; the videos were not rerendered.
+
 ## Voice
 
 ```bash
