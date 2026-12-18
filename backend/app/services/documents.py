@@ -1771,7 +1771,13 @@ async def retry_failed_document(
 ) -> DocumentWarning | None:
     """Reparse the stored raw bytes of a failed document; return an error warning or None."""
     if not version.raw_bytes:
-        return DocumentWarning(code="retry_unavailable", message="No raw content was stored.")
+        return DocumentWarning(
+            code="retry_unavailable",
+            message=(
+                "No content was stored, so there is nothing to retry. "
+                "Submit the source again instead."
+            ),
+        )
     try:
         parsed = read_file_bytes_with_meta(
             filename=version.file_path or document.title,

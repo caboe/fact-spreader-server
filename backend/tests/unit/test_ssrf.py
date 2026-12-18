@@ -681,6 +681,116 @@ def test_fetch_readable_revalidates_and_repins_each_redirect() -> None:
     assert page.url == "https://second.example/final"
 
 
+def test_fetch_readable_follows_a_doi_redirect_chain_of_four_hops() -> None:
+    """A DOI can cross several redirects before its landing page is served."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, _calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) <= 4:
+            return httpx.Response(302, headers={"Location": f"/hop{len(seen)}"})
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_HTML)
+
+    page = asyncio.run(
+        input_reader.fetch_readable(
+            "https://public.example/doi",
+            Settings(),
+            resolver=resolver,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    assert len(seen) == 5
+    assert page.url == "https://public.example/hop4"
+    assert "Body." in page.text
+
+
+def test_fetch_readable_still_caps_a_redirect_loop() -> None:
+    """More redirects than the budget must remain a fetch error, not an endless loop."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, _calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(302, headers={"Location": "/next"})
+
+    with pytest.raises(UrlFetchError, match="redirected more than 8 times"):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://public.example/start",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert len(seen) == 9
+
+
+def test_fetch_readable_explains_a_blocked_http_403() -> None:
+    """A publisher's bot block should tell the submitter what to do next."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, _calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, content=b"blocked")
+
+    with pytest.raises(UrlFetchError, match=r"HTTP 403.*upload the file instead"):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://public.example/article",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+
+
+def test_fetch_readable_refuses_a_cookie_absent_200_interstitial() -> None:
+    """A cookie-less publisher page with status 200 is not the article and must fail."""
+    import asyncio
+
+    import httpx
+    from app.core.config import Settings
+    from app.services import input_reader
+
+    resolver, _calls = _fake_resolver({"public.example": ["93.184.216.34"]})
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "/action/cookieAbsent"})
+        return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_HTML)
+
+    with pytest.raises(UrlFetchError, match="browser cookie"):
+        asyncio.run(
+            input_reader.fetch_readable(
+                "https://public.example/start",
+                Settings(),
+                resolver=resolver,
+                transport=httpx.MockTransport(handler),
+            )
+        )
+    assert len(seen) == 2
+
+
 def test_the_outbound_client_ignores_proxy_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Low finding: proxy env vars must not redirect an already checked connection."""
     import asyncio

@@ -3411,6 +3411,27 @@ threshold: mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM precision 
 **Rejected:** changing the gate rules; adding fixtures (the existing passages suffice);
 accepting configuration 1's claim-001/028 misses; hardcoding case ids in prompts. Prompt
 wording stays general (claim pattern, not case text).
+
+## D162 — URL submission follows DOI redirects and refuses cookie-only interstitials
+
+**What:** `fetch_readable` allows eight redirects instead of three and turns a Science.org
+cookie-absent page (`/action/cookieAbsent`, HTTP 200) into a fetch error. An HTTP 403 and a
+redirect-limit failure now tell the submitter to download the document in a browser and
+upload the file; the batch page shows the stored warning message and the message returned
+by a failed retry.
+
+**Why:** DOI links from Nature cross four redirects (doi.org -> nature.com ->
+idp.nature.com/authorize -> idp.nature.com/transit -> article) and were reported as
+"redirected too many times" by the old four-request loop. Science.org answers an automated
+fetch with either a Cloudflare 403 or a 200 cookie-absent navigation page; accepting the
+latter would have stored site navigation as a ready document. The submit page showed only
+the warning code label and the bare `retry_unavailable` code, hiding the stored
+explanation. A retry cannot re-fetch a URL because no content was stored.
+
+**Rejected:** an unbounded redirect loop (a redirect trap); treating any HTTP 200 as the
+article (would store navigation pages); keeping the code-only error (the DB already had
+the actionable message).
+
 ## D163 — Staleness depends on the claim's temporal mode
 
 **What:** `Scope` gains an additive `temporal_mode` (`current` default, `past`, `timeless`),

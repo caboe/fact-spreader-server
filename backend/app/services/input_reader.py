@@ -42,6 +42,9 @@ logger = logging.getLogger(__name__)
 Resolver = Callable[..., Awaitable[list[tuple[Any, ...]]]]
 
 _USER_AGENT = "FactSpreader/0.1 (+https://fact-spreader.org)"
+# A DOI link can legitimately cross several hosts (DOI resolver, publisher, identity
+# provider) before the article. Keep the loop bounded, but leave room for that chain.
+_MAX_URL_REDIRECTS = 8
 _LOCAL_HOSTNAMES = frozenset({"localhost", "localhost.localdomain"})
 _METADATA_HOSTNAMES = frozenset({"metadata.google.internal", "metadata.google.com"})
 # Instance metadata endpoints are link-local and already refused by the is_global check;
@@ -280,7 +283,7 @@ async def fetch_readable(
     """
     current = url
     http = OutboundHTTP(timeout=settings.url_fetch_timeout_seconds, retries=0, transport=transport)
-    for _ in range(4):
+    for _ in range(_MAX_URL_REDIRECTS + 1):
         send_url, pinned_headers, extensions = await _prepare_target(current, resolver=resolver)
         try:
             # Stream and cap: the cap counts decoded bytes, so a gzip bomb is aborted while
@@ -313,7 +316,20 @@ async def fetch_readable(
             current = urljoin(current, location)
             continue
         if status >= 400:
+            if status == 403:
+                raise UrlFetchError(
+                    "The URL returned HTTP 403. The site may refuse automated access; "
+                    "download the document in a browser and upload the file instead."
+                )
             raise UrlFetchError(f"The URL returned HTTP {status}.")
+        # Science.org answers cookie-less clients with a 200 site-navigation page at
+        # /action/cookieAbsent. Its text is not the article, so it must not become a
+        # ready document merely because the status is 200.
+        if "cookieabsent" in current.lower():
+            raise UrlFetchError(
+                "The site requires a browser cookie before it serves the document. "
+                "Download it in a browser and upload the file instead."
+            )
         content_type = response_headers.get("content-type", "").split(";", 1)[0].strip().lower()
         effective_type = sniff_media_type(content, content_type)
         parsed = _extract_full(content, effective_type, settings)
@@ -339,7 +355,7 @@ async def fetch_readable(
             raw_bytes=content,
             extraction=parsed.extraction,
         )
-    raise UrlFetchError("The URL redirected too many times.")
+    raise UrlFetchError(f"The URL redirected more than {_MAX_URL_REDIRECTS} times.")
 
 
 async def _add_pdf_ocr(

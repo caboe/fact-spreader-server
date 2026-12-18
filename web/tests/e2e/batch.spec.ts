@@ -215,6 +215,67 @@ test('a batch shows the estimate, the budget block and per-file states', async (
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
 });
 
+test('a failed URL shows its warning detail and explains an unavailable retry', async ({
+  page,
+}) => {
+  const url = 'https://doi.org/10.1126/science.290.5499.2133';
+  const failedUrlBatch: BatchFixture = {
+    ...BATCH,
+    state: 'partial',
+    counts: {
+      total: 1,
+      ready: 0,
+      warning: 0,
+      duplicate: 0,
+      failed: 1,
+      approved: 0,
+      direct_indexed: 0,
+    },
+    files: [
+      {
+        document_id: 'doc_url_failed',
+        filename: url,
+        state: 'failed',
+        warnings: [
+          {
+            code: 'parse_warning',
+            message:
+              'The URL returned HTTP 403. The site may refuse automated access; download the document in a browser and upload the file instead.',
+          },
+        ],
+      },
+    ],
+    warnings: [],
+  };
+  await mockApi(page, failedUrlBatch);
+  await page.route('**/v1/documents/batches/bch_test/retry', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        results: [
+          {
+            document_id: 'doc_url_failed',
+            error: 'retry_unavailable',
+            message:
+              'No content was stored, so there is nothing to retry. Submit the source again instead.',
+          },
+        ],
+      }),
+    }),
+  );
+  await page.addInitScript(() => localStorage.setItem('fs-batch', 'bch_test'));
+  await page.goto('/submit');
+
+  await expect(page.getByText(url)).toBeVisible();
+  await expect(page.getByText(/Parse warning: The URL returned HTTP 403/)).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('doc_url_failed');
+  await expect(alert).toContainText('Retry unavailable');
+  await expect(alert).toContainText('No content was stored');
+});
+
 test('a duplicate batch file links to the original and can be deleted', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fs-batch', 'bch_test'));
   await mockApi(page, DUPLICATE_BATCH);

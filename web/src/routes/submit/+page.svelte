@@ -252,7 +252,12 @@
     const failed = results.filter((result) => result.error);
     if (failed.length === 0) return '';
     return failed
-      .map((result) => `${result.document_id}: ${result.error}`)
+      .map((result) => {
+        const label = warningLabel(tr, result.error ?? '');
+        return result.message
+          ? `${result.document_id}: ${label} – ${result.message}`
+          : `${result.document_id}: ${label}`;
+      })
       .join(', ');
   }
 
@@ -441,11 +446,11 @@
             <td>
               {file.filename}
               {#if (file.warnings ?? []).length > 0}
-                <span class="file-warnings">
-                  {(file.warnings ?? [])
-                    .map((warning) => warningLabel(tr, warning.code))
-                    .join(', ')}
-                </span>
+                <ul class="file-warnings">
+                  {#each file.warnings ?? [] as warning}
+                    <li>{warningLabel(tr, warning.code)}: {warning.message}</li>
+                  {/each}
+                </ul>
               {/if}
             </td>
             <td>
@@ -793,7 +798,10 @@
     font-weight: 600;
   }
   .file-warnings {
-    display: block;
+    display: grid;
+    gap: 0.15rem;
+    list-style: none;
+    padding: 0;
     color: var(--fs-false);
     font-size: 0.78rem;
     margin-top: 0.15rem;

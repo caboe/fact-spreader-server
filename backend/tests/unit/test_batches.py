@@ -65,6 +65,23 @@ async def test_retrying_an_image_document_returns_a_warning_instead_of_raising()
     assert "vision path" in warning.message
 
 
+async def test_retrying_without_stored_content_explains_the_next_step() -> None:
+    from types import SimpleNamespace
+
+    from app.core.config import Settings
+    from app.services.documents import retry_failed_document
+
+    warning = await retry_failed_document(
+        None,  # type: ignore[arg-type]
+        document=SimpleNamespace(),  # type: ignore[arg-type]
+        version=SimpleNamespace(raw_bytes=None),  # type: ignore[arg-type]
+        settings=Settings(),
+    )
+    assert warning is not None
+    assert warning.code == "retry_unavailable"
+    assert "Submit the source again" in warning.message
+
+
 def test_a_scanned_pdf_estimate_includes_its_ocr_pages() -> None:
     from io import BytesIO
 
