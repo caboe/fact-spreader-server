@@ -74,7 +74,7 @@ pipeline was limited. Common warnings:
 
 | Code | What it means |
 | --- | --- |
-| `stale_evidence` | A decisive source is older than the topic's staleness window. If the claim is about a current state and every decisive source is stale, the verdict is capped at `insufficient_evidence`; the old figure is still shown as context. |
+| `stale_evidence` | A decisive source is older than the topic's staleness window. If the claim is about a current state and every decisive source is stale, the verdict is capped at `insufficient_evidence`; the old figure is still shown as context. Past-scoped and timeless claims are not capped for age. |
 | `audit_incomplete` | A material confounder stayed unresolved after targeted re-retrieval. A clean `true` is not possible in that state. |
 | `gate_downgraded` | The evidence did not meet the gate, so the verdict was lowered to `insufficient_evidence`. The reason is recorded. |
 | `no_matching_document` | No approved document matched the statement. |

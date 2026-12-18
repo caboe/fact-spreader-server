@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from app.contracts.api import Evidence, GateInfo, WarningInfo
-from app.contracts.enums import Stance, Verdict
+from app.contracts.enums import Stance, TemporalMode, Verdict
 from app.pipeline.verification import VerificationProposal
 from app.services.publishers import grade_at_least
 
@@ -52,6 +52,7 @@ def gate_statement(
     time_scope_end: date | None,
     config: GateConfig,
     today: date | None = None,
+    temporal_mode: TemporalMode = TemporalMode.CURRENT,
 ) -> GateDecision:
     today = today or date.today()
     links = [link for link in proposal.links if link.id in evidence_by_id]
@@ -203,9 +204,14 @@ def gate_statement(
             ),
             default=None,
         )
+        # A recency cap is meaningful only for current claims; a past or timeless claim's
+        # evidence does not become invalid merely because it is old. An explicit current or
+        # future time scope wins over a contradictory past/timeless label (fail closed).
         present = time_scope_end is None or time_scope_end >= today
+        explicit_present = time_scope_end is not None and time_scope_end >= today
+        recency_applies = present and (temporal_mode is TemporalMode.CURRENT or explicit_present)
         if (
-            present
+            recency_applies
             and newest is not None
             and newest < today - timedelta(days=config.staleness_days)
         ):

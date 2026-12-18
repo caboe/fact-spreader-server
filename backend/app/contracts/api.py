@@ -19,6 +19,7 @@ from app.contracts.enums import (
     Stance,
     StatementKind,
     StatementLayer,
+    TemporalMode,
     TurnType,
     Verdict,
 )
@@ -67,6 +68,7 @@ class Scope(ApiModel):
     predicate: str | None = None
     geography: str | None = None
     time_scope: TimeScope | None = None
+    temporal_mode: TemporalMode = TemporalMode.CURRENT
     population: str | None = None
     quoted_source: str | None = None
 

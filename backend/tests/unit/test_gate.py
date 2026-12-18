@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.contracts.api import Evidence, Provenance, SourceQualityBasis
-from app.contracts.enums import Verdict
+from app.contracts.enums import TemporalMode, Verdict
 from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
 from app.pipeline.verification import VerificationProposal, _EvidenceLinkOut, _MissingOut
 
@@ -299,6 +299,80 @@ def test_stale_source_does_not_cap_a_past_scoped_claim() -> None:
         today=date(2026, 11, 16),
     )
     assert decision.verdict is Verdict.TRUE
+
+
+def test_stale_source_does_not_cap_a_timeless_claim() -> None:
+    """A time-invariant claim does not become stale because its source is old.
+
+    The climate example exposed the difference between a current-data claim and settled
+    knowledge: the 2023 Science Feedback review still supports "the climate has always
+    changed", so a recency cap on that statement would be a false alarm (Phase 4 follow-up).
+    """
+    evidence = {"E1": make_evidence("E1", published=date(2018, 1, 1))}
+    decision = gate_statement(
+        proposal(
+            Verdict.TRUE_BUT_MISLEADING,
+            links=[("E1", "supports")],
+            missing=[("Age structure is omitted.", ["E1"])],
+        ),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(staleness_days=1095),
+        today=date(2026, 11, 16),
+        temporal_mode=TemporalMode.TIMELESS,
+    )
+    assert decision.verdict is Verdict.TRUE_BUT_MISLEADING
+    assert decision.gate.reason is None
+    assert not decision.gate.downgraded
+    assert not [warning for warning in decision.warnings if warning.code == "stale_evidence"]
+
+
+def test_past_mode_without_parsed_time_scope_is_not_capped() -> None:
+    evidence = {"E1": make_evidence("E1", published=date(2018, 1, 1))}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(staleness_days=1095),
+        today=date(2026, 11, 16),
+        temporal_mode=TemporalMode.PAST,
+    )
+    assert decision.verdict is Verdict.TRUE
+    assert decision.gate.reason is None
+
+
+def test_an_explicit_present_scope_overrides_a_timeless_mode() -> None:
+    """Fail closed: explicit current/future bounds beat a contradictory timeless label."""
+    evidence = {"E1": make_evidence("E1", published=date(2018, 1, 1))}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=date(2023, 1, 1),
+        time_scope_end=date(2026, 12, 31),
+        config=GateConfig(staleness_days=1095),
+        today=date(2026, 11, 16),
+        temporal_mode=TemporalMode.TIMELESS,
+    )
+    assert decision.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert decision.gate.reason == "stale_evidence"
+
+
+def test_a_timeless_claim_still_fails_without_qualifying_support() -> None:
+    """Only the recency cap is bypassed; source quality still gates the verdict."""
+    evidence = {"E1": make_evidence("E1", quality="D", published=date(2018, 1, 1))}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(staleness_days=1095),
+        today=date(2026, 11, 16),
+        temporal_mode=TemporalMode.TIMELESS,
+    )
+    assert decision.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert decision.gate.reason == "source_below_min_quality"
 
 
 def test_shared_dataset_counts_once_for_independence() -> None:

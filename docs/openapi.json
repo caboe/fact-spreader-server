@@ -8227,6 +8227,10 @@
             ],
             "title": "Subject"
           },
+          "temporal_mode": {
+            "$ref": "#/components/schemas/TemporalMode",
+            "default": "current"
+          },
           "time_scope": {
             "anyOf": [
               {
@@ -9225,6 +9229,15 @@
         ],
         "title": "SummaryCitation",
         "type": "object"
+      },
+      "TemporalMode": {
+        "enum": [
+          "current",
+          "past",
+          "timeless"
+        ],
+        "title": "TemporalMode",
+        "type": "string"
       },
       "TimeScope": {
         "properties": {

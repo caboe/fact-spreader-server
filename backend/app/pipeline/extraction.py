@@ -14,12 +14,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.api import NarrativeAnalysis, Scope, Span, TimeScope
-from app.contracts.enums import StatementKind, StatementLayer
+from app.contracts.enums import StatementKind, StatementLayer, TemporalMode
 from app.llm.aliases import FS_EXTRACT
 from app.llm.client import StructuredLLM
 from app.llm.prompt_safety import neutralise_tags
 
-EXTRACTION_PROMPT_VERSION = "3"
+EXTRACTION_PROMPT_VERSION = "4"
 
 
 class _TimeScopeOut(BaseModel):
@@ -35,6 +35,7 @@ class _ScopeOut(BaseModel):
     predicate: str | None = None
     geography: str | None = None
     time_scope: _TimeScopeOut | None = None
+    temporal_mode: TemporalMode = TemporalMode.CURRENT
     population: str | None = None
     quoted_source: str | None = None
 
@@ -134,6 +135,15 @@ Rules:
   "fact", "narrative" is null.
 - Extract scope: subject, predicate, geography, time period (ISO dates when the text gives
   them, plus the raw wording), population and any quoted source.
+- In "scope", set "temporal_mode" to "current", "past" or "timeless". "current" is a
+  present state, value, trend or comparison whose truth could change with new data; it is
+  also the default when unsure. "past" is a statement explicitly about an earlier period
+  or event (still fill time_scope dates). "timeless" is established, time-invariant
+  knowledge such as natural laws, settled scientific consensus, definitions or general
+  historical background, for example "The climate has always changed". Never use
+  "timeless" for a current number, a forecast or a claim about what is true today.
+  Classify each statement independently: an implied conclusion such as "so it holds
+  today" is "current" even if the observation before it is "past" or "timeless".
 - "topics" uses the supplied topic ids when they fit; otherwise [].
 - "domain_tags" uses the supplied domains when they fit; otherwise [].
 - Give 1-3 high-level retrieval keywords and 3-8 low-level keywords. Include English
@@ -233,6 +243,7 @@ async def extract_statements(
                 if item.scope.time_scope
                 else None
             ),
+            temporal_mode=item.scope.temporal_mode,
             population=item.scope.population,
             quoted_source=item.scope.quoted_source,
         )

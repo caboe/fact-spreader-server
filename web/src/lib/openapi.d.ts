@@ -5192,6 +5192,8 @@ export interface components {
             quoted_source?: string | null;
             /** Subject */
             subject?: string | null;
+            /** @default current */
+            temporal_mode: components["schemas"]["TemporalMode"];
             time_scope?: components["schemas"]["TimeScope"] | null;
         };
         /** SetupAdminCreated */
@@ -5553,6 +5555,11 @@ export interface components {
             /** Sentence */
             sentence: number;
         };
+        /**
+         * TemporalMode
+         * @enum {string}
+         */
+        TemporalMode: "current" | "past" | "timeless";
         /** TimeScope */
         TimeScope: {
             /** From */

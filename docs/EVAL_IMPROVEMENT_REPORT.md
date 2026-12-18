@@ -883,3 +883,61 @@ changed; the operator can decide separately whether to revise the notes or leave
 - Stored Phase 0 results are from older code; current extraction changes statement splits
   (for example claim-003 is true/IE/true now). Re-diagnose from baseline-B stored results
   before editing rubrics.
+
+## Follow-up — staleness depends on the claim's temporal mode (2026-12-18)
+
+After the metadata cleanup the new climate sources exposed a false alarm in the recency
+gate: S1 ("Das Klima hat sich schon immer verändert.") was supported by the 2023-01-23
+Science Feedback review, older than the default 1095-day window, so the gate capped the
+statement at `insufficient_evidence` even though the claim is time-invariant. D163 adds
+`Scope.temporal_mode` (`current` default, `past`, `timeless`), set by extraction prompt 4;
+the gate applies the recency cap only to current claims (or an explicit time scope reaching
+today or the future, a fail-closed guard). Verification prompt 6 tells the model that the
+threshold applies only to current statements. No threshold or other gate rule changed;
+old records without the field default to current and are not backfilled.
+
+### Fixture validation — three fresh full-pipeline runs
+
+| Metric | Run 1 | Run 2 | Run 3 | Mean |
+| --- | ---: | ---: | ---: | ---: |
+| Accuracy | 0.880 | 0.960 | 0.880 | **0.907** |
+| Macro-F1 | 0.868 | 0.951 | 0.897 | **0.905** |
+| TBM recall | 0.833 | 1.000 | 1.000 | **0.944** |
+| TBM precision | 1.000 | 1.000 | 0.750 | **0.917** |
+| `true` precision | 1.000 | 1.000 | 1.000 | 1.000 |
+| `true` recall | 1.000 | 1.000 | 0.833 | 0.944 |
+| Gate-downgrade rate | 0.040 | 0.000 | 0.040 | **0.027** |
+| No verdict | 0 | 0 | 0 | 0 |
+| Cost (USD) | 0.085500 | 0.095150 | 0.099700 | **0.280350** |
+
+All confirmed Phase 2 thresholds hold: TBM recall 0.944 ≥ 0.444 with every run ≥ 0.833;
+claim-003/009/001 correct 3/3 and claim-006 2/3, with no TBM case below 1/3; `true`
+precision 1.000 and recall 0.944; TBM precision 0.917; accuracy 0.907; macro-F1 0.905;
+every stable anchor and both precision guards (claim-013, claim-045) correct 3/3;
+claim-030 and claim-032 `partially_false` 3/3; gate-downgrade mean 0.027 ≤ 0.080 and max
+0.040 ≤ 0.160; zero failed checks. Run 3's claim-027 is still capped: its S2 is
+`temporal_mode=current`, so a current claim still receives `stale_evidence`. Per-case
+differences from Baseline C are model variance (run 1 claim-006 not_checkable, run 3
+claim-036 TBM, etc.); no threshold regressed. Baseline C remains the accepted baseline;
+the new files are `.local/eval-staleness-run{1,2,3}.jsonl`. The fixture instance's
+`/v1/usage/me` reports 401 checks, $1.364934 spent and $13.635066 remaining after the runs.
+
+### Main-stack check
+
+After rebuilding the main stack from the branch, three fresh checks of the exact claim
+returned:
+
+- result IDs `fc_01MA4E9GMJWGXPC10NDNRTXP94`, `fc_01MA4EC8A1Z3QT9JGR7CE6GZ68`,
+  `fc_01MA4EDFEXNDR08MWTA32Z8C4D`;
+- `pipeline.prompt_versions = {extract: "4", verify: "6", moderation: "1"}`;
+- S1 `temporal_mode=timeless` in all 3 runs, no `stale_evidence` warning and no warnings at
+  all; S2 `false`; overall **`partially_false` 3/3**;
+- S1 is `true`, not `true_but_misleading` as the plan's target assumed. The post-cleanup
+  pre-change result `fc_01MA4AMXRJ4E7F2T53TV0AT8QB` already had no `what_is_missing` for
+  S1: the recency cap alone turned it into `insufficient_evidence`. The fix accepts it as
+  true; no prompt tuning was made to force TBM.
+- Main usage after the three checks: 13 checks, $0.130907 spent, $14.869093 remaining; the
+  three new checks cost $0.033124.
+
+Baseline C and the committed prediction files were not changed; the promo videos were not
+rerendered.

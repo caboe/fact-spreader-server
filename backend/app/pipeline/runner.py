@@ -474,6 +474,7 @@ class CheckPipeline:
                 evidence_by_id={item.id: item for item in pool.by_id.values()},
                 time_scope_start=time_start,
                 time_scope_end=time_end,
+                temporal_mode=located.scope.temporal_mode,
                 config=GateConfig(
                     required=1,
                     min_quality=self.gate_min_quality,

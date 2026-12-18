@@ -237,10 +237,14 @@ verification/audit call, never delegated to a model:
    `insufficient_evidence`: a proposal that links qualifying `supports` and `refutes`
    sources over overlapping or unknown time scopes becomes `contested`. Only
    `not_checkable` proposals are exempt.
-8. **Recency.** For a statement with a present-time or unspecified claim scope, if all
-   decisive sources are older than the topic's `staleness_days`, the verdict is capped at
-   `insufficient_evidence` with `gate.reason = stale_evidence`; older figures remain in
-   `what_is_true` as "true for <year>" context. A past-scoped statement is not capped.
+8. **Recency.** For a statement whose `scope.temporal_mode` is `current` and whose time
+   scope is present-time or unspecified, if all decisive sources are older than the
+   topic's `staleness_days`, the verdict is capped at `insufficient_evidence` with
+   `gate.reason = stale_evidence`; older figures remain in `what_is_true` as "true for
+   <year>" context. A past-scoped statement is not capped; neither is a statement scoped
+   `past` or `timeless`. An explicit time scope that reaches today or the future overrides
+   a contradictory `past`/`timeless` label, so the recency rule then applies. An omitted
+   `temporal_mode` defaults to `current`.
 9. **Bypass.** `not_checkable` and `insufficient_evidence` statements do not require a
    qualifying source; an `insufficient_evidence` proposal still passes the contradiction
    rule (7). `insufficient_evidence` is also the target of every downgrade.
@@ -447,6 +451,7 @@ result relying on an unchecked description carries `relies_on_figure_description
     "predicate": "higher crime rate",
     "geography": "Germany",
     "time_scope": null,
+    "temporal_mode": "current",
     "population": "residents",
     "quoted_source": null
   },
@@ -487,6 +492,14 @@ result relying on an unchecked description carries `relies_on_figure_description
 - `scope.time_scope` is either `null` or
   `{"from": "2015-01-01" | null, "to": "2023-12-31" | null, "raw": "since 2015"}`.
   `raw` preserves the claim's wording.
+- `scope.temporal_mode` is `current` (default), `past` or `timeless`. `current` describes a
+  present state, value, trend or comparison whose truth could change with new data; the
+  recency rule (8) applies. `past` describes a statement explicitly about an earlier
+  period or event; `timeless` describes established, time-invariant knowledge (natural
+  laws, settled scientific consensus, definitions, general historical background).
+  Neither `past` nor `timeless` is capped for age, though all other gate rules still
+  apply. An explicit `time_scope.end` at or after today overrides a `past`/`timeless`
+  label for the recency check.
 - `what_is_missing[].confounder` is a checklist confounder id when applicable.
 - `what_is_unverifiable[].reason`: `no_disaggregated_data`, `stale_evidence`,
   `quote_context_unavailable`, `unsupported_language`, `figure_unchecked`,

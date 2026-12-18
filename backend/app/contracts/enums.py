@@ -31,6 +31,12 @@ class Stance(StrEnum):
     MIXED = "mixed"
 
 
+class TemporalMode(StrEnum):
+    CURRENT = "current"
+    PAST = "past"
+    TIMELESS = "timeless"
+
+
 class StatementKind(StrEnum):
     FACT = "fact"
     OPINION = "opinion"

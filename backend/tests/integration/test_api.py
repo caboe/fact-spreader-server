@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import app.api.v1.checks as checks_route
@@ -37,6 +37,7 @@ async def _seed_approved_document(
     content: str = "Immigrants commit more crimes, according to the fixture.",
     *,
     source_quality: str = "A",
+    publication_date: date | None = None,
 ) -> str:
     async with app.state.db.session_factory() as session:
         document_id = new_id("doc")
@@ -46,7 +47,7 @@ async def _seed_approved_document(
             title="Integration fixture",
             publisher="Federal Criminal Police Office (BKA)",
             authors=[],
-            publication_date=None,
+            publication_date=publication_date,
             url=None,
             doi=None,
             dataset_id=None,
@@ -3572,3 +3573,81 @@ async def test_the_semantic_cache_is_scoped_by_the_gate_minimum(
     )
     assert back_to_b.status_code == 200, back_to_b.text
     assert back_to_b.json()["result"]["overall_verdict"] == "true_but_misleading"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("temporal_mode", "expected_overall", "expected_reason"),
+    [
+        (None, "insufficient_evidence", "stale_evidence"),
+        ("timeless", "true_but_misleading", None),
+    ],
+)
+async def test_temporal_mode_controls_the_staleness_cap(
+    app: Any,
+    client: httpx.AsyncClient,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    temporal_mode: str | None,
+    expected_overall: str,
+    expected_reason: str | None,
+) -> None:
+    """Only current claims are recency-capped; a timeless climate claim keeps its old review."""
+    document_id = await _seed_approved_document(
+        app,
+        settings,
+        content="The climate has always changed, according to the fixture.",
+        publication_date=date(2018, 1, 1),
+    )
+    scope: dict[str, Any] = {"subject": "climate", "predicate": "has always changed"}
+    if temporal_mode is not None:
+        scope["temporal_mode"] = temporal_mode
+    fake_llm = FakeLLM(
+        extraction=[
+            ExtractedStatementOut(
+                text="The climate has always changed.",
+                kind="fact",
+                checkworthy=True,
+                relevance=0.95,
+                scope=scope,
+                topics=[],
+                domain_tags=["climate"],
+                keywords_high=["climate history"],
+                keywords_low=["climate", "history"],
+            )
+        ],
+        audit_sequence=[True],
+    )
+    fake_lightrag = FakeLightRAG(
+        document_id=document_id,
+        passage="The climate has always changed, according to the fixture.",
+    )
+    monkeypatch.setattr(
+        checks_service, "LLMClient", lambda settings, consumer="pipeline", **kwargs: fake_llm
+    )
+    response = await client.post(
+        "/v1/factcheck",
+        json={"input": {"type": "text", "text": "The climate has always changed."}},
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job"]["id"]
+    async with app.state.db.session_factory() as session:
+        job = await session.get(JobRow, job_id)
+        assert job is not None
+        await checks_service.run_check_job(
+            session,
+            settings=settings,
+            publishers=app.state.publishers,
+            methodology=app.state.methodology,
+            language=app.state.language,
+            lightrag=fake_lightrag,  # type: ignore[arg-type]
+            personas=app.state.personas,
+            job=job,
+        )
+        await session.commit()
+    result = (await client.get(f"/v1/factcheck/{job_id}")).json()["result"]["result"]
+    statement = result["statements"][0]
+    assert statement["scope"]["temporal_mode"] == (temporal_mode or "current")
+    assert result["overall_verdict"] == expected_overall
+    assert statement["gate"]["reason"] == expected_reason
+    assert ("stale_evidence" in [w["code"] for w in result["warnings"]]) is (temporal_mode is None)

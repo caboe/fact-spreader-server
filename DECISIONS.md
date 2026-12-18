@@ -3411,4 +3411,27 @@ threshold: mean accuracy 0.907, macro-F1 0.886, TBM recall 0.944, TBM precision 
 **Rejected:** changing the gate rules; adding fixtures (the existing passages suffice);
 accepting configuration 1's claim-001/028 misses; hardcoding case ids in prompts. Prompt
 wording stays general (claim pattern, not case text).
+## D163 — Staleness depends on the claim's temporal mode
+
+**What:** `Scope` gains an additive `temporal_mode` (`current` default, `past`, `timeless`),
+set by extraction prompt 4. The gate's recency cap now applies only to current claims
+(or when an explicit `time_scope.end` reaches today or the future, a fail-closed guard).
+`past` and `timeless` claims are not capped; every other gate rule is unchanged.
+Verification prompt 6 tells the model that the threshold applies only to current
+statements. Old records without the field default to `current`; no migration or
+backfill.
+
+**Why:** The 2023 Science Feedback review supports "the climate has always changed" but is
+older than the default 1095-day window; after the new sources changed which evidence
+supported S1, the gate downgraded a timeless statement to `insufficient_evidence` and the
+overall verdict from `partially_false` to `false`. Age is a poor proxy for whether a
+statement's truth can change; claim temporal mode expresses the real distinction while
+keeping current-data protection.
+
+**Rejected:** a climate-specific checklist with a longer staleness window (arbitrary, only
+one topic, too lax for current climate statistics); a document-level durability/reference
+field (source-side only, needs migration and editor UI); lowering/removing the global
+threshold or reducing the cap to a warning (weakens current-claim protection). Undated
+support still bypasses the freshness check (unchanged); a follow-up may require dates or
+treat missing dates explicitly.
 

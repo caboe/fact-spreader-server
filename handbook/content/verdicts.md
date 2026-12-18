@@ -107,7 +107,8 @@ corpus, not the claim:
 - **Stale evidence.** If the claim is about a current state and every decisive source is
   older than the topic's staleness window, the verdict is capped at
   `insufficient_evidence`. The old value is still shown as context ("true for 2019"), but
-  it does not settle "today".
+  it does not settle "today". Statements about a past period or settled, time-invariant
+  knowledge — for example "the climate has always changed" — are not capped for age.
 - **Quote without context.** Verifying the wording of a quotation is not enough. If the
   original context cannot be retrieved, the quotation is not reported as `true`.
 - **No matching document.** If no approved document matches, the verdict is

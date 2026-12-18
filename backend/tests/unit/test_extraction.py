@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from app.contracts.api import Scope, Span
-from app.contracts.enums import StatementKind, StatementLayer
+from app.contracts.enums import StatementKind, StatementLayer, TemporalMode
 from app.pipeline.extraction import (
     ExtractedStatementOut,
     ExtractionOutput,
@@ -157,3 +157,20 @@ async def test_opinion_kind_stays_never_checkworthy_on_the_fact_layer() -> None:
     located = await _extract(output, "That is simply shameful.")
     assert located[0].layer is StatementLayer.FACT
     assert located[0].checkworthy is False
+
+
+@pytest.mark.asyncio
+async def test_scope_temporal_mode_defaults_to_current_and_round_trips_timeless() -> None:
+    """The temporal mode is additive: old payloads default to current; timeless survives."""
+    text = "The climate has always changed."
+    default_output = ExtractionOutput(statements=[ExtractedStatementOut(text=text, kind="fact")])
+    located = await _extract(default_output, text)
+    assert located[0].scope.temporal_mode is TemporalMode.CURRENT
+
+    timeless_output = ExtractionOutput(
+        statements=[
+            ExtractedStatementOut(text=text, kind="fact", scope={"temporal_mode": "timeless"})
+        ]
+    )
+    located = await _extract(timeless_output, text)
+    assert located[0].scope.temporal_mode is TemporalMode.TIMELESS

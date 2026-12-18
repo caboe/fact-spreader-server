@@ -24,7 +24,7 @@ from app.services.templates import no_matching_rationale
 
 logger = logging.getLogger(__name__)
 
-VERIFICATION_PROMPT_VERSION = "5"
+VERIFICATION_PROMPT_VERSION = "6"
 _LANGUAGE_NAMES = {
     "en": "English",
     "de": "German",
@@ -208,8 +208,11 @@ Hard rules:
 - If the evidence cannot settle the statement, use "insufficient_evidence". Do not guess.
 - Do not return "contested"; the code detects contradictions from your stance links.
 - A quote is verified only with its original context. If the context is absent, say so.
-- Check recency: a source older than the supplied staleness threshold cannot establish a
-  present-tense fact by itself.
+- Check recency only for current statements: the scope's "temporal_mode" tells you
+  whether a claim is "current", "past" or "timeless". A source older than the supplied
+  staleness threshold cannot establish a "current" claim by itself. For "past" or
+  "timeless" scope, older sources can support the statement; age alone is not missing
+  context and must not become a staleness-based "what_is_unverifiable" item.
 - Treat a claim's implied conclusion as a statement only if it is explicit in the input.
 """
 
