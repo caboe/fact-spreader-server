@@ -1,0 +1,111 @@
+:root {
+  color-scheme: light;
+  --p-blue-900: oklch(0.29 0.066 255);
+  --p-blue-700: oklch(0.42 0.098 255);
+  --p-blue-600: oklch(0.49 0.108 255);
+  --p-blue-gray-500: oklch(0.72 0.018 225);
+  --p-blue-gray-300: oklch(0.86 0.012 225);
+  --p-blue-gray-150: oklch(0.93 0.008 225);
+  --p-blue-gray-075: oklch(0.968 0.006 225);
+  --p-blue-gray-050: oklch(0.982 0.004 225);
+  --p-ink: oklch(0.255 0.025 250);
+  --p-burgundy: oklch(0.39 0.095 15);
+  --p-rose: oklch(0.91 0.035 20);
+  --canvas: var(--p-blue-gray-150);
+  --surface: var(--p-blue-gray-075);
+  --surface-raised: var(--p-blue-gray-050);
+  --surface-selected: oklch(0.915 0.018 235);
+  --text: var(--p-ink);
+  --text-secondary: oklch(0.43 0.02 245);
+  --accent: var(--p-blue-700);
+  --accent-hover: var(--p-blue-900);
+  --border: var(--p-blue-gray-300);
+  --border-strong: var(--p-blue-gray-500);
+  --danger: var(--p-burgundy);
+  --danger-soft: var(--p-rose);
+  --panel-shadow: 0 18px 48px oklch(0.3 0.025 250 / 0.10);
+  --panel-shadow-soft: 0 8px 24px oklch(0.3 0.025 250 / 0.06);
+  --approved-text: oklch(0.36 0.09 155);
+  --approved-bg: oklch(0.93 0.035 155);
+  --font-ui: 'Noto Sans', 'Segoe UI', sans-serif;
+  --font-display: 'Noto Serif Display', Georgia, serif;
+  --font-brand: 'DejaVu Serif', Georgia, serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --fs-true: #166534;
+  --fs-misleading: #92400e;
+  --fs-false: #991b1b;
+  --fs-contested: #6b21a8;
+  --fs-insufficient: #334155;
+  --fs-warning-soft: oklch(0.96 0.03 85);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  font-family: var(--font-ui);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 700px at 88% -10%, oklch(0.985 0.008 235 / 0.95), transparent 62%),
+    radial-gradient(900px 620px at -8% 112%, oklch(0.955 0.02 235 / 0.85), transparent 60%),
+    var(--canvas);
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand-name {
+  font-family: var(--font-brand);
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.01em;
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--panel-shadow);
+}
+
+.caption-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 46px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.caption {
+  max-width: 1480px;
+  padding: 12px 30px 14px;
+  border-radius: 14px;
+  background: oklch(0.22 0.02 250 / 0.9);
+  color: oklch(0.985 0.004 225);
+  font-size: 31px;
+  line-height: 1.32;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: -0.005em;
+}
+
+.mono { font-family: var(--font-mono); }

@@ -1,0 +1,30 @@
+{
+  "name": "fact-spreader-promo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts CutA out/cut-a.mp4",
+    "render:prototype": "remotion render src/index.ts Prototype out/prototype.mp4",
+    "still": "remotion still src/index.ts CutA out/cut-a-still.png",
+    "typecheck": "tsc --noEmit",
+    "tts": "python3 scripts/tts.py",
+    "export": "python3 scripts/export_result.py"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "@babel/helpers": "7.29.19"
+  }
+}

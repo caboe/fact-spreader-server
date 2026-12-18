@@ -1,0 +1,17 @@
+{
+  "claim": "The climate has always changed. So today's warming can't be caused by humans.",
+  "sentences": [
+    "The climate has always changed.",
+    "So today's warming can't be caused by humans."
+  ],
+  "claimNote": "Checked in German; shown in English translation.",
+  "person": {
+    "name": "Carsten Böttcher",
+    "role": "AI Engineer · RAG & LLM systems",
+    "githubLabel": "github.com/caboe/fact-spreader-server",
+    "githubUrl": "https://github.com/caboe/fact-spreader-server",
+    "linkedinLabel": "linkedin.com/in/carsten-böttcher-402457260",
+    "linkedinUrl": "https://www.linkedin.com/in/carsten-böttcher-402457260/",
+    "accessNote": "Interested in a walkthrough or access? Get in touch."
+  }
+}

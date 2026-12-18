@@ -1,0 +1,4 @@
+node_modules/
+out/
+.env
+src/data/voice.generated.json

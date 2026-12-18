@@ -1,0 +1,75 @@
+{
+  "_comment": "Voice-over text per scene clip for Cut A and Cut B. Updated 2026-12-18: A1 and B3 follow the corrected fresh result (statement 1 true, statement 2 false, overall partially_false; six sources).",
+  "clips": [
+    {
+      "id": "A1",
+      "scene": "Hook",
+      "text": "'The climate has always changed. So today's warming can't be caused by humans.' The first sentence is true. The second is false. A fact-checker that rates the post as a whole gets it wrong either way."
+    },
+    {
+      "id": "A2",
+      "scene": "Title",
+      "text": "Hi, I'm Carsten. I designed and built Fact Spreader, a retrieval-augmented fact-checking system."
+    },
+    {
+      "id": "A3",
+      "scene": "Pipeline",
+      "text": "Fact Spreader splits the post into statements, each tied to its exact span. The conclusion makes a measurable claim about the cause of warming, so it is checked as a fact of its own. Retrieval runs on LightRAG, a graph and vector index built only from editorially approved documents. Unlike asking a model directly, Fact Spreader can use newer studies that appeared after the model's training. A model compares each statement with the evidence, but its answer is a schema-validated object, and every evidence ID is checked against what was actually retrieved."
+    },
+    {
+      "id": "A4",
+      "scene": "The code decides",
+      "text": "Then the code takes over. One accurate statement and one false statement make 'partially false'. That rule is a pure function, not a model's judgement. A gate checks source quality before any verdict stands. No matching document means 'insufficient evidence'. Approved sources that disagree mean 'contested'. Text in posts and documents is data, never instructions. And the written explanation is generated in full, checked against the verdicts, and only then streamed."
+    },
+    {
+      "id": "A5",
+      "scene": "Evaluation",
+      "text": "I measure instead of demoing. On the same 25 labelled cases, my baseline reached 59 percent accuracy and found only 28 percent of the true-but-misleading claims. I diagnosed the misses and rewrote the extraction and verification rules. Three runs later, accuracy is 91 percent, true-but-misleading recall is 94 percent, and precision is 95 percent — with the gate rules and the labels unchanged. 21 of 25 cases are now right in all three runs. A check still costs about a third of a cent."
+    },
+    {
+      "id": "A6",
+      "scene": "Architecture and method",
+      "text": "Around the pipeline: one LLM gateway that every model call must pass, enforcing data-flow policy and budgets. Stock LightRAG, never forked. Postgres with pgvector and Apache AGE, a job worker, a client generated from the API contract, and federation, so instances can share approved documents over signed sync. I wrote the specification, the invariants and the acceptance gates, and built it with AI coding agents working under them."
+    },
+    {
+      "id": "A7",
+      "scene": "Close",
+      "text": "A model on its own answers from memory. It cannot know the study that appeared after its training. Fact Spreader retrieves approved, current sources, binds every claim to evidence, and lets code decide. That system is what I build. Interested in a walkthrough or access? Get in touch."
+    },
+    {
+      "id": "B1",
+      "scene": "Hook",
+      "text": "Some of the most convincing misinformation starts with a true sentence."
+    },
+    {
+      "id": "B2",
+      "scene": "The claim",
+      "text": "'The climate has always changed. So today's warming can't be caused by humans.' It sounds reasonable. Is it?"
+    },
+    {
+      "id": "B3",
+      "scene": "The check",
+      "text": "Fact Spreader checks each statement on its own — against the current sources your organisation has approved, not against what a model happens to remember. That can include newer studies the model has never seen. The report cites six sources: a Science Feedback review, the European Commission, the German Environment Agency, dpa, and studies in Nature and Nature Climate Change. The first sentence is true: Earth's climate has changed throughout its history. The second is false: human influence has warmed the planet. Past natural changes don't rule out a human cause today. Overall: partially false. Every point is cited."
+    },
+    {
+      "id": "B4",
+      "scene": "Trust",
+      "text": "If your sources don't cover a claim, it says so. If they contradict each other, it says that too. The verdict follows fixed rules — it is not a language model's guess. And every change to the checking logic is measured against the same labelled test set before it ships."
+    },
+    {
+      "id": "B5",
+      "scene": "Tone",
+      "text": "The same findings can be written for analysts, for heated discussions, or in plain words. The facts never change with the tone."
+    },
+    {
+      "id": "B6",
+      "scene": "For institutions",
+      "text": "Your editors decide what enters the knowledge base. When they approve a new study, it can be used right away — no model retraining. You host it yourself, choose your own models, set budgets, and can share approved collections with partner organisations. It's open source."
+    },
+    {
+      "id": "B7",
+      "scene": "Call to action",
+      "text": "Fact Spreader. Check what a claim says, and what it implies. It also works through tools like the browser extension, right where the claim appears. Interested in a walkthrough or access? Get in touch."
+    }
+  ]
+}

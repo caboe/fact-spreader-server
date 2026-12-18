@@ -1,0 +1,168 @@
+{
+  "resultId": "fc_01MA4E9GMJWGXPC10NDNRTXP94",
+  "createdAt": "2026-12-18T11:23:43.12321+00:00",
+  "claim": "Das Klima hat sich schon immer verändert. Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+  "language": "de",
+  "responseLanguage": "en",
+  "overallVerdict": "partially_false",
+  "overallExplanation": "Some material parts are supported; others are not.",
+  "statements": [
+    {
+      "id": "S1",
+      "text": "Das Klima hat sich schon immer verändert.",
+      "kind": "fact",
+      "layer": "fact",
+      "verdict": "true",
+      "span": {
+        "end": 41,
+        "text": "Das Klima hat sich schon immer verändert.",
+        "start": 0,
+        "source": "input"
+      },
+      "evidenceLinks": [
+        {
+          "evidenceId": "E1",
+          "stance": "supports"
+        },
+        {
+          "evidenceId": "E2",
+          "stance": "context"
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "text": "Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+      "kind": "implied_conclusion",
+      "layer": "fact",
+      "verdict": "false",
+      "span": {
+        "end": 112,
+        "text": "Die heutige Erwärmung kann deshalb nicht vom Menschen verursacht sein.",
+        "start": 42,
+        "source": "input"
+      },
+      "evidenceLinks": [
+        {
+          "evidenceId": "E1",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E2",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E6",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E5",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E3",
+          "stance": "refutes"
+        },
+        {
+          "evidenceId": "E10",
+          "stance": "refutes"
+        }
+      ]
+    }
+  ],
+  "evidenceCount": 6,
+  "evidence": [
+    {
+      "id": "E1",
+      "publisher": "Science Feedback",
+      "title": "Pre-human changes in climate do not negate contemporary human influence on modern warming, contrary to implication in popular Instagram post",
+      "url": "https://science.feedback.org/review/pre-human-changes-climate-not-negate-contemporary-human-influence-modern-warming/",
+      "publicationDate": "2023-01-23",
+      "sourceQuality": "B",
+      "authors": [
+        "John Doherty"
+      ],
+      "license": "CC BY-NC-SA 4.0",
+      "tier": 1
+    },
+    {
+      "id": "E2",
+      "publisher": "European Commission",
+      "title": "Causes of climate change - Climate Action - European Commission",
+      "url": "https://climate.ec.europa.eu/climate-change-explained/causes-climate-change_en",
+      "publicationDate": null,
+      "sourceQuality": "A",
+      "authors": [],
+      "license": "CC BY 4.0",
+      "tier": 1
+    },
+    {
+      "id": "E6",
+      "publisher": "Nature Climate Change",
+      "title": "Constraining human contributions to observed warming since the pre-industrial period",
+      "url": "https://www.nature.com/articles/s41558-020-00965-9",
+      "publicationDate": "2021-01-18",
+      "sourceQuality": "A",
+      "authors": [
+        "Nathan P. Gillett",
+        "Megan Kirchmeier-Young",
+        "Aurélien Ribes",
+        "Hideo Shiogama",
+        "Gabriele C. Hegerl",
+        "Reto Knutti",
+        "Guillaume Gastineau",
+        "Jasmin G. John",
+        "Lijuan Li",
+        "Larissa Nazarenko",
+        "Nan Rosenbloom",
+        "Øyvind Seland",
+        "Tongwen Wu",
+        "Seiji Yukimoto",
+        "Tilo Ziehn"
+      ],
+      "license": "All rights reserved (© 2021 The Author(s), under exclusive licence to Springer Nature Limited)",
+      "tier": 1
+    },
+    {
+      "id": "E5",
+      "publisher": "Umweltbundesamt",
+      "title": "Grundlagen des Klimawandels | Umweltbundesamt",
+      "url": "https://www.umweltbundesamt.de/themen/klima-energie/grundlagen-des-klimawandels",
+      "publicationDate": null,
+      "sourceQuality": "A",
+      "authors": [],
+      "license": "CC BY-NC-ND 4.0",
+      "tier": 1
+    },
+    {
+      "id": "E3",
+      "publisher": "Nature",
+      "title": "Causes of twentieth-century temperature change near the Earth's surface",
+      "url": "https://www.nature.com/articles/21164",
+      "publicationDate": "1999-06-10",
+      "sourceQuality": "A",
+      "authors": [
+        "Simon F. B. Tett",
+        "Peter A. Stott",
+        "Myles R. Allen",
+        "William J. Ingram",
+        "John F. B. Mitchell"
+      ],
+      "license": "All rights reserved (© 1999 Macmillan Magazines Ltd.)",
+      "tier": 1
+    },
+    {
+      "id": "E10",
+      "publisher": "dpa",
+      "title": "Klimawandel - Treibhausgase tragen zur Erwärmung der Atmosphäre bei",
+      "url": "https://dpa-factchecking.com/germany/260903-99-523553",
+      "publicationDate": "2026-09-05",
+      "sourceQuality": "A",
+      "authors": [
+        "Deutsche Presse-Agentur"
+      ],
+      "license": null,
+      "tier": 1
+    }
+  ]
+}

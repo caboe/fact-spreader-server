@@ -1,0 +1,6 @@
+{
+  "file": "backend/app/pipeline/gate.py",
+  "startLine": 231,
+  "endLine": 248,
+  "code": "def overall_verdict(verdicts: list[Verdict | None]) -> Verdict:\n    decided = [v for v in verdicts if v is not None and v is not Verdict.NOT_CHECKABLE]\n    if not decided:\n        return Verdict.NOT_CHECKABLE\n    if any(v is Verdict.CONTESTED for v in decided):\n        return Verdict.CONTESTED\n    if all(v is Verdict.INSUFFICIENT_EVIDENCE for v in decided):\n        return Verdict.INSUFFICIENT_EVIDENCE\n    accurate = {Verdict.TRUE, Verdict.TRUE_BUT_MISLEADING, Verdict.PARTIALLY_FALSE}\n    if any(v is Verdict.FALSE for v in decided) and not any(v in accurate for v in decided):\n        return Verdict.FALSE\n    if any(v in {Verdict.FALSE, Verdict.PARTIALLY_FALSE} for v in decided) and any(\n        v in accurate for v in decided\n    ):\n        return Verdict.PARTIALLY_FALSE\n    if any(v is Verdict.TRUE_BUT_MISLEADING for v in decided):\n        return Verdict.TRUE_BUT_MISLEADING\n    return Verdict.TRUE"
+}
