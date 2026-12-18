@@ -92,8 +92,10 @@ released on 2026-12-15 (the `v0.10.0` tag's workflow failed before publishing; 0
 the fresh-checkout unit test sync). 0.11.0 is tagged `v0.11.0` and released on 2026-12-15;
 it adds reviewed batch editing in the editorial queue (D158, migration `9b1f4c2d7a80`) and
 provider add/delete with an in-use guard (D157), and fixes the session recheck on focus and
-OpenAI chat compatibility. At every `[human]` check, stop and ask; do not continue on your
-own.
+OpenAI chat compatibility. 0.12.0 is tagged `v0.12.0` and released on 2026-12-18; it makes
+the staleness cap depend on the statement's temporal mode (D163), adopts the accepted
+Baseline C extraction and verification prompts (4 and 6), and adds the promo film project.
+At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
 

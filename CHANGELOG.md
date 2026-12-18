@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.12.0] - 2026-12-18
+
+This release raises claim-check accuracy on the labelled evaluation set and makes the
+staleness rule respect what a statement claims about time. After two measured prompt
+iterations, Baseline C (three runs, same 25-case fixture set) reaches mean accuracy 0.907,
+macro-F1 0.886, true-but-misleading recall 0.944 and precision 0.952, with `true` and
+`partially_false` at 1.000/1.000 and a gate-downgrade rate of 0.000. Extraction prompt 4
+separates explicit conclusions from observations, lets one evidence source support and
+refute different parts of a statement, and grounds missing context in cited evidence.
+Verification prompt 6 adds the temporal rule: `Scope.temporal_mode` (`current` default,
+`past`, `timeless`) exempts time-invariant and past claims from `stale_evidence`, while
+current claims keep the topic's staleness window. URL submission now follows DOI redirect
+chains and explains browser-upload fallback when a site cannot be fetched. No database
+migration, corpus model, publisher-list or methodology-list change: no non-reversible
+upgrade step.
+
+### Added
+
+- `Scope.temporal_mode` in statement scopes (`current`, `past`, `timeless`, default
+  `current`), set by extraction prompt 4 and explained to verification prompt 6. The gate
+  applies the staleness cap only to current statements, or when an explicit time scope
+  reaches today/future (a past/timeless label cannot override that); `past` and `timeless`
+  statements are not capped for age while all other gate rules still apply. Existing stored
+  results and clients without the field read as `current`; no backfill.
+- A multi-run evaluation path (`--live`, `--fresh`, Baseline C committed as
+  `tests/eval/predictions.baseline-2026-12-17-run{1,2,3}.jsonl`, default `make
+  eval-recorded`), two more fixture documents (raw suspect counts and the national crime
+  trend; the fixture corpus is now 25 documents) and the evaluation plan/report documents.
+- The Remotion promo film project under `promo/` with Cut A v3 and Cut B v2, narration
+  clips, scripts and the production notes.
+
+### Changed
+
+- Extraction prompt 4 keeps explicit conclusions as separate checkworthy
+  `implied_conclusion` statements, extracts instruction-like text as data and never lets a
+  trailing fragment become rhetoric; verification prompt 5/6 requires every
+  `what_is_missing` item to cite evidence, treats association-vs-causation overreach as
+  `true_but_misleading`, keeps alternative explanations as context rather than refutation,
+  and reserves `false` for sources that explicitly deny the assertion.
+- One evidence id may carry one `supports` and one `refutes` link (dual-stance); the gate
+  computes `partially_false` from a false part plus a supported part without changing the
+  gate rule. The claim-001 and claim-030 fixtures, baseline B as the previous comparison
+  base and Baseline C as the current baseline are recorded in `docs/EVALUATION.md`.
+- Verification prompt 6 and the handbook (report reading and verdict pages) state that the
+  recency cap is for current claims; established, time-invariant knowledge is not stale
+  merely because its source is old.
+- The submission page and batch page show the stored explanation for URL fetch failures
+  instead of only an error code.
+
+### Fixed
+
+- DOI links that redirect through several hosts (up to eight redirects) are followed to the
+  article; an HTTP 200 cookie-absent interstitial is rejected as a fetch error instead of
+  being stored as a document. Blocked (403) and redirect-limit failures now tell the
+  submitter to download the document in a browser and upload the file.
+- Two concurrent claim checks that retrieve the same chunk no longer race on passage
+  persistence and turn one job into an internal error; passage creation uses a short
+  transaction with conflict handling, so both callers read the same row.
+
 ## [0.11.0] - 2026-12-15
 
 The editorial queue's bulk controls become a reviewed batch-editing workspace: an editor
