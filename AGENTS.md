@@ -95,6 +95,9 @@ provider add/delete with an in-use guard (D157), and fixes the session recheck o
 OpenAI chat compatibility. 0.12.0 is tagged `v0.12.0` and released on 2026-12-18; it makes
 the staleness cap depend on the statement's temporal mode (D163), adopts the accepted
 Baseline C extraction and verification prompts (4 and 6), and adds the promo film project.
+0.12.1 is tagged `v0.12.1` and released on 2026-12-22; it preselects the stored source
+quality and redistribution in editorial approval, offers document submission in the browser
+connect handoff, and fixes the local extension connection and Caddy CA across rebuilds.
 At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives

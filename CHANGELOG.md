@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.12.1] - 2026-12-22
+
+This patch makes the editorial approval form start from the document's stored source
+quality and redistribution, offers `documents:submit` on the browser connect page, and
+keeps the local extension connection valid across rebuilds. The service worker now uses a
+build-versioned cache, Caddy returns 404 for missing chunks, and the default Compose stack
+persists Caddy's local CA. No API schema change or database migration; no corpus model,
+publisher-list or methodology-list change.
+
+### Fixed
+
+- The editorial approval form preselects the document's stored source quality (the
+  submitter's override, otherwise the publisher-resolved grade) and redistribution,
+  including after a detail load, a reparse and a bulk refresh. Batch approval starts from
+  shared values when all selected documents agree; a mixed grade stays empty. The licence
+  confirmation remains an explicit editor step and the API still requires `source_quality`.
+- The connect page offers **Allow document submissions (documents:submit)** when the
+  signed-in account holds that permission. A new device token gets only the selected
+  permissions from the user's own set, and the token hint names what it received; existing
+  tokens are not widened.
+- The PWA service worker uses a build-versioned cache, network-first asset fetches and
+  clears old caches on activation. Caddy marks `/_app/immutable/*` immutable, returns 404
+  for a missing `/_app/*` chunk instead of the SPA fallback, revalidates the shell and
+  worker, and answers errors with no-store.
+- The default Compose stack mounts the `caddy-data` and `caddy-config` named volumes on the
+  edge service, so Caddy's local CA and state survive container replacement.
+
 ## [0.12.0] - 2026-12-18
 
 This release raises claim-check accuracy on the labelled evaluation set and makes the
