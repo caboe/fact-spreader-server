@@ -3471,3 +3471,41 @@ create a new token to add a permission.
 long-lived integration credentials that the extension intentionally rejects); always
 requesting both permissions (breaks accounts without document submission and skips the
 explicit choice); silently adding the permission to already issued tokens.
+
+## D165 — Version the service-worker cache and return 404 for missing build chunks
+
+**What:** The PWA service worker moves to `web/src/service-worker.ts`, imports SvelteKit's
+per-build `version`, and names its cache `fs-shell-${version}`. Static assets are fetched
+network-first and cached only as an offline fallback. Caddy serves `/_app/immutable/*`
+with immutable cache headers, serves the rest of `/_app/*` without the SPA fallback, and
+sends `Cache-Control: no-cache` for the SPA shell and the service worker, which is now
+registered as `/service-worker.js`.
+
+**Why:** A fixed `fs-shell-v1` cache, cache-first asset handling and Caddy's SPA fallback
+left a normal browser profile holding a previous build's module graph after a rebuild. The
+old page imported a removed content-hashed chunk (`nodes/3.C_jVQkMH.js`), received
+`index.html` with HTTP 200 instead of JavaScript, and showed a 500 dynamic-import error;
+a private window without that cached state worked. The per-build cache name and
+network-first fetch clear the old chunks, and an honest 404 labels a chunk that no longer
+exists as such.
+
+**Rejected:** asking every user to clear site data after each build; manually bumping a
+fixed cache name (fixes one release, not the next rebuild); removing the PWA service worker
+altogether.
+
+## D166 — Persist Caddy’s local CA across container replacement
+
+**What:** `docker-compose.yml` mounts the named volumes `caddy-data:/data` and
+`caddy-config:/config` into `caddy` and declares both at top level. The Caddy state that
+already existed in the running container was copied into the new volume when the mount
+was introduced, so the trusted root certificate kept the same fingerprint.
+
+**Why:** without `/data`, every Caddy recreate (including `make stack-up`) generated a new
+local root CA. Browsers that had trusted the previous root then rejected the new leaf
+certificate; extension fetches cannot dismiss a certificate interstitial and surface it
+as `network_error`. The handbook already required both volumes for a production override;
+the default stack now has the same durability.
+
+**Rejected:** telling operators to re-import the root CA after every rebuild; disabling
+TLS; relying on users clicking through the warning (the extension cannot); launching
+browsers with `--ignore-certificate-errors`.

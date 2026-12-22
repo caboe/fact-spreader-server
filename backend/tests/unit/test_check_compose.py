@@ -22,6 +22,16 @@ def test_the_committed_compose_files_pass_their_checks() -> None:
     assert check_dev_overlay(_load("compose.dev.yml")) == []
 
 
+def test_caddy_state_survives_container_replacement() -> None:
+    """Without the named volumes a rebuild generated a new CA and broke trusted clients."""
+    data = _load("docker-compose.yml")
+    volumes = data["services"]["caddy"].get("volumes") or []
+    assert "caddy-data:/data" in volumes
+    assert "caddy-config:/config" in volumes
+    assert "caddy-data" in data["volumes"]
+    assert "caddy-config" in data["volumes"]
+
+
 def test_a_worker_without_egress_or_a_flat_data_plane_fails_the_check() -> None:
     """Retest regression: worker on internal-only lost federation sync."""
     data = _load("docker-compose.yml")

@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Exported Caddy root CA for importing into a client trust store; never needed in Git
+caddy-root.crt
 # Per-deployment Compose override; see handbook/content/operating/install-linux.md
 docker-compose.override.yml
 

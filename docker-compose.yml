@@ -231,6 +231,12 @@ services:
       timeout: 5s
       retries: 30
       start_period: 10s
+    # Caddy's internal CA and issued certificates must survive container recreation.
+    # Without /data a new CA is generated on every make stack-up, so a trusted root
+    # stops matching the certificate the edge serves.
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
 
 networks:
   # Only Caddy and the backend/worker share the edge network; it is the egress path.
@@ -247,3 +253,5 @@ volumes:
   postgres-data:
   redis-data:
   lightrag-data:
+  caddy-data:
+  caddy-config:

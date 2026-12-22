@@ -278,6 +278,10 @@ The two named volumes keep certificates and Caddy state across container replace
 this file on the server and out of Git. On Fedora or RHEL with SELinux enabled, add `,Z` to
 the Caddyfile mount (`/etc/fact-spreader/Caddyfile:/etc/caddy/Caddyfile:ro,Z`).
 
+The shipped `docker-compose.yml` already mounts both volumes on the edge service; naming
+them in the override as well keeps this file self-contained. Compose merges the volume
+lists by target path, so the Caddyfile mount above is still added.
+
 Outside the server, only ports 80 and 443 are reachable. Postgres, Redis, the backend and
 LightRAG stay bound to the host's loopback interface, and the edge returns `404` for
 `/internal/*` and `/metrics`. Do not change those bindings to `0.0.0.0`.
@@ -534,9 +538,10 @@ database, Redis and LightRAG volumes; there is no confirmation prompt.
 | The edge is `unhealthy` | The localhost `/healthz` block is missing or the Caddyfile did not reload. Run `docker compose logs caddy`, then `docker compose restart caddy`. |
 | No certificate for the hostname | The DNS record does not point at the server, port 80 or 443 is blocked, or another web server owns the port. Fix it, then `docker compose restart caddy`. Repeated failed requests can hit Let's Encrypt rate limits. |
 | The browser warns about the certificate on an IP-only instance | A public IP is missing the `profile shortlived` ACME block. A private IP uses Caddy's internal CA; install `caddy-root.crt` on the client or use a DNS name. |
-| Certificate lost after a container change | The `caddy-data` volume is missing from `docker-compose.override.yml`. |
+| Certificate lost after a container change | The `caddy-data` and `caddy-config` volumes are not mounted. The shipped `docker-compose.yml` mounts them; an older override must include them too. |
 | `setup_token_not_configured` | `SETUP_TOKEN` is empty. Set it and run `docker compose up -d --force-recreate backend`. |
 | The browser shows `502` | The backend is not healthy. Run `docker compose ps` and `docker compose logs backend`. |
+| A page shows a module or 500 error after an upgrade, while a private window works | The open page or its service-worker cache still names a removed build chunk. Hard-reload; if needed, unregister the old service worker and clear site data in the browser's developer tools. The build-versioned service-worker cache clears the previous build on activation. |
 | `docker compose` denies access | The user is not in the `docker` group, or the session predates the group change. Log out and back in. |
 | Compose rejects `!override` | The Compose plugin is older than 2.24.4. Upgrade it. |
 | Image pull is denied | The GHCR packages are private and `docker login ghcr.io` has not been done. |
