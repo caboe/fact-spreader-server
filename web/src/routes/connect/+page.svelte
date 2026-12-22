@@ -16,12 +16,21 @@
   let name = $state('');
   let token = $state('');
   let createdId = $state('');
+  let createdPermissions = $state<string[]>([]);
+  let includeDocuments = $state(true);
   let error = $state('');
   let notice = $state('');
   let busy = $state('');
   let stateParam = $state('');
   let extensionOrigin = $state('');
   let handoffSent = $state(false);
+
+  const sessionPermissions = $derived($session?.user.permissions ?? []);
+  const canSubmitDocuments = $derived(sessionPermissions.includes('documents:submit'));
+  const selectedPermissions = $derived([
+    ...(sessionPermissions.includes('claims:submit') ? ['claims:submit'] : []),
+    ...(canSubmitDocuments && includeDocuments ? ['documents:submit'] : []),
+  ]);
 
   // Every signed-in user may list and revoke their own devices (PROTOCOL §1.1, §11.2);
   // the server scopes the rows and only an operator with `devices:manage` sees all.
@@ -63,14 +72,15 @@
 
   async function create(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || selectedPermissions.length === 0) return;
     busy = 'create';
     error = '';
     notice = '';
     try {
-      const result = await createDevice(name.trim());
+      const result = await createDevice(name.trim(), selectedPermissions);
       token = result.token;
       createdId = result.device.id;
+      createdPermissions = result.device.permissions ?? selectedPermissions;
       name = '';
       notice = tr('connect.created');
       await load();
@@ -91,6 +101,7 @@
       if (device.id === createdId) {
         token = '';
         createdId = '';
+        createdPermissions = [];
       }
       notice = tr('connect.revoked');
       await load();
@@ -127,7 +138,7 @@
         <code>{token}</code>
         <button type="button" onclick={copy}>{tr('connect.copy')}</button>
       </div>
-      <p class="meta">{tr('connect.token_hint')}</p>
+      <p class="meta">{tr('connect.token_hint', { permissions: createdPermissions.join(', ') })}</p>
       {#if stateParam && extensionOrigin}
         {#if handoffSent}
           <p class="ok" role="status">{tr('connect.handoff_sent')}</p>
@@ -144,7 +155,13 @@
       <span>{tr('connect.device_name')}</span>
       <input type="text" bind:value={name} placeholder="Firefox on macOS" />
     </label>
-    <button type="submit" disabled={busy === 'create' || !name.trim()}>{tr('connect.create_button')}</button>
+    {#if canSubmitDocuments}
+      <label class="permission-choice">
+        <input type="checkbox" bind:checked={includeDocuments} />
+        <span>{tr('connect.allow_documents')}</span>
+      </label>
+    {/if}
+    <button type="submit" disabled={busy === 'create' || !name.trim() || selectedPermissions.length === 0}>{tr('connect.create_button')}</button>
     <p class="meta">{tr('connect.permission_hint')}</p>
   </form>
 
@@ -241,6 +258,18 @@
     border: 1px solid var(--fs-border);
     background: var(--fs-bg);
     color: var(--fs-text);
+  }
+  .permission-choice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    max-width: 28rem;
+  }
+  .permission-choice input {
+    flex: 0 0 auto;
+    width: 1rem;
+    height: 1rem;
+    margin: 0.15rem 0 0;
   }
   .devices {
     list-style: none;

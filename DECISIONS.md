@@ -3456,3 +3456,18 @@ threshold or reducing the cap to a warning (weakens current-claim protection). U
 support still bypasses the freshness check (unchanged); a follow-up may require dates or
 treat missing dates explicitly.
 
+## D164 — Browser handoff offers document submission as a separate device-token permission
+
+The extension now submits documents as well as checks, but the connect page called
+`createDevice(name)` with its default `claims:submit` only. That left no browser-created
+token able to use the document feature. The page now offers **Allow document submissions
+(documents:submit)** when the signed-in account already holds it: selected by default,
+optional, and omitted when the account lacks it. The POST sends only the permissions the
+user selected from their own set, and the token hint reports what the created token really
+received. A claims-only token remains possible. Existing tokens are not widened: users
+create a new token to add a permission.
+
+**Rejected:** linking the extension to the API-key page (API keys are broader,
+long-lived integration credentials that the extension intentionally rejects); always
+requesting both permissions (breaks accounts without document submission and skips the
+explicit choice); silently adding the permission to already issued tokens.

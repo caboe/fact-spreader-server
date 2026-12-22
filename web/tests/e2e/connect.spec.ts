@@ -31,16 +31,24 @@ const DEVICES = {
 
 test('the connect screen creates, shows and revokes a device token', async ({ page }) => {
   let revoked = '';
+  let requestedPermissions: string[] = [];
   await page.route('**/api/auth/session', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
   );
   await page.route('**/v1/devices', async (route) => {
     if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { permissions?: string[] };
+      requestedPermissions = body.permissions ?? [];
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({
-          device: { ...DEVICES.data[0], id: 'dev_new', name: 'Chrome on Linux' },
+          device: {
+            ...DEVICES.data[0],
+            id: 'dev_new',
+            name: 'Chrome on Linux',
+            permissions: requestedPermissions,
+          },
           token: 'fc_dev_testtoken',
         }),
       });
@@ -60,6 +68,8 @@ test('the connect screen creates, shows and revokes a device token', async ({ pa
   await page.getByRole('button', { name: 'Create token' }).click();
   await expect(page.getByText('fc_dev_testtoken')).toBeVisible();
   await expect(page.getByText('Device created. Copy the token now.')).toBeVisible();
+  expect(requestedPermissions).toEqual(['claims:submit', 'documents:submit']);
+  await expect(page.getByText('claims:submit, documents:submit', { exact: false })).toBeVisible();
 
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Revoke' }).click();
@@ -70,6 +80,79 @@ test('the connect screen creates, shows and revokes a device token', async ({ pa
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('the connect screen lets the user withhold document permission', async ({ page }) => {
+  let requestedPermissions: string[] = [];
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION) }),
+  );
+  await page.route('**/v1/devices', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { permissions?: string[] };
+      requestedPermissions = body.permissions ?? [];
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          device: {
+            ...DEVICES.data[0],
+            id: 'dev_claims_only',
+            permissions: requestedPermissions,
+          },
+          token: 'fc_dev_claimsonly',
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.goto('/connect');
+  await page.getByLabel('Allow document submissions (documents:submit)').uncheck();
+  await page.getByLabel('Device name').fill('Claims-only client');
+  await page.getByRole('button', { name: 'Create token' }).click();
+  await expect(page.getByText('fc_dev_claimsonly')).toBeVisible();
+  expect(requestedPermissions).toEqual(['claims:submit']);
+});
+
+test('the connect screen does not request document permission the account lacks', async ({ page }) => {
+  let requestedPermissions: string[] = [];
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ...SESSION,
+        user: { ...SESSION.user, permissions: ['claims:submit'] },
+      }),
+    }),
+  );
+  await page.route('**/v1/devices', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { permissions?: string[] };
+      requestedPermissions = body.permissions ?? [];
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          device: {
+            ...DEVICES.data[0],
+            id: 'dev_limited',
+            permissions: requestedPermissions,
+          },
+          token: 'fc_dev_limited',
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+  });
+  await page.goto('/connect');
+  await expect(page.getByLabel('Allow document submissions (documents:submit)')).toHaveCount(0);
+  await page.getByLabel('Device name').fill('Limited client');
+  await page.getByRole('button', { name: 'Create token' }).click();
+  await expect(page.getByText('fc_dev_limited')).toBeVisible();
+  expect(requestedPermissions).toEqual(['claims:submit']);
 });
 
 test('the connect screen has wide and narrow captures', async ({ page }) => {
