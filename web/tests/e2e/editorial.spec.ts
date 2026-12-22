@@ -184,6 +184,17 @@ const DIRECT_DOC = document({
   },
 });
 
+const UPLOADED_DOC = document({
+  id: 'doc_10',
+  title: 'API upload with quality override',
+  state: 'ready',
+  source_quality: 'A',
+  source_quality_basis: { source: 'document_override', entry: 'submission' },
+  redistribution: 'full_text',
+  warnings: [],
+  approval_preselected: true,
+});
+
 /** Routes for the duplicate pair; the returned list records DELETE calls. */
 async function mockDuplicateApi(page: Page): Promise<string[]> {
   const deleted: string[] = [];
@@ -689,17 +700,19 @@ test('an editor reviews, corrects and approves documents', async ({ page }) => {
   await page.getByRole('button', { name: 'Save description' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Figure description saved.' })).toBeVisible();
 
-  await page.locator('.detail').getByRole('checkbox', { name: /I confirm the licence/ }).check();
   const detailQuality = page.locator('.detail .approval-quality');
   const detailRedistribution = page.locator('.detail .approval-redistribution');
+  await expect(detailQuality).toHaveValue('B');
   await expect(detailRedistribution).toHaveValue('metadata_only');
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
-  await detailQuality.selectOption('B');
+  await page.locator('.detail').getByRole('checkbox', { name: /I confirm the licence/ }).check();
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
+  await detailQuality.selectOption('C');
   await detailRedistribution.selectOption('excerpts_only');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Approved. Indexing started.' })).toBeVisible();
   expect(calls.approvals[0]).toContain('"license_confirmed":true');
-  expect(calls.approvals[0]).toContain('"source_quality":"B"');
+  expect(calls.approvals[0]).toContain('"source_quality":"C"');
   expect(calls.approvals[0]).toContain('"redistribution":"excerpts_only"');
 
   await page.getByRole('tab', { name: /Contradictions/ }).click();
@@ -717,6 +730,32 @@ test('an editor reviews, corrects and approves documents', async ({ page }) => {
     (violation) => violation.impact === 'serious' || violation.impact === 'critical',
   );
   expect(serious, JSON.stringify(serious.map((item) => item.id))).toEqual([]);
+});
+
+test('approval starts from the stored upload props after the detail is loaded', async ({ page }) => {
+  const staleListing = { ...UPLOADED_DOC, source_quality: 'D', redistribution: 'metadata_only' };
+  await mockApi(page, [staleListing]);
+  await page.route(/\/v1\/documents\/doc_10$/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(UPLOADED_DOC),
+    }),
+  );
+  await page.route(/\/v1\/documents\/doc_10\/content$/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/markdown',
+      body: '# Uploaded report\n\nThe report body.',
+    }),
+  );
+
+  await page.goto('/editorial');
+  await expect(page.getByRole('heading', { name: UPLOADED_DOC.title })).toBeVisible();
+  await expect(page.locator('.detail .approval-quality')).toHaveValue('A');
+  await expect(page.locator('.detail .approval-redistribution')).toHaveValue('full_text');
+  await page.locator('.detail').getByRole('checkbox', { name: /I confirm the licence/ }).check();
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
 });
 
 test('an editor changes the quality of the loaded page through the bulk dialog', async ({ page }) => {
@@ -1352,6 +1391,30 @@ test('an editor approves all selected documents with one source quality', async 
   expect(calls.approvals[0]).toContain('"source_quality":"B"');
   expect(calls.approvals[0]).toContain('"redistribution":"excerpts_only"');
   await expect(page.locator('.selected-count')).toHaveText('0 selected');
+});
+
+test('batch approval starts from shared document props and stays editable', async ({ page }) => {
+  const calls = await mockApi(page, [
+    document({ ...WARNING_DOC, source_quality: 'A', redistribution: 'full_text' }),
+    document({ ...PRESELECTED_DOC, source_quality: 'A', redistribution: 'full_text' }),
+  ]);
+  await page.goto('/editorial');
+  await expect(page.getByText('Vacancy rates in Berlin')).toBeVisible();
+  await openBatchEditing(page);
+  await page.getByRole('button', { name: /^Loaded page/ }).click();
+  const toolbar = page.locator('.bulk-toolbar');
+  await expect(toolbar.locator('.batch-quality-select')).toHaveValue('A');
+  await expect(toolbar.locator('.batch-redistribution-select')).toHaveValue('full_text');
+  await toolbar.getByRole('checkbox', { name: /batch approval/ }).check();
+  const approve = toolbar.getByRole('button', { name: /Approve selected/ });
+  await expect(approve).toBeEnabled();
+  await toolbar.locator('.batch-quality-select').selectOption('B');
+  await expect(approve).toBeEnabled();
+  await approve.click();
+  await expect(page.getByRole('status').filter({ hasText: '2 documents approved.' })).toBeVisible();
+  expect(calls.approvals).toHaveLength(2);
+  expect(calls.approvals[0]).toContain('"source_quality":"B"');
+  expect(calls.approvals[0]).toContain('"redistribution":"full_text"');
 });
 
 test('a duplicate links to its original and can be deleted', async ({ page }) => {

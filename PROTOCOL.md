@@ -1605,8 +1605,11 @@ and a new version; v1 has no in-place content edit and no public versions endpoi
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
   the editor must explicitly confirm the metadata is correct.
 - `source_quality` is required and must be `A`, `B`, `C` or `D`; a missing grade is
-  `422 validation_error`. The UI starts the choice empty so a grade cannot be accepted by
-  accident. Every approval records the previous grade and the basis `document_override`.
+  `422 validation_error`. The approval form starts from the document's stored grade (the
+  submitter's `source_quality_override`, otherwise the publisher-resolved grade) and
+  its stored `redistribution`, so values supplied at upload do not have to be entered
+  again. The editor can change both; the licence confirmation stays an explicit control.
+  Every approval records the previous grade and the basis `document_override`.
 - Approval of a document submitted by the same person is allowed unless the effective
   four-eyes setting is on; then it is `403 four_eyes_required`. The instance value set
   through `PUT /v1/config/four-eyes` wins over the deployment's `FOUR_EYES_ENABLED`
@@ -1823,6 +1826,8 @@ Response `202`:
   The server validates each document state and four-eyes rule; per-file errors are returned
   in `results` and do not roll back successful approvals. Documents with warnings may be
   approved explicitly; the UI does not preselect them. `source_quality` is required.
+  The batch approval form starts from a shared source quality and redistribution when all
+  selected documents agree; a mixed grade stays empty and the editor can change both.
 - `POST /v1/documents/batches/{batch_id}/reject` `{"document_ids": […], "reason": "…"}`.
 - Batch processing continues in the worker when the browser closes. A batch is a bracket
   around independent documents, never one document.

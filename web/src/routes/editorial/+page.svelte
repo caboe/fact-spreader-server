@@ -40,6 +40,13 @@
   import BulkActionDialog from '$lib/BulkActionDialog.svelte';
   import BulkProgressStrip from '$lib/BulkProgressStrip.svelte';
   import {
+    approvalDefaults,
+    asRedistribution,
+    REDISTRIBUTIONS,
+    sharedApprovalDefaults,
+    SOURCE_GRADES,
+  } from '$lib/approval-defaults';
+  import {
     allLoadedSelected,
     clearSelection,
     isRowSelected,
@@ -128,12 +135,12 @@
   let batchLicenseConfirmed = $state(false);
   let batchQuality = $state<SourceGrade | ''>('');
   let batchRedistribution = $state<Redistribution>('metadata_only');
+  let batchQualityDirty = $state(false);
+  let batchRedistributionDirty = $state(false);
   let note = $state('');
   let rejectReason = $state('');
   let withdrawReason = $state('');
 
-  const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
-  const REDISTRIBUTIONS: Redistribution[] = ['metadata_only', 'excerpts_only', 'full_text'];
   /** Stored document-warning codes offered by the editorial warning-type filter. */
   const DOCUMENT_WARNING_CODES = [
     'duplicate_suspected',
@@ -379,6 +386,7 @@
       if (!clear) {
         selection = reconcileSelection(selection, loadedIds, result.total);
         if (selection.kind === 'none') resetBatchApproval();
+        else syncBatchApprovalDefaults();
       }
       await tick();
       updateQueueScrollHints();
@@ -435,8 +443,7 @@
       (document.figures ?? []).map((figure) => [figure.id, figure.description ?? '']),
     );
     licenseConfirmed = false;
-    approvalQuality = '';
-    approvalRedistribution = asRedistribution(document.redistribution);
+    syncApprovalDefaults(document);
     note = '';
     rejectReason = '';
     withdrawReason = '';
@@ -447,6 +454,7 @@
       ]);
       detail = fresh;
       content = text;
+      syncApprovalDefaults(fresh);
       if (fresh.duplicate_of) await loadDuplicateTarget(fresh.duplicate_of);
       if (options.scroll) revealDetail();
     } catch (cause) {
@@ -515,16 +523,19 @@
     }
   }
 
-  function asRedistribution(value: string): Redistribution {
-    return (REDISTRIBUTIONS as string[]).includes(value)
-      ? (value as Redistribution)
-      : 'metadata_only';
+  /** Seed every approval input that has a stored document value (PROTOCOL §8.5). */
+  function syncApprovalDefaults(document: DocumentInfo): void {
+    const defaults = approvalDefaults(document);
+    approvalQuality = defaults.sourceQuality;
+    approvalRedistribution = defaults.redistribution;
   }
 
   function resetBatchApproval(): void {
     batchLicenseConfirmed = false;
     batchQuality = '';
     batchRedistribution = 'metadata_only';
+    batchQualityDirty = false;
+    batchRedistributionDirty = false;
   }
 
   /** Clear the selection and the batch approval fields bound to it. */
@@ -536,6 +547,7 @@
   /** Choosing the loaded-page scope selects the page's ids up front (at most 200). */
   function selectVisibleScope(): void {
     selection = selectVisiblePage(queue.map((document) => document.id));
+    syncBatchApprovalDefaults();
   }
 
   /** Choosing the matching scope covers every filter match, including unloaded rows. */
@@ -547,6 +559,7 @@
 
   function limitSelectionToVisible(): void {
     selection = limitToVisible(selection, queue.map((document) => document.id));
+    syncBatchApprovalDefaults();
   }
 
   function toggleRowSelection(document: DocumentInfo): void {
@@ -556,6 +569,20 @@
       queue.map((item) => item.id),
     );
     if (selection.kind === 'none') resetBatchApproval();
+    else syncBatchApprovalDefaults();
+  }
+
+  /**
+   * Seed the batch approval controls from the selection (PROTOCOL §8.5).
+   *
+   * Only values the editor has not edited are replaced: adding a row to a selection must
+   * not undo an explicit grade or redistribution choice. A mixed grade stays empty.
+   */
+  function syncBatchApprovalDefaults(): void {
+    const defaults = sharedApprovalDefaults(selectedDocuments);
+    if (!defaults) return;
+    if (!batchQualityDirty) batchQuality = defaults.sourceQuality;
+    if (!batchRedistributionDirty) batchRedistribution = defaults.redistribution;
   }
 
   function switchTab(next: Tab): void {
@@ -674,7 +701,7 @@
         note: note || undefined,
       });
       notify(tr('editorial.approved_ok'), 'success');
-      approvalQuality = '';
+      syncApprovalDefaults(detail);
       await loadQueue();
     } catch (cause) {
       fail(cause);
@@ -811,7 +838,7 @@
     try {
       const fresh = await getDocument(detail.id);
       detail = fresh;
-      approvalRedistribution = asRedistribution(fresh.redistribution);
+      syncApprovalDefaults(fresh);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 404) {
         // A delete action removed the document shown in the detail pane.
@@ -891,6 +918,7 @@
     try {
       detail = await reparseDocument(detail.id);
       content = await getDocumentContent(detail.id);
+      syncApprovalDefaults(detail);
       notify(tr('editorial.reparsed_ok'), 'success');
       await loadQueue();
     } catch (cause) {
@@ -1238,7 +1266,7 @@
             <span class="field-label">{tr('editorial.source_quality')}</span>
             <select class="control" bind:value={filters.source_quality} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.filter_any')}</option>
-              {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+              {#each SOURCE_GRADES as grade}<option value={grade}>{grade}</option>{/each}
             </select>
           </label>
           <label class="field">
@@ -1435,14 +1463,22 @@
                   </label>
                   <label class="field">
                     <span class="field-label">{tr('editorial.batch_quality')}</span>
-                    <select class="control batch-quality-select" bind:value={batchQuality}>
+                    <select
+                      class="control batch-quality-select"
+                      bind:value={batchQuality}
+                      onchange={() => (batchQualityDirty = true)}
+                    >
                       <option value="">{tr('editorial.quality_choose')}</option>
-                      {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                      {#each SOURCE_GRADES as grade}<option value={grade}>{grade}</option>{/each}
                     </select>
                   </label>
                   <label class="field">
                     <span class="field-label">{tr('editorial.batch_redistribution')}</span>
-                    <select class="control batch-redistribution-select" bind:value={batchRedistribution}>
+                    <select
+                      class="control batch-redistribution-select"
+                      bind:value={batchRedistribution}
+                      onchange={() => (batchRedistributionDirty = true)}
+                    >
                       {#each REDISTRIBUTIONS as value}
                         <option value={value}>{redistributionLabel(tr, value)}</option>
                       {/each}
@@ -1526,7 +1562,7 @@
                           disabled={busy === document.id}
                           onchange={(event) => saveRowQuality(document, event.currentTarget.value as SourceGrade)}
                         >
-                          {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                          {#each SOURCE_GRADES as grade}<option value={grade}>{grade}</option>{/each}
                         </select>
                       {:else}
                         <span class="quality-badge" title={tr('editorial.quality_at_approval')}
@@ -1775,7 +1811,7 @@
                       <span class="field-label">{tr('editorial.source_quality')}</span>
                       <select class="control approval-quality" bind:value={approvalQuality} required>
                         <option value="">{tr('editorial.quality_choose')}</option>
-                        {#each GRADES as grade}<option value={grade}>{grade}</option>{/each}
+                        {#each SOURCE_GRADES as grade}<option value={grade}>{grade}</option>{/each}
                       </select>
                     </label>
                     <label class="field">

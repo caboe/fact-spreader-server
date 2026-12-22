@@ -68,12 +68,17 @@ for that document. Actions for several documents sit in the toolbar above the li
 marked **Preselected**: that means it is a candidate for approval, not that it has been
 approved.
 
-To approve a submission, tick **I confirm the licence permits this use.**, choose the
-**Redistribution** setting in **Review actions** and a required **Source quality**, then
-**Approve**. Approval enqueues indexing; the document becomes citable when its state
+To approve a submission, tick **I confirm the licence permits this use.**, check the
+**Redistribution** setting and the required **Source quality** in **Review actions**, then
+**Approve**. Both start from the values stored on the document: the uploader's source
+quality override (or the publisher-resolved grade) and the redistribution metadata
+supplied at upload. Change them if needed; the licence confirmation always stays yours
+to tick. Approval enqueues indexing; the document becomes citable when its state
 reaches `indexed`. **Approve selected documents** applies the same licence confirmation,
 the **Redistribution for the selection** and the **Source quality for the selection** to
-documents selected on the loaded page; it stays disabled until those are complete. If
+documents selected on the loaded page; it stays disabled until those are complete. When
+all selected documents agree, their shared source quality and redistribution start in
+those fields; a mixed grade stays empty and must be chosen for the selection. If
 four-eyes review is enabled, you cannot approve a document you submitted yourself;
 another editor has to review it.
 

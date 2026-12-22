@@ -81,10 +81,11 @@ graded by the same rules and normally land at `D`.
 
 The grade is part of the approval decision, not a silent default:
 
-* **Approval requires a grade.** The approval form starts with an empty `A`/`B`/`C`/`D`
-  choice and the API rejects a missing `source_quality`. The computed grade (often `D` for
-  a publisher with no list entry) is shown as a suggestion with its basis, but the editor
-  must select the grade deliberately.
+* **Approval requires a grade.** The approval form starts from the document's stored
+  `A`/`B`/`C`/`D` grade (the submitter's `source_quality_override`, otherwise the
+  publisher-resolved grade) and the API rejects a missing `source_quality`. The editor
+  confirms or changes the grade before approving; a computed grade is not a silent
+  default.
 * **Later changes are explicit.** A reviewer can change the grade of an approved or indexed
   document, or a filtered selection of them, from the editorial list. Every change is
   audited with the previous grade. It does not re-index the document and, by explicit

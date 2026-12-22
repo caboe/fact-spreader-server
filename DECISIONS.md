@@ -982,6 +982,10 @@ enabling the proxy access log (content and query leakage).
 
 ## D62 — Source quality is an explicit editorial decision; changes do not re-check
 
+**Amended by D167:** the editorial approval form now starts from the document's stored
+grade instead of an empty choice. Approval still needs the editor's explicit confirmation
+and the API still requires `source_quality`.
+
 **What:** approval requires an explicit `A`/`B`/`C`/`D` source grade, starting empty in the
 editorial UI. An `approved`/`indexing`/`indexed` document can later change its grade through
 `PATCH /v1/documents/{id}` or a bulk selection; the change is audited, updates the stored
@@ -3509,3 +3513,24 @@ the default stack now has the same durability.
 **Rejected:** telling operators to re-import the root CA after every rebuild; disabling
 TLS; relying on users clicking through the warning (the extension cannot); launching
 browsers with `--ignore-certificate-errors`.
+
+## D167 — Approval prefills the document's stored source quality and redistribution
+
+**What:** The single-document approval form starts with the document's stored
+`source_quality` (a submitter's `source_quality_override`, otherwise the
+publisher-resolved grade) and its stored `redistribution`. The page-selection approval
+form starts from a shared source quality and redistribution when all selected documents
+agree, re-seeding values the editor has not edited; a mixed grade stays empty. The
+licence confirmation stays unchecked and `ApprovalRequest.source_quality` stays required.
+
+**Why:** An upload can carry a quality override and redistribution metadata, but the
+queue reset the grade to “Choose quality” and discarded the stored value, so the editor
+had to enter the same choice again. The stored grade and redistribution are the values
+already shown in the document metadata and are the effective values; starting the form
+there removes the repeat. D62's concern was accepting a computed grade by accident:
+the editor still confirms the licence and presses Approve deliberately.
+
+**Rejected:** prefilling only a `document_override` basis (the stored effective grade is
+the documented value either way, and the editor can still change it); prefilling
+`license_confirmed` (it is the editor's own attestation, not recorded on the upload);
+auto-approving after upload (invariant 5).
