@@ -3514,6 +3514,16 @@ the default stack now has the same durability.
 TLS; relying on users clicking through the warning (the extension cannot); launching
 browsers with `--ignore-certificate-errors`.
 
+## D168 — `/reports/{resultId}` renders the documented compact-report link
+
+`compact.report_url` is documented and emitted as `/reports/{result_id}`, but the web app
+only had `/report/{jobId}`. Clicking **Open the full report** therefore reached a client
+404. The plural route now fetches `/v1/claims/{result_id}` and renders the same full report
+component from its stable result ID. The singular job route stays for the check page and
+existing links. Rejected: changing the emitted link to a job ID (breaks the documented
+contract and makes result links depend on a transient job), or redirecting through a
+second request (an extra failure point for no benefit).
+
 ## D167 — Approval prefills the document's stored source quality and redistribution
 
 **What:** The single-document approval form starts with the document's stored
