@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.2] - 2026-12-23
+
+This patch renders the documented report link. A URL with a result ID
+(`/reports/{resultId}`, as emitted in `compact.report_url`) now opens the full report by
+fetching `/v1/claims/{result_id}`; before, it reached a client-side 404. The check page's
+`/report/{jobId}` route is unchanged. No API schema change or database migration; no
+corpus model, publisher-list or methodology-list change.
+
+### Fixed
+
+- `/reports/{resultId}` renders the full report from the stable result ID, so the
+  documented `compact.report_url` link opens the report instead of a client 404.
+
 ## [0.12.1] - 2026-12-22
 
 This patch makes the editorial approval form start from the document's stored source

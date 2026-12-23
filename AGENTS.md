@@ -98,6 +98,8 @@ Baseline C extraction and verification prompts (4 and 6), and adds the promo fil
 0.12.1 is tagged `v0.12.1` and released on 2026-12-22; it preselects the stored source
 quality and redistribution in editorial approval, offers document submission in the browser
 connect handoff, and fixes the local extension connection and Caddy CA across rebuilds.
+0.12.2 is tagged `v0.12.2` and released on 2026-12-23; it makes the documented
+`/reports/{resultId}` link render the full report from its stable result ID.
 At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives
