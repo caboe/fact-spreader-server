@@ -62,10 +62,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.12.2
+git checkout v0.13.0
 ```
 
-Replace `0.12.2` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.13.0` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -107,7 +107,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.12.2`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.13.0`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
@@ -478,6 +478,27 @@ this:
 
 ### Update a release
 
+**Coming from 0.12.2 or older:** the updater ships starting with **0.13.0**, so a checkout
+at `v0.12.2` or earlier does not have `make update-check` or `make update-latest` yet.
+Do the first upgrade to 0.13.0 manually once, then use the updater for later releases:
+
+```bash
+cd /opt/fact-spreader
+make backup   # copy the printed backup directory off the server before continuing
+git fetch --tags origin
+git checkout v0.13.0
+# set APP_VERSION=0.13.0 in .env (replacing the previous APP_VERSION line)
+docker compose pull
+docker compose up -d --no-build
+curl -k https://localhost:8443/healthz   # must report version 0.13.0
+```
+
+On that first upgrade, PostgreSQL moves to the release-tagged image
+(`postgres-age-pgvector:16-0.13.0`) and Redis and LightRAG move to digest-pinned
+references of the same versions (`7.4-alpine` and `v1.5.8`), so their containers are
+recreated once. Also check that `docker-compose.override.yml` (if you use one) does not
+substitute other images: the updater refuses overrides that change image names or tags.
+
 Run the update from the normal deployed checkout as a maintenance job with a short
 downtime. It requires the supported Linux x86-64 host, the local Docker daemon, the Docker
 Compose plugin 2.24.4 or newer, and a clean checkout at a released tag. It is not a cron
@@ -537,7 +558,7 @@ docker compose restart lightrag
 The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
 checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
 come from the checkout. `git fetch --tags` only downloads tags; check the tag out
-explicitly. `APP_VERSION` has no `v` prefix, so `v0.12.2` becomes `APP_VERSION=0.12.2`.
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.13.0` becomes `APP_VERSION=0.13.0`.
 `make stack-up` builds the checkout and tags local images; for a released version use the
 published images with `docker compose pull` and `up --no-build`. `.env`,
 `docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay

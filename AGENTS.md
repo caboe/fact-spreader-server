@@ -100,6 +100,10 @@ quality and redistribution in editorial approval, offers document submission in 
 connect handoff, and fixes the local extension connection and Caddy CA across rebuilds.
 0.12.2 is tagged `v0.12.2` and released on 2026-12-23; it makes the documented
 `/reports/{resultId}` link render the full report from its stable result ID.
+0.13.0 is tagged `v0.13.0` and released on 2026-12-25; it adds server-side editorial
+queue sorting, UTC date-range filtering in the archive, and the confirmed release
+updater (`make update-check` / `make update-latest`) with release-pinned PostgreSQL
+and digest-pinned Redis/LightRAG images.
 At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives

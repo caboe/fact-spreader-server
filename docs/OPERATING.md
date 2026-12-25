@@ -346,14 +346,26 @@ Then use the wizard. A clean start is the acceptance path in `docs/PHASE_9_REPOR
 
 A release is a `vX.Y.Z` tag; the images are published to GHCR as
 `ghcr.io/<owner>/<repo>/{backend,edge}` and `postgres-age-pgvector`. Compose uses those
-coordinates and `APP_VERSION` selects the release, so a deployment can run the tagged build
-instead of a local one:
+coordinates and `APP_VERSION` selects the release (PostgreSQL uses tag `16-<version>`;
+Redis and LightRAG are digest-pinned), so a deployment can run the tagged build instead of
+a local one. On Linux x86-64 with a local Docker daemon, use the updater:
 
 ```bash
-make backup                          # the dump is the rollback
-APP_VERSION=0.1.0 docker compose pull   # released images from GHCR
-APP_VERSION=0.1.0 docker compose up -d  # recreates; the entrypoint migrates
-curl -k https://localhost:8443/healthz
+make update-check    # read-only readiness and target check
+make update-latest   # confirmed maintenance window, backup, switch, verification
+```
+
+Upgrading from a release that predates the updater (before 0.13.0) is manual once; the
+manual procedure behind the updater is:
+
+```bash
+make backup                            # the dump is the rollback
+git fetch --tags origin
+git checkout v0.13.0                   # check out the target release
+# set APP_VERSION=0.13.0 in .env
+docker compose pull                    # released images from GHCR
+docker compose up -d --no-build        # recreates from pulled images; never builds
+curl -k https://localhost:8443/healthz # must report the new version
 ```
 
 `make stack-up` builds from the checkout and is the development path; it would tag local

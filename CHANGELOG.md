@@ -1,6 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [0.13.0] - 2026-12-25
+
+This minor release adds server-side sorting to the editorial review queue, inclusive
+UTC calendar-day filtering to the archive search, and a guided release updater for
+Linux x86-64 servers. The public `/v1` changes are additive query parameters on existing
+endpoints (`sort` and `direction` on the review queue; `from` and `to` on the claim
+archive, returning `422 invalid_date_range` when `from` is after `to`). There is **no
+database migration** and **no corpus model, publisher-list or methodology-list change**
+(no re-index is needed). Two operator-facing changes need attention before upgrading:
+the first upgrade **to** 0.13.0 from an older release is still manual, and the Redis,
+LightRAG and PostgreSQL image references change as described below.
 
 ### Added
 
@@ -14,6 +24,38 @@
   verifies a backup, switches the checkout and images, and checks the served version.
 - PostgreSQL images are now tied to the application release, and the Redis and LightRAG
   images are digest-pinned so pulling an update cannot silently change them.
+
+### Upgrade notes (operator steps)
+
+- **Upgrading from 0.12.2 or older:** this release is the first to ship `scripts/update-latest.sh`
+  and the `make update-check` / `make update-latest` targets. A checkout at `v0.12.2` does
+  not have them yet, so run the first update manually from a clean checkout (back up first
+  with `make backup` and copy the dump off the host):
+
+  ```bash
+  cd /opt/fact-spreader
+  make backup
+  git fetch --tags origin
+  git checkout v0.13.0
+  # set APP_VERSION=0.13.0 in .env
+  docker compose pull
+  docker compose up -d --no-build
+  curl -k https://localhost:8443/healthz   # must report version 0.13.0
+  ```
+
+  Once on 0.13.0, subsequent stable releases can use `make update-check` and the
+  interactive `make update-latest` (Linux x86-64, local Docker daemon, clean checkout,
+  `APP_VERSION` in `.env` matching the current tag; the updater requires exact release
+  images and digest-pinned Redis/LightRAG, so custom image overrides must be removed or
+  updated manually first). Read `handbook/content/operating/install-linux.md` ("Update a
+  release") for the preconditions and the no-automatic-database-restore rule.
+- **Image references change on this upgrade:** Compose now pulls
+  `postgres-age-pgvector:16-0.13.0` instead of `:16`, and pins `redis:7.4-alpine` and
+  `ghcr.io/hkuds/lightrag:v1.5.8` by digest. Redis and LightRAG keep their software versions
+  (`7.4-alpine` and `v1.5.8`), but their containers are recreated once so they run the
+  pinned digests; PostgreSQL switches to the release-tagged build of the same PostgreSQL
+  image definition. Expect a brief container restart during `up -d --no-build` (or the
+  updater's maintenance window).
 
 ## [0.12.2] - 2026-12-23
 

@@ -13,7 +13,7 @@ services:
       context: ./deploy/postgres
     # Built per app release by the release workflow. Do not use the moving ``:16``
     # alias: a rollback needs the database image from the release it restores.
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/postgres-age-pgvector:16-${APP_VERSION:-0.12.2}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/postgres-age-pgvector:16-${APP_VERSION:-0.13.0}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-factspreader}
@@ -56,7 +56,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.12.2}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.13.0}
     restart: unless-stopped
     env_file:
       # Optional for `docker compose config` (CI has no secrets file). The required
@@ -164,7 +164,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.12.2}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/backend:${APP_VERSION:-0.13.0}
     restart: unless-stopped
     # Two workers were benchmarked at about 1.5x the one-worker indexing throughput; the
     # worker still claims one job at a time, so this is the process-level parallelism.
@@ -217,7 +217,7 @@ services:
     build:
       context: .
       dockerfile: deploy/caddy/Dockerfile
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/edge:${APP_VERSION:-0.12.2}
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/edge:${APP_VERSION:-0.13.0}
     restart: unless-stopped
     ports:
       - "127.0.0.1:8443:443"
