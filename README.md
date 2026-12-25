@@ -113,10 +113,11 @@ re-checks on corpus changes and the Phase 3 live acceptance run are still open.
 
 ## Quick start (development)
 
-Requires Docker, Python 3.12 with [`uv`](https://docs.astral.sh/uv/), and a local
-OpenAI-compatible embedding model for this environment (`bge-m3` on host Ollama) or any
-compatible embedding endpoint. Copy `.env.example` to `.env` and fill the secrets and
-provider values; `.env` is gitignored and must never be committed.
+Requires Docker, Python 3.12 with [`uv`](https://docs.astral.sh/uv/), and an
+OpenAI-compatible embedding endpoint. The stack does not bundle an embedding model: a
+hosted endpoint and a local Ollama (`bge-m3`) service are both options. The project's
+Hetzner VPS deployment uses OpenRouter's `baai/bge-m3`. Copy `.env.example` to `.env` and
+fill the secrets and provider values; `.env` is gitignored and must never be committed.
 
 ```bash
 make install

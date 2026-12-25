@@ -290,6 +290,8 @@ The Phase 1 live smoke used the approved DeepSeek chat/moderation provider and l
 Ollama `bge-m3` embeddings. OpenRouter is available for Phase 2 vision but was not enabled
 in Phase 1. Regular tests never call a network or a real model; live runs are explicit and
 budgeted.
+Local Ollama is one embedding provider option, not a deployment requirement: the
+project's Hetzner VPS deployment uses OpenRouter's `baai/bge-m3` for `fs-embedding`.
 
 ## Conventions
 

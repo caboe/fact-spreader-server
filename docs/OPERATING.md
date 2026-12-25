@@ -22,6 +22,12 @@ creates the instance, admin, providers/models and a smoke API key without the wi
 the admin has confirmed TOTP, `/setup` is administrator-only; sign in as the admin to
 continue.
 
+The embedding provider is an operator choice; the stack bundles no model. The setup
+wizard accepts a hosted OpenAI-compatible endpoint or a local Ollama service. The
+project's Hetzner VPS deployment uses OpenRouter's `baai/bge-m3`; local Ollama is only
+an option. After the first index, changing the embedding model or its dimension is an
+explicit re-index ([PROTOCOL §12.4](../PROTOCOL.md#124-embedding-and-figure-model-lock)).
+
 Then submit a first document (`/submit`), approve it in `/editorial`, wait for indexing and
 run a check on `/`. The check must cite only approved documents. A duplicate the queue
 detects links to the document that already holds the content; while it has not entered the

@@ -24,8 +24,9 @@ commands are the same on other Linux distributions.
   is used for the redirect to HTTPS and for certificate validation.
 - Outbound HTTPS from the server to your chat model provider.
 - An OpenAI-compatible chat endpoint and an OpenAI-compatible embedding endpoint. The stack
-  does not include a model provider. If the embedding service runs on the same host, make
-  it reachable from the Docker containers, not only from the host's loopback interface.
+  does not include a model provider. The embedding endpoint can be hosted or local; if a
+  local service runs on the same host, make it reachable from the Docker containers, not
+  only from the host's loopback interface.
 - A correct system clock. TOTP enrolment fails when the server clock is off; check it with
   `timedatectl`.
 
@@ -384,12 +385,17 @@ assignment reopens the moderation test, because that test ran the previous chat 
 a mistake before completing the wizard; afterwards the corpus model is fixed and a change
 needs the explicit re-index.
 
-For the embedding provider, use the endpoint as seen from the backend container. If Ollama
-runs on the same host, expose it to the Docker bridge and use
-`http://host.docker.internal:11434/v1` with model `bge-m3` and 1024 dimensions. Keep the
-Ollama port closed at the firewall. `EMBEDDING_DIM` sets the corpus dimension; the wizard
-shows that value and does not change it. The embedding model and its dimension are fixed
-for a corpus; changing either is an explicit re-index, not a settings change.
+The embedding provider is an operator choice; the stack bundles no model. A hosted
+OpenAI-compatible embedding endpoint and a local Ollama service are both valid options.
+The project's Hetzner VPS deployment uses OpenRouter's `baai/bge-m3` (see the OpenRouter
+example below); local Ollama is not required.
+
+Use the endpoint as seen from the backend container. If you choose local Ollama, expose
+it to the Docker bridge and use `http://host.docker.internal:11434/v1` with model `bge-m3`
+and 1024 dimensions. Keep the Ollama port closed at the firewall. `EMBEDDING_DIM` sets the
+corpus dimension; the wizard shows that value and does not change it. The embedding model
+and its dimension are fixed for a corpus; changing either is an explicit re-index, not a
+settings change.
 
 Embedding model ids are not checked by a list. The embedding dropdown offers only models that
 the endpoint lists as embedding models, and it never offers chat models. OpenRouter lists them
