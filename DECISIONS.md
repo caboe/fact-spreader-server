@@ -3561,3 +3561,25 @@ in the archive makes the boundary visible instead of silently using the server's
 **Rejected:** client-side sorting of the loaded page; a clickable column head that turns
 sorting into a filter value; interpreting date-only input in an implicit server time zone;
 changing the archive's ID ordering or cursor.
+
+## D170 — Release updates are an explicit maintenance transaction with immutable images
+
+**What:** `make update-check` is read-only and `make update-latest` is an explicitly
+confirmed maintenance command for a released Linux/x86-64 checkout. It accepts only a
+clean, matching release tag and a local Docker daemon; stops the edge and drains a worker
+before a quiescent `make backup`; pulls the target images without building; switches the
+checkout, `APP_VERSION`, and images together; starts and checks the new backend before
+exposing it; and verifies the served version. It never restores a database automatically
+after a new backend has started. PostgreSQL is pinned to the app-release tag, while Redis
+and LightRAG are pinned by digest.
+
+**Why:** `git fetch` and `APP_VERSION` alone leave the Compose file and migrations at the
+old version, and a live backup followed by an in-place migration can put old workers and a
+half-switched checkout in an unrecoverable position. A migration is forward-only: an
+automatic restore would silently discard writes made after the dump. Moving base-image
+tags would also make a pull change more than the selected release and would make the old
+image hard to name during a rollback.
+
+**Rejected:** a cron/automatic updater; `git pull` on `main` in production; sorting or
+building images on the host with `make stack-up`; backup while writers still run; automatic
+database restore or downgrade after a failure; and unpinned third-party image tags.

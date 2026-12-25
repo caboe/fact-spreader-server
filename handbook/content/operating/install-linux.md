@@ -478,21 +478,50 @@ this:
 
 ### Update a release
 
-Back up first. The dump is the rollback; the schema migrates forward and has no automatic
-downgrade.
+Run the update from the normal deployed checkout as a maintenance job with a short
+downtime. It requires the supported Linux x86-64 host, the local Docker daemon, the Docker
+Compose plugin 2.24.4 or newer, and a clean checkout at a released tag. It is not a cron
+command and it does not build local images.
 
 ```bash
 cd /opt/fact-spreader
-make backup
-git fetch --tags
-git checkout v0.12.2
-# set APP_VERSION=0.12.2 in .env
-docker compose pull
-docker compose up -d --no-build
-docker compose restart caddy
-docker compose ps
-curl -fsS https://facts.example.org/healthz
+make update-check
+make update-latest
 ```
+
+`make update-check` only reads: it fetches the release tags, chooses the newest stable
+`vMAJOR.MINOR.PATCH`, checks the target checkout and image availability, shows the release
+notes, and makes no changes. `make update-latest` runs the same checks and then prints the
+plan. Continue only after reading the shown changelog. It asks for the version number
+again before it stops anything.
+
+Before the maintenance window the update saves the old image references and pulls the
+target images without building; no container is replaced yet. It then closes the edge,
+lets the current worker job finish (the grace period defaults to six hours and can be set
+with `UPDATE_WORKER_STOP_TIMEOUT`), stops the backend and LightRAG, and runs the existing
+`make backup`. The database dump is checked and its directory is printed. **Copy that
+backup off the server before relying on it.** The updater cannot verify an off-site copy.
+It then switches the checkout and `APP_VERSION` together, starts a new backend first, and
+starts the edge only after the backend reports the expected version and is ready. It ends
+by checking both `/healthz` and `/readyz` through the public address. The target images
+for PostgreSQL are tied to the app release; Redis and LightRAG are pinned by digest, so a
+pull cannot silently change them as a side effect.
+
+The updater refuses a dirty checkout, a current/reported version mismatch, an unsupported
+host or Docker context, a missing image, a downgrade, or an override that substitutes
+other images. It does not overwrite `/etc/fact-spreader/Caddyfile`; it warns when the
+release changes the template, and you must merge any server-side change before an edge
+that depends on it is restarted. Missing new environment variables are reported before
+the maintenance window; the updater never invents values. Model changes and required
+re-indexes remain explicit steps from the release notes.
+
+The old release is restarted automatically only when a failure happens before a new
+backend is started. Once a new backend has started, a migration may have run. The updater
+then stops the new edge and workers and **does not restore the database automatically**,
+because that would discard writes made after the backup. Decide explicitly whether to
+restore the dump and return to the previous checked-out release, then rebuild the derived
+LightRAG corpus if required. The previous files are saved under `.local/update-latest/`;
+the backup directory is printed by the command.
 
 **Coming from a release before 0.4.2**, the `lightrag` database also needs two privileges
 once. Without them the LightRAG container exits with `permission denied for table ag_graph`

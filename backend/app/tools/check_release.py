@@ -68,7 +68,7 @@ def _collect(require_tag: bool, require_clean: bool) -> list[str]:
         "backend": f"{IMAGE_ROOT}/backend:${{APP_VERSION:-{__version__}}}",
         "worker": f"{IMAGE_ROOT}/backend:${{APP_VERSION:-{__version__}}}",
         "caddy": f"{IMAGE_ROOT}/edge:${{APP_VERSION:-{__version__}}}",
-        "postgres": f"{IMAGE_ROOT}/postgres-age-pgvector:16",
+        "postgres": f"{IMAGE_ROOT}/postgres-age-pgvector:16-${{APP_VERSION:-{__version__}}}",
     }
     compose: dict[str, Any] = yaml.safe_load(
         (ROOT / "docker-compose.yml").read_text(encoding="utf-8")

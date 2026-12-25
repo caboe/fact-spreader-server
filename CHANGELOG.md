@@ -9,6 +9,11 @@
   relevant dates and keeps its default oldest-first order when no sort is selected.
 - The archive search has optional From and To dates. Both bounds are inclusive UTC calendar
   days, work independently, and can narrow a text search or the unfiltered archive.
+- Operators can use `make update-check` for a read-only readiness check and
+  `make update-latest` for a confirmed release update: it drains traffic and workers,
+  verifies a backup, switches the checkout and images, and checks the served version.
+- PostgreSQL images are now tied to the application release, and the Redis and LightRAG
+  images are digest-pinned so pulling an update cannot silently change them.
 
 ## [0.12.2] - 2026-12-23
 

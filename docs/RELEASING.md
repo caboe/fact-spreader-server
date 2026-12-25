@@ -85,21 +85,31 @@ otherwise document `docker login ghcr.io`.
 ## Upgrading an instance
 
 A release changes code and may change the schema; the backend entrypoint applies
-`alembic upgrade head` on start. That makes the backup the rollback.
+`alembic upgrade head` on start. The supported operator path is the interactive check and
+update pair documented in the handbook's [Linux installation page](../handbook/content/operating/install-linux.md):
 
 ```bash
-make backup                            # dump before the upgrade, keep it off the host
-APP_VERSION=0.1.0 docker compose pull   # the released images from GHCR
-APP_VERSION=0.1.0 docker compose up -d  # recreates; the entrypoint migrates
-curl -k https://localhost:8443/healthz  # must report the new version
+make update-check   # read-only: newest stable tag, compatibility, image availability
+make update-latest  # confirmed maintenance window, backup, switch, version verification
 ```
 
-`make stack-up` builds from the checkout and is for development, not for running a
-release: it would tag local code with the release number.
+It requires a Linux x86-64 host with a local Docker daemon and a clean released checkout.
+It closes the edge, lets worker work drain, runs `make backup` while quiescent, and never
+restores a database automatically after a new backend has started. Read the page's update
+section before using it: the local backup must be copied off the host, and release notes
+can require a manual step such as a re-index or a Caddyfile merge.
 
-If the upgrade fails, restore the dump into the previous `APP_VERSION`. Downgrades are
-tested (`make migrate-check` runs up/down/up on a disposable database) but are not a
-supported rollback path.
+The manual procedure remains the explanation of what the updater does: check out the
+target release, set `APP_VERSION` to the same version, pull the published images, and start
+with `--no-build`. `make stack-up` builds local code and is not a release upgrade. If the
+upgrade fails after a new backend started, decide explicitly whether to restore the dump
+into the previous release; downgrades are tested (`make migrate-check` runs up/down/up on
+a disposable database) but are not an automatic rollback path.
+
+All pulled images are reproducible. The app images and PostgreSQL use a release-versioned
+tag; Redis and LightRAG use an explicit digest. When deliberately changing one of those
+base images, update its tag/digest and record the change in `DECISIONS.md` as for any other
+pinned-image bump.
 
 Two changes are not reversible by restoring the database and need an explicit step in the
 release notes:

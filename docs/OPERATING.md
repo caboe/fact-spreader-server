@@ -68,6 +68,17 @@ Caddy does not write access logs by default. Backend logs are structured JSON wi
 ids and contain no claim text, prompts or provider secrets. `/metrics` is not exposed; the
 edge returns `404`, and `/internal/*` is never proxied.
 
+## Updating a released installation
+
+On a Linux x86-64 checkout with a local Docker daemon, first run `make update-check` to
+select the newest stable release and check the candidate without changing anything. The
+interactive `make update-latest` then takes the maintenance window, waits for the current
+worker job, verifies a database backup, switches checkout and `APP_VERSION` together, and
+checks the reported version and readiness. It never uses `make stack-up` or restores a
+database after a new backend was started. The handbook's installation page describes the
+preconditions, the backup copy and the manual rollback decision; `docs/RELEASING.md`
+describes how the image tags are pinned per release.
+
 `make stack-smoke` is the Phase 1 acceptance, and its canonical claim is calibrated against
 `tests/fixtures/corpus`. Run it against a disposable stack seeded with `make seed-fixtures`,
 not against a production stack holding a different corpus: retrieval legitimately returns

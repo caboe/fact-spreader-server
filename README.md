@@ -50,6 +50,8 @@ make stack-smoke       # one real canonical check, no-evidence case and moderati
 make eval-recorded     # offline labelled evaluation
 make backup            # database dump
 make backup-test       # restore into a throwaway stack and check
+make update-check      # VPS update readiness and newest release; read-only
+make update-latest     # confirmed release update; requires a Linux x86-64 host
 ```
 
 Operating details are in [`docs/OPERATING.md`](docs/OPERATING.md), security in

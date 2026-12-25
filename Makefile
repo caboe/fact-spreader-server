@@ -34,6 +34,7 @@ E2E_ARGS ?=
 	verify verify-fast stack-up dev-up web-dev \
 	stack-down stack-logs bootstrap seed-fixtures stack-smoke spend clean \
 	eval-check eval-recorded eval-live backup backup-test clean-start-test schemathesis \
+	update-check update-latest \
 	release-check
 
 RELEASE_CHECK_FLAGS ?=
@@ -163,6 +164,14 @@ backup:
 
 backup-test:
 	./scripts/backup-test.sh
+
+# Read-only release inspection, then an explicitly confirmed maintenance update. These
+# are host operators for a released checkout, never part of verify or a cron job.
+update-check:
+	./scripts/update-latest.sh --check
+
+update-latest:
+	./scripts/update-latest.sh
 
 clean-start-test:
 	./scripts/clean-start-test.sh

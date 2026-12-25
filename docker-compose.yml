@@ -11,7 +11,9 @@ services:
   postgres:
     build:
       context: ./deploy/postgres
-    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/postgres-age-pgvector:16
+    # Built per app release by the release workflow. Do not use the moving ``:16``
+    # alias: a rollback needs the database image from the release it restores.
+    image: ghcr.io/${GHCR_REPOSITORY:-caboe/fact-spreader-server}/postgres-age-pgvector:16-${APP_VERSION:-0.12.2}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-factspreader}
@@ -34,7 +36,8 @@ services:
       - internal
 
   redis:
-    image: redis:7.4-alpine
+    # Digest-pinned: an update must not pull a changed base image as a side effect.
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
@@ -113,7 +116,8 @@ services:
   lightrag:
     # v1.5.8 carries the fixes for GHSA-hgv8-x3fw-pr5g and GHSA-829j-phvc-2r2x; v1.5.0
     # accepted guest JWTs and left /api/* open (audit finding H2, DECISIONS D119).
-    image: ghcr.io/hkuds/lightrag:v1.5.8
+    # Digest-pinned alongside the readable upstream release tag.
+    image: ghcr.io/hkuds/lightrag:v1.5.8@sha256:a7c3b98cd3f46a63c339d186b52d2048661b5de0c1297637b414119633d6248c
     restart: unless-stopped
     env_file:
       - ./deploy/lightrag/lightrag.env

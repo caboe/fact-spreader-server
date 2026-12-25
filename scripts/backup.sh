@@ -8,6 +8,18 @@ set -euo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+# Coordinate scheduled backups with update-latest. The updater holds the same lock and
+# marks its own child call so invoking this script from that flow does not deadlock.
+if [[ "${FS_OPERATION_LOCK_HELD:-0}" != "1" ]] && command -v flock >/dev/null 2>&1; then
+  mkdir -p .local
+  exec 8>.local/maintenance.lock
+  if ! flock -n 8; then
+    echo "another backup or update is already running" >&2
+    exit 1
+  fi
+fi
+
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 BASE_DIR="${BACKUP_DIR:-backups}"

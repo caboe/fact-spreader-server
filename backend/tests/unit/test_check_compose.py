@@ -22,6 +22,15 @@ def test_the_committed_compose_files_pass_their_checks() -> None:
     assert check_dev_overlay(_load("compose.dev.yml")) == []
 
 
+def test_redis_and_lightrag_must_keep_their_exact_digest_pins() -> None:
+    data = _load("docker-compose.yml")
+    data["services"]["redis"]["image"] = "redis:7.4-alpine"
+    data["services"]["lightrag"]["image"] = "ghcr.io/hkuds/lightrag:v1.5.8"
+    errors = check_production(data)
+    assert any(error.startswith("redis image must be pinned") for error in errors)
+    assert any(error.startswith("lightrag image must be pinned") for error in errors)
+
+
 def test_caddy_state_survives_container_replacement() -> None:
     """Without the named volumes a rebuild generated a new CA and broke trusted clients."""
     data = _load("docker-compose.yml")

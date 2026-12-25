@@ -17,6 +17,15 @@ import yaml
 
 DEV_OVERLAY_SERVICES = frozenset({"backend", "worker"})
 DEV_OVERLAY_KEYS = frozenset({"command", "volumes"})
+# Both the readable version and the exact platform manifest are part of the pin. A
+# deliberate bump updates this expectation, the Compose file, and DECISIONS.md together.
+LIGHTRAG_IMAGE = (
+    "ghcr.io/hkuds/lightrag:v1.5.8@"
+    "sha256:a7c3b98cd3f46a63c339d186b52d2048661b5de0c1297637b414119633d6248c"
+)
+REDIS_IMAGE = (
+    "redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+)
 
 
 def check_production(data: dict[str, Any]) -> list[str]:
@@ -39,8 +48,11 @@ def check_production(data: dict[str, Any]) -> list[str]:
         if service.get("network_mode") == "host":
             errors.append(f"{name}: host network")
     lightrag = services.get("lightrag", {}).get("image", "")
-    if lightrag != "ghcr.io/hkuds/lightrag:v1.5.8":
-        errors.append(f"lightrag image must be pinned to v1.5.8, got {lightrag!r}")
+    if lightrag != LIGHTRAG_IMAGE:
+        errors.append(f"lightrag image must be pinned to {LIGHTRAG_IMAGE}, got {lightrag!r}")
+    redis = services.get("redis", {}).get("image", "")
+    if redis != REDIS_IMAGE:
+        errors.append(f"redis image must be pinned to {REDIS_IMAGE}, got {redis!r}")
     for name in ("backend", "worker"):
         build = services.get(name, {}).get("build") or {}
         if build.get("context") != "." or build.get("dockerfile") != "backend/Dockerfile":
