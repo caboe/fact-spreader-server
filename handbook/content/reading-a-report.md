@@ -113,6 +113,19 @@ Reports are versioned per claim. A new version is created when:
 The archive lists the newest version of each claim. Opening a claim shows the whole chain,
 so an older report remains readable.
 
+## Searching the archive
+
+Open **Archive** to search checked claims by text. **Only mine** restricts the results to
+your own checks. The optional **From** and **To** dates narrow the list to claims checked
+in that date range. They work separately or together and also work without a search text;
+the range is inclusive at both ends.
+
+The date controls are UTC calendar days, not the local day of your browser. The date beside
+each result is shown in UTC as well, so a claim can be checked against the selected bounds
+without a time-zone conversion. A date range whose end is before its start is rejected
+before a request is sent; the API rejects the same range as well. Empty date fields are
+ignored, so clearing both restores the unconstrained search.
+
 ## When the corpus has no answer
 
 `insufficient_evidence` means the claim is checkable in principle but the approved corpus

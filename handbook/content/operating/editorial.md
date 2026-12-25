@@ -51,13 +51,26 @@ Below 640 px the filter panel is collapsed behind the **Search and filters** tog
 640 px it is always visible, and from 1024 px it is the left rail of the page. **Reset**
 clears the search text and every filter and returns the list to the pending view. Leaving
 **With warnings** also clears the warning-type selection, so a hidden filter never narrows
-another state.
+another state. It leaves the chosen sort order in place.
 
 The document list heading shows **Documents (n)** for the rows on the page and the matching
 result count on the right. When more documents match the filters than the page shows, a
 line below the heading says **Showing X of Y matching documents**. A page holds at most 200
 documents and there is no next-page control, so a set larger than that is handled with the
 selection in the toolbar below or by narrowing the filters.
+
+Use **Sort by** above the list to order the matching documents by their submitted date,
+publication date, source quality, title, publisher or language. The adjacent button names
+the current direction and reverses it: oldest or newest first for dates, A–D or D–A for
+quality, and A–Z or Z–A for text. The default is submitted date, oldest first. Sorting is
+done by the server across every matching document before the 200-row limit. A change may
+therefore replace the visible rows and clears the current selection, while the open
+document stays open. The chosen order stays active when filters or toolbar actions reload
+the list and when **Reset** is used.
+
+Each row shows its submitted date and its publication date when one is recorded. Quality
+sorting uses the same effective source-quality grade shown at the end of the row. Missing
+publication dates always appear last, whichever direction is chosen.
 
 ## Review one document
 

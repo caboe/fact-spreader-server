@@ -269,6 +269,8 @@ async function mockApi(
     bulkStart?: (preview: BulkActionLike, body: BulkPreviewBody) => Partial<BulkActionLike>;
     /** Advance a queued or running action on each GET poll. */
     bulkPoll?: (action: BulkActionLike, pollCount: number) => Partial<BulkActionLike>;
+    /** Apply the requested sort to queue fixtures, as the real endpoint does. */
+    sortQueue?: boolean;
   } = {},
 ): Promise<{
   approvals: string[];
@@ -280,6 +282,7 @@ async function mockApi(
   dismissCalls: string[];
   queueStates: string[];
   queueWarningCodes: string[];
+  queueSorts: string[];
   restarts: string[];
 }> {
   const approvals: string[] = [];
@@ -291,6 +294,7 @@ async function mockApi(
   const dismissCalls: string[] = [];
   const queueStates: string[] = [];
   const queueWarningCodes: string[] = [];
+  const queueSorts: string[] = [];
   const restarts: string[] = [];
   const actionStore = new Map<string, BulkActionLike>();
   const previewBodies = new Map<string, BulkPreviewBody>();
@@ -321,16 +325,44 @@ async function mockApi(
     const search = new URL(route.request().url()).searchParams;
     const state = search.get('state') ?? '';
     const warningCode = search.get('warning_code') ?? '';
+    const sort = search.get('sort') ?? '';
+    const direction = search.get('direction') ?? 'asc';
     queueStates.push(state);
     queueWarningCodes.push(warningCode);
+    queueSorts.push(`${sort}:${direction}`);
     const stateData = state === 'indexing' ? [INDEXING_DOC] : queueDocs;
-    const data = warningCode
+    let data = warningCode
       ? stateData.filter((item) =>
           (item.warnings as { code: string }[] | undefined)?.some(
             (warning) => warning.code === warningCode,
           ),
         )
       : stateData;
+    if (sort && options.sortQueue) {
+      const value = (item: Record<string, unknown>): string | number | null => {
+        if (sort === 'created_at' || sort === 'publication_date') {
+          return typeof item[sort] === 'string' ? String(item[sort]) : null;
+        }
+        if (sort === 'source_quality') {
+          return { A: 0, B: 1, C: 2, D: 3 }[String(item.source_quality)] ?? null;
+        }
+        return String(item[sort] ?? '')
+          .trim()
+          .toLowerCase();
+      };
+      const factor = direction === 'desc' ? -1 : 1;
+      data = [...data].sort((left, right) => {
+        const a = value(left);
+        const b = value(right);
+        if (a === null && b !== null) return 1;
+        if (b === null && a !== null) return -1;
+        if (a !== null && b !== null && a !== b) return a < b ? -factor : factor;
+        return (
+          String(left.created_at).localeCompare(String(right.created_at)) ||
+          String(left.id).localeCompare(String(right.id))
+        );
+      });
+    }
     const total = options.total ?? data.length;
     return route.fulfill({
       status: 200,
@@ -605,6 +637,7 @@ async function mockApi(
     dismissCalls,
     queueStates,
     queueWarningCodes,
+    queueSorts,
     restarts,
   };
 }
@@ -616,6 +649,86 @@ async function openBatchEditing(page: Page): Promise<void> {
     'true',
   );
 }
+
+test('the queue sorts on the server, shows its dates, and clears the selection on a reorder', async ({
+  page,
+}) => {
+  const calls = await mockApi(
+    page,
+    [
+      {
+        ...WARNING_DOC,
+        title: 'Alpha archive',
+        created_at: '2026-01-01T10:00:00Z',
+        publication_date: '2026-01-01',
+        source_quality: 'C',
+      },
+      {
+        ...PRESELECTED_DOC,
+        title: 'Zulu newest',
+        created_at: '2026-03-01T10:00:00Z',
+        publication_date: null,
+        source_quality: 'A',
+      },
+      {
+        ...INDEXING_DOC,
+        title: 'Echo record',
+        created_at: '2026-02-01T10:00:00Z',
+        publication_date: '2026-02-01',
+        source_quality: 'B',
+      },
+    ],
+    { sortQueue: true },
+  );
+  await page.goto('/editorial');
+  const titles = page.locator('.doc-title');
+  await expect(titles).toHaveText(['Alpha archive', 'Echo record', 'Zulu newest']);
+
+  await page.getByLabel('Sort by').selectOption('source_quality');
+  await expect(titles).toHaveText(['Zulu newest', 'Echo record', 'Alpha archive']);
+  await expect.poll(() => calls.queueSorts.at(-1)).toBe('source_quality:asc');
+
+  await page.locator('.doc-list input[type="checkbox"]').first().check();
+  await expect(page.locator('.selected-count')).toHaveText('1 selected');
+  await page.getByLabel('Sort by').selectOption('title');
+  await expect(titles).toHaveText(['Alpha archive', 'Echo record', 'Zulu newest']);
+  await expect(page.locator('.selected-count')).toHaveText('0 selected');
+  await expect.poll(() => calls.queueSorts.at(-1)).toBe('title:asc');
+
+  const direction = page.getByRole('button', { name: /Sort direction:/ });
+  await expect(direction).toContainText('A to Z');
+  await direction.click();
+  await expect(titles).toHaveText(['Zulu newest', 'Echo record', 'Alpha archive']);
+  await expect.poll(() => calls.queueSorts.at(-1)).toBe('title:desc');
+
+  await page.getByLabel('Sort by').selectOption('publication_date');
+  await expect(titles).toHaveText(['Echo record', 'Alpha archive', 'Zulu newest']);
+  await direction.click();
+  await expect(titles).toHaveText(['Alpha archive', 'Echo record', 'Zulu newest']);
+  await expect.poll(() => calls.queueSorts.at(-1)).toBe('publication_date:asc');
+
+  const oldDocument = page.locator('.doc-card').filter({ hasText: 'Alpha archive' });
+  await expect(oldDocument.locator('.doc-dates')).toContainText('Submitted');
+  await expect(oldDocument.locator('.doc-dates')).toContainText('Published');
+  const newDocument = page.locator('.doc-card').filter({ hasText: 'Zulu newest' });
+  await expect(newDocument.locator('.doc-dates')).toContainText('No publication date');
+
+  await page.getByLabel('Show').selectOption('ready');
+  await expect.poll(() => calls.queueSorts.at(-1)).toBe('publication_date:asc');
+  await expect(titles).toHaveText(['Alpha archive', 'Echo record', 'Zulu newest']);
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(
+    await page.evaluate(
+      () => window.document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  for (const control of [page.getByLabel('Sort by'), page.getByRole('button', { name: /Sort direction:/ })]) {
+    const box = await control.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+  }
+});
 
 test('batch editing starts closed and can be opened and closed', async ({ page }) => {
   await mockApi(page);

@@ -9200,6 +9200,8 @@ export interface operations {
                 verdict?: string | null;
                 query?: string | null;
                 mine?: boolean;
+                from?: string | null;
+                to?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -19924,6 +19926,8 @@ export interface operations {
                 published_from?: string | null;
                 published_to?: string | null;
                 limit?: number;
+                sort?: "created_at" | "publication_date" | "source_quality" | "title" | "publisher" | "language";
+                direction?: "asc" | "desc";
             };
             header?: never;
             path?: never;

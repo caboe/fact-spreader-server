@@ -27,6 +27,10 @@ from app.core.urls import safe_http_url
 from app.version import __version__
 
 SourceGrade = Literal["A", "B", "C", "D"]
+ReviewQueueSort = Literal[
+    "created_at", "publication_date", "source_quality", "title", "publisher", "language"
+]
+SortDirection = Literal["asc", "desc"]
 RawRetrievalMode = Literal["mix", "local", "global", "hybrid", "naive"]
 
 

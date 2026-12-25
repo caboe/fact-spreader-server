@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import app.api.v1.checks as checks_route
@@ -89,24 +89,28 @@ async def _seed_review_document(
     publisher: str = "Test Publisher",
     source_quality: str = "D",
     warnings: list[dict[str, str]] | None = None,
+    created_at: datetime | None = None,
+    publication_date: date | None = None,
+    language: str = "en",
 ) -> str:
     """A review-queue document in a chosen lifecycle state, outside the corpus rules."""
     async with app.state.db.session_factory() as session:
         document_id = new_id("doc")
         now = utcnow()
+        entered = created_at or now
         document = Document(
             id=document_id,
             title=title,
             publisher=publisher,
             authors=[],
-            publication_date=None,
+            publication_date=publication_date,
             url=None,
             doi=None,
             dataset_id=None,
             source_quality=source_quality,
             source_quality_basis={"source": "shipped_list", "entry": "test"},
             domain_tags=[],
-            language="en",
+            language=language,
             license="CC0-1.0",
             redistribution="full_text",
             origin_instance_id="inst_test",
@@ -117,8 +121,8 @@ async def _seed_review_document(
             version=1,
             approved_at=now,
             deleted=False,
-            created_at=now,
-            updated_at=now,
+            created_at=entered,
+            updated_at=entered,
         )
         version = DocumentVersion(
             id=new_id("ver"),
@@ -142,11 +146,13 @@ async def _seed_result(
     url: str | None = None,
     file_name: str | None = None,
     moderation: dict[str, Any] | None = None,
+    created_at: datetime | None = None,
 ) -> str:
     """A persisted result row with the stored input shape the archive serializes."""
     from app.db.models import Result
 
     now = utcnow()
+    entered = created_at or now
     async with app.state.db.session_factory() as session:
         job = JobRow(
             id=new_id("job"),
@@ -155,7 +161,7 @@ async def _seed_result(
             payload={"text": text},
             progress=1.0,
             attempts=0,
-            created_at=now,
+            created_at=entered,
         )
         session.add(job)
         await session.flush()
@@ -185,8 +191,8 @@ async def _seed_result(
             warnings=[],
             moderation=moderation or {},
             pipeline={"corpus_version": "sha256:test", "config_hash": "sha256:test"},
-            created_at=now,
-            completed_at=now,
+            created_at=entered,
+            completed_at=entered,
             deleted=False,
         )
         session.add(row)
@@ -1790,6 +1796,160 @@ async def test_the_review_queue_reports_the_filtered_total_and_whether_more_page
         "/v1/review/queue", params={"q": "Queue page fixture", "state": "approved"}
     )
     assert filtered.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_the_review_queue_sorts_the_whole_filtered_set_with_deterministic_ties(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """Sorting is server-side, quality is ordinal, and absent dates stay at the end."""
+    base = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    alpha = await _seed_review_document(
+        app,
+        title="alpha report sort fixture",
+        publisher="Zeta Press",
+        source_quality="B",
+        created_at=base,
+        publication_date=date(2026, 1, 3),
+        language="de",
+    )
+    beta = await _seed_review_document(
+        app,
+        title="Beta report sort fixture",
+        publisher="alpha press",
+        source_quality="D",
+        created_at=base + timedelta(days=1),
+        language="en",
+    )
+    gamma = await _seed_review_document(
+        app,
+        title="gamma report sort fixture",
+        publisher="Beta Press",
+        source_quality="A",
+        created_at=base + timedelta(days=2),
+        publication_date=date(2026, 1, 1),
+        language="fr",
+    )
+    alpha_uppercase = await _seed_review_document(
+        app,
+        title="ALPHA report sort fixture",
+        publisher="alpha press",
+        source_quality="C",
+        created_at=base + timedelta(days=3),
+        language="en",
+    )
+    expected = {
+        ("created_at", "asc"): [alpha, beta, gamma, alpha_uppercase],
+        ("created_at", "desc"): [alpha_uppercase, gamma, beta, alpha],
+        ("publication_date", "asc"): [gamma, alpha, beta, alpha_uppercase],
+        ("publication_date", "desc"): [alpha, gamma, beta, alpha_uppercase],
+        ("source_quality", "asc"): [gamma, alpha, alpha_uppercase, beta],
+        ("source_quality", "desc"): [beta, alpha_uppercase, alpha, gamma],
+        ("title", "asc"): [alpha, alpha_uppercase, beta, gamma],
+        ("title", "desc"): [gamma, beta, alpha, alpha_uppercase],
+        ("publisher", "asc"): [beta, alpha_uppercase, gamma, alpha],
+        ("publisher", "desc"): [alpha, gamma, beta, alpha_uppercase],
+        ("language", "asc"): [alpha, beta, alpha_uppercase, gamma],
+        ("language", "desc"): [gamma, beta, alpha_uppercase, alpha],
+    }
+    for (sort, direction), expected_ids in expected.items():
+        response = await client.get(
+            "/v1/review/queue",
+            params={"q": "sort fixture", "sort": sort, "direction": direction},
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert [item["id"] for item in body["data"]] == expected_ids
+        assert body["total"] == 4
+        assert body["returned"] == 4
+
+    default = await client.get("/v1/review/queue", params={"q": "sort fixture"})
+    assert default.status_code == 200
+    assert [item["id"] for item in default.json()["data"]] == expected[("created_at", "asc")]
+    limited = await client.get(
+        "/v1/review/queue",
+        params={"q": "sort fixture", "sort": "title", "direction": "desc", "limit": 2},
+    )
+    assert limited.status_code == 200
+    limited_body = limited.json()
+    assert [item["id"] for item in limited_body["data"]] == [gamma, beta]
+    assert limited_body["total"] == 4
+    assert limited_body["returned"] == 2
+    assert limited_body["has_more"] is True
+
+    preview = await client.post(
+        "/v1/documents/quality",
+        json={
+            "filters": {"state": "ready", "q": "sort fixture"},
+            "source_quality": "B",
+            "dry_run": True,
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["matched"] == 4
+    for query in (
+        {"sort": "unknown"},
+        {"direction": "sideways"},
+    ):
+        invalid = await client.get("/v1/review/queue", params=query)
+        assert invalid.status_code == 422, invalid.text
+
+
+@pytest.mark.asyncio
+async def test_the_archive_date_range_includes_whole_utc_days_and_each_edge_is_optional(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """A calendar date is the whole UTC day, independently of the query and mine flags."""
+    before = await _seed_result(
+        app,
+        text="date range fixture before",
+        created_at=datetime(2026, 2, 1, 23, 59, 59, tzinfo=UTC),
+    )
+    start = await _seed_result(
+        app, text="date range fixture start", created_at=datetime(2026, 2, 2, tzinfo=UTC)
+    )
+    middle = await _seed_result(
+        app, text="date range fixture middle", created_at=datetime(2026, 2, 3, 12, tzinfo=UTC)
+    )
+    end = await _seed_result(
+        app,
+        text="date range fixture end",
+        created_at=datetime(2026, 2, 4, 23, 59, 59, 999999, tzinfo=UTC),
+    )
+    after = await _seed_result(
+        app, text="date range fixture after", created_at=datetime(2026, 2, 5, tzinfo=UTC)
+    )
+    params = {"query": "date range fixture"}
+    both = await client.get(
+        "/v1/claims", params={**params, "from": "2026-02-02", "to": "2026-02-04"}
+    )
+    assert both.status_code == 200, both.text
+    assert {item["result_id"] for item in both.json()["data"]} == {start, middle, end}
+
+    only_start = await client.get("/v1/claims", params={**params, "from": "2026-02-04"})
+    assert {item["result_id"] for item in only_start.json()["data"]} == {end, after}
+    only_end = await client.get("/v1/claims", params={**params, "to": "2026-02-02"})
+    assert {item["result_id"] for item in only_end.json()["data"]} == {before, start}
+    one_day = await client.get(
+        "/v1/claims", params={**params, "from": "2026-02-03", "to": "2026-02-03"}
+    )
+    assert {item["result_id"] for item in one_day.json()["data"]} == {middle}
+    without_dates = await client.get("/v1/claims", params=params)
+    assert len(without_dates.json()["data"]) == 5
+    mine = await client.get("/v1/claims", params={**params, "mine": "true", "from": "2026-02-02"})
+    assert mine.status_code == 200
+    assert mine.json()["data"] == []
+
+    reversed_range = await client.get(
+        "/v1/claims", params={**params, "from": "2026-02-05", "to": "2026-02-04"}
+    )
+    assert reversed_range.status_code == 422
+    assert reversed_range.json()["code"] == "invalid_date_range"
+    malformed = await client.get("/v1/claims", params={**params, "from": "not-a-date"})
+    assert malformed.status_code == 422
+    last_day = await client.get("/v1/claims", params={**params, "to": "9999-12-31"})
+    assert last_day.status_code == 200, last_day.text
+    assert len(last_day.json()["data"]) == 5
 
 
 @pytest.mark.asyncio

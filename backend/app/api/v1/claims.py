@@ -6,7 +6,7 @@ everyone else sees the claim, the verdict and the evidence, not who asked.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -124,9 +124,17 @@ async def list_claims(
     verdict: str | None = None,
     query: str | None = None,
     mine: bool = False,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
     cursor: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise AppError(
+            422,
+            "invalid_date_range",
+            "The start date must not be after the end date.",
+        )
     newer = aliased(Result)
     statement = (
         select(Result)
@@ -144,6 +152,24 @@ async def list_claims(
             func.coalesce(Result.moderation["action"].astext, "") != "block",
             Result.input["text"].astext.ilike(f"%{query}%"),
         )
+    # Query dates are UTC calendar days, both edges inclusive. The upper bound is the
+    # following midnight as an exclusive comparison, avoiding end-of-day precision traps.
+    if from_date is not None:
+        statement = statement.where(
+            Result.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC)
+        )
+    if to_date is not None:
+        if to_date == date.max:
+            # The following midnight is not representable for this one valid input. Cover
+            # the last UTC day inclusively instead of failing with an overflow.
+            statement = statement.where(
+                Result.created_at <= datetime.combine(to_date, time.max, tzinfo=UTC)
+            )
+        else:
+            statement = statement.where(
+                Result.created_at
+                < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
+            )
     if cursor:
         statement = statement.where(Result.id < cursor)
     rows = (

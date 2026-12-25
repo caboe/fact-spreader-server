@@ -182,6 +182,8 @@ export async function listClaims(params: {
   query?: string;
   mine?: boolean;
   verdict?: string;
+  from?: string;
+  to?: string;
 }): Promise<{
   data: {
     result_id: string;
@@ -200,6 +202,8 @@ export async function listClaims(params: {
   if (params.query) search.set('query', params.query);
   if (params.mine) search.set('mine', 'true');
   if (params.verdict) search.set('verdict', params.verdict);
+  if (params.from) search.set('from', params.from);
+  if (params.to) search.set('to', params.to);
   return request(`/v1/claims?${search.toString()}`);
 }
 
@@ -608,6 +612,20 @@ export interface ReviewQueueFilters {
   limit?: number;
 }
 
+export type ReviewQueueSort =
+  | 'created_at'
+  | 'publication_date'
+  | 'source_quality'
+  | 'title'
+  | 'publisher'
+  | 'language';
+export type SortDirection = 'asc' | 'desc';
+
+export interface ReviewQueueQuery extends ReviewQueueFilters {
+  sort?: ReviewQueueSort;
+  direction?: SortDirection;
+}
+
 /** The filter body of a filtered bulk action; empty values must be omitted. */
 export type ReviewQueueFiltersPayload = {
   state?: string;
@@ -745,7 +763,7 @@ export async function deleteFederationPeer(id: string, reason: string): Promise<
   );
 }
 
-export async function listReviewQueue(filters: ReviewQueueFilters = {}): Promise<ReviewQueue> {
+export async function listReviewQueue(filters: ReviewQueueQuery = {}): Promise<ReviewQueue> {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== null && value !== '') search.set(key, String(value));

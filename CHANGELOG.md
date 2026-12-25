@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The editorial queue can be sorted server-side by submission date, publication date,
+  source quality, title, publisher or language, in either direction. The list shows the
+  relevant dates and keeps its default oldest-first order when no sort is selected.
+- The archive search has optional From and To dates. Both bounds are inclusive UTC calendar
+  days, work independently, and can narrow a text search or the unfiltered archive.
+
 ## [0.12.2] - 2026-12-23
 
 This patch renders the documented report link. A URL with a result ID

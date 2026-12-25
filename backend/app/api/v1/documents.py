@@ -39,6 +39,8 @@ from app.contracts.api import (
     RejectRequest,
     ReviewQueueFilters,
     ReviewQueueResponse,
+    ReviewQueueSort,
+    SortDirection,
     WithdrawRequest,
 )
 from app.core.errors import AppError
@@ -83,6 +85,7 @@ from app.services.documents import (
     queue_review_counts,
     reparse_document,
     retry_failed_document,
+    review_queue_ordering,
     review_queue_statement,
     review_queue_total,
     update_corpus_version,
@@ -940,11 +943,17 @@ async def review_queue(
     session: Annotated[AsyncSession, Depends(get_session)],
     filters: Annotated[ReviewQueueFilters, Query()],
     limit: int = Query(default=100, ge=1, le=200),
+    sort: ReviewQueueSort = "created_at",
+    direction: SortDirection = "asc",
 ) -> ReviewQueueResponse:
     statement = review_queue_statement(filters)
     total = await review_queue_total(session, filters)
     rows = (
-        (await session.execute(statement.order_by(Document.created_at, Document.id).limit(limit)))
+        (
+            await session.execute(
+                statement.order_by(*review_queue_ordering(sort, direction)).limit(limit)
+            )
+        )
         .scalars()
         .all()
     )

@@ -1454,6 +1454,14 @@ Response: paginated `ArchiveEntry`. Search is full-text over claim text and topi
 semantic ordering when `query` is present. All authenticated users see all entries; the
 submitter identity is redacted per §3.14.
 
+`from` and `to` are optional ISO dates (`YYYY-MM-DD`). Each names one whole UTC calendar
+day, and both ends are inclusive: the query compares the visible result's `created_at`
+with `[from 00:00 UTC, to + 1 day 00:00 UTC)`. Either bound may be omitted, and a date
+range also applies without `query`. `from > to` is `422 invalid_date_range`; malformed
+dates are ordinary validation errors. The existing visibility and moderation predicates
+still apply, the response contains only the current version of a result, and the ID
+cursor and result ordering are unchanged.
+
 ### 7.2 `GET /v1/claims/{result_id}`
 
 Returns:
@@ -1738,6 +1746,17 @@ contain the stable warning code; the SPA shows its **Warning type** dropdown onl
 `counts` includes `indexing` and `failed`; indexing progress is `indexed / (approved +
 indexing + indexed)`. Documents without warnings are flagged `approval_preselected = true`;
 documents with warnings are not.
+
+The queue is sorted server-side before `limit`. Two optional query parameters belong to
+the GET route only, not to `ReviewQueueFilters` and therefore not to the body of a
+filtered bulk action: `sort` is `created_at` (default), `publication_date`,
+`source_quality`, `title`, `publisher` or `language`; `direction` is `asc` (default) or
+`desc`. The direction applies to the primary key. Quality is ordinal (A before B before C
+before D in ascending order), text comparison ignores case and surrounding whitespace,
+and a missing publication date is last in both directions. The ordering ends with
+`created_at ASC, id ASC` as a stable tie-breaker. Unknown values are `422`. `total`,
+`counts`, `returned` and `has_more` remain filter-scoped, and sorting never changes the
+set or order of a filtered bulk selection.
 
 #### Indexing status and restart
 

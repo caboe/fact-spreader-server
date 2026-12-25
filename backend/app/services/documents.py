@@ -18,9 +18,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
 from pydantic import ValidationError
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.sql.expression import UnaryExpression
 
 from app.contracts.api import (
     BulkDeleteItem,
@@ -41,6 +42,8 @@ from app.contracts.api import (
     IndexingStatusResponse,
     PeerSummary,
     ReviewQueueFilters,
+    ReviewQueueSort,
+    SortDirection,
 )
 from app.contracts.enums import TurnType
 from app.core.config import Settings
@@ -1062,6 +1065,41 @@ async def review_queue_total(session: AsyncSession, filters: ReviewQueueFilters)
     statement = review_queue_statement(filters)
     count_statement = select(func.count()).select_from(statement.subquery())
     return int((await session.execute(count_statement)).scalar_one())
+
+
+def review_queue_ordering(
+    sort: ReviewQueueSort, direction: SortDirection
+) -> list[UnaryExpression[Any]]:
+    """Order the filtered review queue without changing its filter contract.
+
+    Sorting is a presentation choice for the loaded list, never part of a filtered bulk
+    selection. The whitelist also keeps caller input out of ``ORDER BY``. A deterministic
+    tie-breaker makes the 200-row cut stable, and an absent publication date stays at the
+    end in either direction rather than jumping ahead when the direction is reversed.
+    """
+    primary: Any
+    if sort == "source_quality":
+        # Grade letters happen to sort correctly today, but their meaning is ordinal and
+        # not lexical. Unknown grades are absent values and sort last in both directions.
+        primary = case(
+            (Document.source_quality == "A", 0),
+            (Document.source_quality == "B", 1),
+            (Document.source_quality == "C", 2),
+            (Document.source_quality == "D", 3),
+            else_=None,
+        )
+    elif sort == "publication_date":
+        primary = Document.publication_date
+    elif sort == "title":
+        primary = func.lower(func.trim(Document.title))
+    elif sort == "publisher":
+        primary = func.lower(func.trim(Document.publisher))
+    elif sort == "language":
+        primary = Document.language
+    else:
+        primary = Document.created_at
+    ordered = primary.desc() if direction == "desc" else primary.asc()
+    return [ordered.nulls_last(), Document.created_at.asc(), Document.id.asc()]
 
 
 async def select_bulk_documents(

@@ -35,6 +35,8 @@
     type IndexingStatusResponse,
     type Redistribution,
     type ReviewQueueFiltersPayload,
+    type ReviewQueueSort,
+    type SortDirection,
     type SourceGrade,
   } from '$lib/api';
   import BulkActionDialog from '$lib/BulkActionDialog.svelte';
@@ -114,6 +116,10 @@
     language: '',
     origin: '' as '' | 'local' | 'imported',
   });
+  let sort = $state<ReviewQueueSort>('created_at');
+  let sortDirection = $state<SortDirection>('asc');
+  let queueLoading = $state(false);
+  let queueRequestVersion = 0;
   let peers = $state<FederationPeerInfo[]>([]);
   let selection = $state<SelectionState>(NO_SELECTION);
   let bulkActions = $state<BulkActionView[]>([]);
@@ -199,6 +205,40 @@
     rejected: 'editorial.filter_rejected',
     withdrawn: 'editorial.filter_withdrawn',
   };
+  const SORT_OPTIONS: { value: ReviewQueueSort; labelKey: string }[] = [
+    { value: 'created_at', labelKey: 'editorial.sort_created_at' },
+    { value: 'publication_date', labelKey: 'editorial.sort_publication_date' },
+    { value: 'source_quality', labelKey: 'editorial.sort_source_quality' },
+    { value: 'title', labelKey: 'editorial.sort_title' },
+    { value: 'publisher', labelKey: 'editorial.sort_publisher' },
+    { value: 'language', labelKey: 'editorial.sort_language' },
+  ];
+  const submittedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  const publicationDateFormat = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  });
+
+  function directionLabelKey(field: ReviewQueueSort, direction: SortDirection): string {
+    if (field === 'created_at' || field === 'publication_date') {
+      return direction === 'asc' ? 'editorial.sort_oldest' : 'editorial.sort_newest';
+    }
+    if (field === 'source_quality') {
+      return direction === 'asc' ? 'editorial.sort_quality_asc' : 'editorial.sort_quality_desc';
+    }
+    return direction === 'asc' ? 'editorial.sort_az' : 'editorial.sort_za';
+  }
+
+  function formatSubmissionDate(value: string): string {
+    return submittedDateFormat.format(new Date(value));
+  }
+
+  function formatPublicationDate(value: string | null): string {
+    return value
+      ? publicationDateFormat.format(new Date(`${value}T00:00:00Z`))
+      : tr('editorial.publication_date_missing');
+  }
+
   const canReview = $derived(
     Boolean($session?.user.permissions.includes('documents:review')),
   );
@@ -373,11 +413,21 @@
     if (filters.state !== 'warning') filters.warning_code = '';
     const requestedFilters = { ...filters };
     const clear = options.clearSelection !== false;
+    const version = ++queueRequestVersion;
+    queueLoading = true;
     // Clear synchronously so a filter change cannot leave the previous scope actionable while
     // the new page is still loading.
     if (clear) clearSelectionState();
     try {
-      const result = await listReviewQueue({ ...requestedFilters, limit: 200 });
+      const result = await listReviewQueue({
+        ...requestedFilters,
+        sort,
+        direction: sortDirection,
+        limit: 200,
+      });
+      // A filter or sort change may overtake a response that is still in flight. Only the
+      // newest query may replace the list, its total or the selection it belongs to.
+      if (version !== queueRequestVersion) return;
       queue = result.data;
       counts = result.counts;
       queueTotal = result.total;
@@ -392,8 +442,15 @@
       updateQueueScrollHints();
       if (!detail && queue.length > 0) await selectDocument(queue[0]!);
     } catch (cause) {
-      fail(cause);
+      if (version === queueRequestVersion) fail(cause);
+    } finally {
+      if (version === queueRequestVersion) queueLoading = false;
     }
+  }
+
+  function toggleSortDirection(): void {
+    sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+    void loadQueue();
   }
 
   function resetFilters(): void {
@@ -1309,13 +1366,42 @@
           <section class="documents" aria-label={tr('editorial.queue')}>
             <div class="documents-head">
               <h2 class="section-label">{tr('editorial.documents_count', { count: queue.length })}</h2>
-              <span class="results-count">{resultCount(queueTotal)}</span>
+              <span class="results-count" aria-live="polite" aria-atomic="true"
+                >{queueLoading ? tr('common.loading') : resultCount(queueTotal)}</span
+              >
             </div>
             {#if hasMore}
               <p class="helper queue-total">
                 {tr('editorial.showing_of_total', { shown: queue.length, total: queueTotal })}
               </p>
             {/if}
+            <div class="sort-bar" role="group" aria-label={tr('editorial.sort_label')}>
+              <label class="sort-field">
+                <span class="field-label">{tr('editorial.sort_by')}</span>
+                <select
+                  class="control"
+                  bind:value={sort}
+                  disabled={queueLoading}
+                  onchange={() => void loadQueue()}
+                >
+                  {#each SORT_OPTIONS as option (option.value)}
+                    <option value={option.value}>{tr(option.labelKey)}</option>
+                  {/each}
+                </select>
+              </label>
+              <button
+                type="button"
+                class="btn btn-secondary sort-direction"
+                disabled={queueLoading}
+                onclick={toggleSortDirection}
+              >
+                <span class="sort-direction-arrow" aria-hidden="true"
+                  >{sortDirection === 'asc' ? '↑' : '↓'}</span
+                >
+                <span class="visually-hidden">{tr('editorial.sort_direction')}:</span>
+                {tr(directionLabelKey(sort, sortDirection))}
+              </button>
+            </div>
             <div class="bulk-toolbar" role="region" aria-label={tr('editorial.bulk_toolbar')}>
               <div class="toolbar-head">
                 <h3 class="section-label">{tr('editorial.bulk_toolbar')}</h3>
@@ -1508,7 +1594,12 @@
               {/if}
             </div>
             <div class="queue-wrap">
-              <div class="queue-scroll" bind:this={queueScrollEl} onscroll={updateQueueScrollHints}>
+              <div
+                class="queue-scroll"
+                aria-busy={queueLoading}
+                bind:this={queueScrollEl}
+                onscroll={updateQueueScrollHints}
+              >
                 {#if queue.length === 0}
                   <p class="empty-state">{tr('editorial.empty')}</p>
                 {/if}
@@ -1551,6 +1642,22 @@
                           {/if}
                           {#if document.approval?.method === 'direct'}
                             · <span class="meta-approved">{tr('editorial.direct_badge')}</span>
+                          {/if}
+                        </span>
+                        <span class="doc-meta doc-dates">
+                          <span
+                            >{tr('editorial.submitted_on', {
+                              date: formatSubmissionDate(document.created_at),
+                            })}</span
+                          >
+                          {#if document.publication_date}
+                            <span
+                              >{tr('editorial.published_on', {
+                                date: formatPublicationDate(document.publication_date),
+                              })}</span
+                            >
+                          {:else}
+                            <span>{tr('editorial.publication_date_missing')}</span>
                           {/if}
                         </span>
                       </button>
@@ -2255,6 +2362,31 @@
   .queue-total {
     margin: 0 0 8px;
   }
+  .sort-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+    margin: 0 0 12px;
+  }
+  .sort-field {
+    display: grid;
+    flex: 1 1 12rem;
+    gap: 4px;
+    min-width: 0;
+  }
+  .sort-field select {
+    width: 100%;
+  }
+  .sort-direction {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .sort-direction-arrow {
+    line-height: 1;
+  }
   /* ---------- Selection toolbar ---------- */
   .bulk-toolbar {
     display: grid;
@@ -2492,6 +2624,11 @@
     font-size: 0.78rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
+  }
+  .doc-dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
   }
   .meta-warn {
     color: var(--danger);

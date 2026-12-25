@@ -3544,3 +3544,20 @@ the editor still confirms the licence and presses Approve deliberately.
 the documented value either way, and the editor can still change it); prefilling
 `license_confirmed` (it is the editor's own attestation, not recorded on the upload);
 auto-approving after upload (invariant 5).
+
+## D169 — Queue sorting is separate from its filter; archive dates are UTC days
+
+**What:** `GET /v1/review/queue` takes optional `sort` and `direction` parameters outside
+`ReviewQueueFilters`, applies a whitelisted order before `limit`, and keeps a deterministic
+tie-breaker. `GET /v1/claims` implements its documented optional `from` and `to` as
+inclusive whole UTC calendar days.
+
+**Why:** sorting only the 200 loaded rows would be wrong for a filter-scoped total and would
+make the visible cut depend on arrival order. Putting ordering in the filter model would
+leak a presentation choice into filtered bulk actions selecting the same documents. UTC
+dates match the protocol's UTC timestamps and the existing usage date filters; showing UTC
+in the archive makes the boundary visible instead of silently using the server's zone.
+
+**Rejected:** client-side sorting of the loaded page; a clickable column head that turns
+sorting into a filter value; interpreting date-only input in an implicit server time zone;
+changing the archive's ID ordering or cursor.
