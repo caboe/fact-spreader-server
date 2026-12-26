@@ -222,7 +222,7 @@ check_health() {
 }
 
 fetch_and_choose_target() {
-  local remote_tags line tag best=""
+  local remote_tags line tag best="" changelog
   git fetch --tags origin '+refs/heads/main:refs/remotes/origin/main' >/dev/null 2>&1 || die "git fetch from origin failed"
   git show-ref --verify --quiet refs/remotes/origin/main || die "origin/main is not available after fetch"
   remote_tags="$(git ls-remote --tags --refs origin 'refs/tags/v*' 2>/dev/null)" || die "cannot list release tags on origin"
@@ -240,7 +240,8 @@ fetch_and_choose_target() {
   git merge-base --is-ancestor "$TARGET_COMMIT" refs/remotes/origin/main || die "target $TARGET_TAG is not on origin/main"
   git merge-base --is-ancestor "$OLD_COMMIT" "$TARGET_COMMIT" || die "target $TARGET_TAG is not a descendant of the current release; refusing to switch release lines"
   [[ "$(git show "$TARGET_COMMIT:VERSION" | tr -d '\r\n')" == "$TARGET_VERSION" ]] || die "target tag and its VERSION differ"
-  git show "$TARGET_COMMIT:CHANGELOG.md" | grep -Fq "## [$TARGET_VERSION]" || die "target $TARGET_TAG has no changelog section for $TARGET_VERSION"
+  changelog="$(git show "$TARGET_COMMIT:CHANGELOG.md")" || die "cannot read CHANGELOG.md in $TARGET_TAG"
+  grep -Fq "## [$TARGET_VERSION]" <<< "$changelog" || die "target $TARGET_TAG has no changelog section for $TARGET_VERSION"
   if [[ "$TARGET_TAG" == "$OLD_TAG" ]]; then return 2; fi
   semver_gt "$TARGET_TAG" "$OLD_TAG" || die "target $TARGET_TAG is older than the running $OLD_TAG; downgrades are not supported"
   return 0
