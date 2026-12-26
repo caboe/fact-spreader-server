@@ -247,6 +247,7 @@ def deployment(tmp_path: Path) -> dict[str, object]:
     env["FAKE_MAKE_LOG"] = str(make_log)
     return {
         "origin": origin,
+        "author": author,
         "deploy": deploy,
         "env": env,
         "state": state,
@@ -307,6 +308,31 @@ def test_update_check_validates_without_changing_the_checkout(
     assert "compose stop" not in log
     assert "update-candidate" not in _git(deploy, "worktree", "list")
     assert _git(deploy, "status", "--porcelain") == ""
+
+
+def test_update_check_accepts_a_changelog_larger_than_a_pipe_buffer(
+    deployment: dict[str, object],
+) -> None:
+    """Prevents the release check from failing with a false "no changelog section" error.
+
+    The changelog was piped into grep -q under pipefail; on a real, large changelog grep
+    exits on the first match, git receives SIGPIPE, and the pipeline is treated as failed.
+    """
+    author = deployment["author"]
+    assert isinstance(author, Path)
+    _write(author / "VERSION", "1.2.0\n")
+    _write(
+        author / "CHANGELOG.md",
+        "# Changelog\n\n## [1.2.0] - 2026-03-01\n\nLarge release.\n\n"
+        + ("padding line to exceed the pipe buffer\n" * 4000),
+    )
+    _git(author, "add", ".")
+    _git(author, "commit", "-m", "release 1.2.0")
+    _git(author, "tag", "-a", "v1.2.0", "-m", "1.2.0")
+    _git(author, "push", "origin", "main", "v1.2.0")
+    result = _script(deployment, "--check")
+    assert result.returncode == 0, result.stderr
+    assert "update available: v1.0.0 -> v1.2.0" in result.stdout
 
 
 def test_update_check_is_a_noop_at_the_newest_release(deployment: dict[str, object]) -> None:
