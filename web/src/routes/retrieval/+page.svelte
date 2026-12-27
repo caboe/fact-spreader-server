@@ -228,7 +228,7 @@
 
 <style>
   .intro h1 {
-    margin-bottom: 0.4rem;
+    margin-bottom: var(--page-title-gap);
   }
   .intro p {
     margin: 0.4rem 0;

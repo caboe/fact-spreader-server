@@ -232,6 +232,134 @@ test('ordinary pages render in an always centered content column', async ({ page
   await expect(page.locator('.content-column')).toHaveCount(0);
 });
 
+test('main headings have 24px of space below them on every page', async ({ page }) => {
+  // Regression guard: the base `h1` reset and per-page overrides left main headings with
+  // 0px (or a few pixels) of space below them, touching intro text, forms or panels.
+  const allPagesSession = {
+    user: {
+      id: 'usr_admin',
+      email: 'admin@test.invalid',
+      display_name: 'Admin 1',
+      permissions: [
+        'documents:review',
+        'documents:submit',
+        'chat:use',
+        'search:use',
+        'config:manage',
+        'users:manage',
+        'usage:read',
+        'federation:manage',
+      ],
+    },
+    csrf_token: 'csrf-test',
+    totp_setup_required: false,
+    totp_enabled: false,
+  };
+
+  await page.route('**/*', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/auth/session') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(allPagesSession),
+      });
+      return;
+    }
+    if (pathname === '/api/setup/status') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ started: true, complete: true, steps: { totp: true } }),
+      });
+      return;
+    }
+    if (pathname === '/v1/review/queue') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: [],
+          counts: { ready: 0, warnings: 0, duplicates: 0, approved: 0, indexed: 0, failed: 0 },
+          total: 0,
+          returned: 0,
+          has_more: false,
+        }),
+      });
+      return;
+    }
+    if (pathname.startsWith('/v1/') || pathname.startsWith('/api/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: [] }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  const routes = [
+    '/',
+    '/archive',
+    '/chat',
+    '/retrieval',
+    '/connect',
+    '/submit',
+    '/editorial',
+    '/login',
+    '/totp',
+    '/setup',
+    '/report/job_spacing',
+    '/reports/res_spacing',
+    '/settings/api-keys',
+    '/admin',
+    '/admin/providers',
+    '/admin/roles',
+    '/admin/users',
+    '/admin/usage',
+    '/admin/settings',
+    '/admin/audit',
+    '/admin/curation',
+    '/admin/reindex',
+    '/admin/federation',
+  ];
+
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const wrongGaps: string[] = [];
+    for (const route of routes) {
+      await page.goto(route);
+      const heading = page.locator('main h1').first();
+      await expect(heading, `${route} renders a visible main heading`).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const gap = await heading.evaluate((element) => {
+        const main = element.closest('main') ?? document.body;
+        const bottom = element.getBoundingClientRect().bottom;
+        let nearest = Number.POSITIVE_INFINITY;
+        for (const next of main.querySelectorAll<HTMLElement>('*')) {
+          if (next.contains(element) || element.contains(next)) continue;
+          const style = getComputedStyle(next);
+          if (
+            style.display === 'none' ||
+            style.visibility === 'hidden' ||
+            style.position === 'fixed' ||
+            style.position === 'absolute'
+          ) {
+            continue;
+          }
+          const box = next.getBoundingClientRect();
+          if (box.height === 0 || box.width === 0) continue;
+          if (box.top >= bottom - 0.5) nearest = Math.min(nearest, box.top - bottom);
+        }
+        return nearest;
+      });
+      if (!(Math.abs(gap - 24) < 0.5)) wrongGaps.push(`${route}: ${gap.toFixed(2)}px`);
+    }
+    expect(wrongGaps, `main-heading bottom space at ${width}px`).toEqual([]);
+  }
+});
+
 test('the header carries the logo, the skip link and the navigation toggle', async ({ page }) => {
   await mockEditorial(page);
   await page.setViewportSize({ width: 375, height: 900 });

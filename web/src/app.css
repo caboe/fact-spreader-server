@@ -89,6 +89,8 @@
   --page-gutter: 16px;
   --page-pad-top: 28px;
   --page-pad-bottom: 48px;
+  /* Space below a page's main heading (h1), on every page. */
+  --page-title-gap: 24px;
 
   /* Type */
   --font-ui: 'Noto Sans', 'Segoe UI', sans-serif;
@@ -199,6 +201,7 @@ h2 {
 }
 
 h1 {
+  margin-bottom: var(--page-title-gap);
   font-size: clamp(2rem, 4vw, 2.75rem);
 }
 

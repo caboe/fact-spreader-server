@@ -3583,3 +3583,23 @@ image hard to name during a rollback.
 **Rejected:** a cron/automatic updater; `git pull` on `main` in production; sorting or
 building images on the host with `make stack-up`; backup while writers still run; automatic
 database restore or downgrade after a failure; and unpinned third-party image tags.
+
+## D171 — Main headings keep 24 px of space below them on every page
+
+**What:** Every page-level `<h1>` has `margin-bottom: var(--page-title-gap)` with
+`--page-title-gap: 24px` defined in `web/src/app.css` and listed in the binding design
+requirements (§3.1). The remaining per-page and admin-layout `h1` overrides use the same
+token. Where the heading is a grid item whose container already supplies a `1.25rem` row
+gap (the TOTP card), the heading margin supplies only the difference so the rendered space
+below it is 24 px as well.
+
+**Why:** The base `h1` reset (`margin: 0`) and page overrides left main headings with
+0–13 px of bottom space (often 0 px margin on Check, Chat, Archive, Report and several
+admin pages), so headings touched their intro line, form or cards. A single token applies
+the human's 24 px rule uniformly on pages with and without an intro paragraph. 24 px
+fits the spec's 4/8 px spacing rhythm.
+
+**Rejected:** adding the space only below intro wrappers (pages without an intro paragraph
+would keep touching content); a shared page-header wrapper component for a spacing-only
+change (churns 23 page templates and the editorial 12-column grid without new behaviour);
+leaving local `h1` overrides at smaller margins (they outrank a global `h1` rule).

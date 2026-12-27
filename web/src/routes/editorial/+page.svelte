@@ -2088,7 +2088,7 @@
   }
   .page-title {
     max-width: 10ch;
-    margin: 0;
+    margin: 0 0 var(--page-title-gap);
     overflow-wrap: anywhere;
     font-family: var(--font-display);
     font-size: clamp(50px, 15vw, 76px);
