@@ -58,6 +58,11 @@ Every evidence item is a passage from an approved document, shown with:
 - the publisher's quality grade,
 - the passage itself and a link to the source when one is stored.
 
+When a cited document has since been withdrawn or permanently deleted, its evidence
+item carries a **Withdrawn** badge and a note explaining that the passage comes from the
+saved report and is no longer current corpus evidence. Verdicts and text of the saved
+report are not rewritten.
+
 An evidence card in the same report shows the identifier, the publisher, the date and the
 grade above the passage. The passage stays in the language of the source:
 

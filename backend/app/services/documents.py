@@ -1847,6 +1847,13 @@ async def purge_withdrawn_document(
         raise AppError(
             409, "invalid_state", "Only a withdrawn document can be deleted permanently."
         )
+    if document.via_instance_id is not None:
+        raise AppError(
+            409,
+            "invalid_state",
+            "Imported documents cannot be purged; keep them withdrawn so a later "
+            "peer update cannot re-import and auto-adopt them.",
+        )
     await cancel_queued_index_jobs(session, document.id, reason="document_purged")
     session.add(
         AuditLog(

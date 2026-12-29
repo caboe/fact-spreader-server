@@ -2084,13 +2084,17 @@
                       disabled={busy === 'reopen'}
                       >{tr('editorial.reopen')}</button
                     >
-                    <button
-                      type="button"
-                      class="btn btn-danger-outline action-wide"
-                      onclick={purge}
-                      disabled={busy === 'purge'}
-                      >{tr('editorial.purge')}</button
-                    >
+                    {#if !detail.via_instance_id}
+                      <button
+                        type="button"
+                        class="btn btn-danger-outline action-wide"
+                        onclick={purge}
+                        disabled={busy === 'purge'}
+                        >{tr('editorial.purge')}</button
+                      >
+                    {:else}
+                      <p class="helper">{tr('editorial.purge_imported_note')}</p>
+                    {/if}
                   </div>
                 {/if}
 

@@ -98,6 +98,9 @@ const en: Catalog = {
   'report.unverifiable': 'Unverifiable',
   'report.no_evidence': 'No approved document matched this claim.',
   'report.open_source': 'Open source',
+  'report.source_withdrawn': 'Withdrawn',
+  'report.source_withdrawn_note':
+    'Withdrawn or deleted from the corpus. This passage is kept from an earlier report and is no longer current corpus evidence.',
   'archive.title': 'Archive',
   'archive.search': 'Search checked claims',
   'archive.empty': 'No checked claims yet.',
@@ -656,6 +659,8 @@ const en: Catalog = {
   'editorial.purge_title': 'Delete document permanently',
   'editorial.purge_confirm': 'Permanently delete “{title}” and all stored versions? This cannot be undone. Past report citations stay.',
   'editorial.purged_ok': 'Document permanently deleted.',
+  'editorial.purge_imported_note':
+    'Imported documents cannot be deleted permanently here. They stay withdrawn so a later update from the peer cannot approve them again automatically.',
   'editorial.duplicate_title': 'Suspected duplicate',
   'editorial.duplicate_hint':
     'This submission has the same content as an existing document. Open the original to compare, or delete this copy.',
@@ -1252,6 +1257,9 @@ const de: Catalog = {
   'report.unverifiable': 'Nicht prüfbar',
   'report.no_evidence': 'Kein freigegebenes Dokument passt zu dieser Aussage.',
   'report.open_source': 'Quelle öffnen',
+  'report.source_withdrawn': 'Zurückgezogen',
+  'report.source_withdrawn_note':
+    'Aus dem Korpus zurückgezogen oder gelöscht. Dieser Abschnitt stammt aus einem früheren Bericht und ist keine aktuelle Korpus-Evidenz mehr.',
   'archive.title': 'Archiv',
   'archive.search': 'Geprüfte Aussagen durchsuchen',
   'archive.empty': 'Noch keine geprüften Aussagen.',
@@ -1817,6 +1825,8 @@ const de: Catalog = {
   'editorial.purge_title': 'Dokument endgültig löschen',
   'editorial.purge_confirm': '„{title}“ und alle gespeicherten Versionen endgültig löschen? Das kann nicht rückgängig gemacht werden. Frühere Berichtszitate bleiben erhalten.',
   'editorial.purged_ok': 'Dokument endgültig gelöscht.',
+  'editorial.purge_imported_note':
+    'Importierte Dokumente können hier nicht endgültig gelöscht werden. Sie bleiben zurückgezogen, damit ein späteres Update vom Peer sie nicht automatisch wieder freigibt.',
   'editorial.duplicate_title': 'Vermutetes Duplikat',
   'editorial.duplicate_hint':
     'Diese Einreichung hat denselben Inhalt wie ein vorhandenes Dokument. Öffne das Original zum Vergleichen oder lösche diese Kopie.',
@@ -2420,6 +2430,9 @@ const fr: Catalog = {
   'report.unverifiable': 'Invérifiable',
   'report.no_evidence': "Aucun document approuvé ne correspond à cette affirmation.",
   'report.open_source': 'Ouvrir la source',
+  'report.source_withdrawn': 'Retirée',
+  'report.source_withdrawn_note':
+    'Retirée ou supprimée du corpus. Ce passage provient d’un rapport antérieur et ne fait plus partie des preuves actuelles du corpus.',
   'archive.title': 'Archives',
   'archive.search': 'Rechercher des affirmations vérifiées',
   'archive.empty': "Aucune affirmation vérifiée pour l'instant.",
@@ -2988,6 +3001,8 @@ const fr: Catalog = {
   'editorial.purge_title': 'Supprimer définitivement le document',
   'editorial.purge_confirm': 'Supprimer définitivement « {title} » et toutes les versions enregistrées ? Cette action est irréversible. Les citations des rapports passés restent.',
   'editorial.purged_ok': 'Document supprimé définitivement.',
+  'editorial.purge_imported_note':
+    'Les documents importés ne peuvent pas être supprimés définitivement ici. Ils restent retirés pour qu’une mise à jour ultérieure du pair ne les approuve pas automatiquement.',
   'editorial.duplicate_title': 'Doublon suspecté',
   'editorial.duplicate_hint':
     'Cette soumission a le même contenu qu’un document existant. Ouvrez l’original pour comparer ou supprimez cette copie.',
@@ -3591,6 +3606,9 @@ const es: Catalog = {
   'report.unverifiable': 'No verificable',
   'report.no_evidence': 'Ningún documento aprobado coincide con esta afirmación.',
   'report.open_source': 'Abrir la fuente',
+  'report.source_withdrawn': 'Retirada',
+  'report.source_withdrawn_note':
+    'Retirada o eliminada del corpus. Este pasaje procede de un informe anterior y ya no es evidencia actual del corpus.',
   'archive.title': 'Archivo',
   'archive.search': 'Buscar afirmaciones comprobadas',
   'archive.empty': 'Aún no hay afirmaciones comprobadas.',
@@ -4158,6 +4176,8 @@ const es: Catalog = {
   'editorial.purge_title': 'Eliminar el documento definitivamente',
   'editorial.purge_confirm': '¿Eliminar definitivamente «{title}» y todas las versiones guardadas? No se puede deshacer. Las citas de informes anteriores se conservan.',
   'editorial.purged_ok': 'Documento eliminado definitivamente.',
+  'editorial.purge_imported_note':
+    'Los documentos importados no se pueden eliminar definitivamente aquí. Permanecen retirados para que una actualización posterior del par no los vuelva a aprobar automáticamente.',
   'editorial.duplicate_title': 'Duplicado sospechoso',
   'editorial.duplicate_hint':
     'Este envío tiene el mismo contenido que un documento existente. Abre el original para compararlo o elimina esta copia.',

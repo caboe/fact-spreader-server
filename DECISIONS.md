@@ -3690,3 +3690,20 @@ decisions keep FED-9 protection.
 
 **Rejected:** a stored per-peer flag (rejected by D174); requeuing locally rejected
 documents on `indexed` changes; blocking purge while an index job is running.
+
+## D177 — Imported documents stay withdrawn instead of being purged; downgrade removes orphan change rows
+
+**What:** `POST /v1/documents/{id}/purge` (and `purge_withdrawn_document`) refuses documents
+with `via_instance_id` set (`409 invalid_state`), and the editorial page shows no permanent
+delete button for them. The downgrade of migration `b3e7f1c9d2a4` deletes
+`document_changes` rows whose `document_id` no longer exists in `documents` before it
+recreates the foreign key.
+
+**Why:** Purging an imported document removed the local `withdrawn` row that carries the
+FED-9 refusal state. A later non-tombstone change from the origin then looked like a new
+import and could be auto-approved under `approval_mode = auto`, overriding a local
+editorial decision. On the migration, once a purge had left FK-free tombstone rows for
+deleted documents, `downgrade()` failed on `create_foreign_key`.
+
+**Rejected:** a separate refusal-tombstone table for purged imports; aborting downgrade
+with instructions instead of removing unreferenced change rows.

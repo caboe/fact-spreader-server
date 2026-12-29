@@ -113,10 +113,14 @@ another editor has to review it.
 **Withdraw** a document that is already approved, indexing or indexed: it is removed from
 search and new citations stop, while past reports keep their evidence and provenance.
 A withdrawn document can be returned with **Return to review** (the approval is cleared
-and the same version goes back to the unapproved queue) or permanently deleted with
-**Delete permanently**. The permanent delete removes the document, its versions and
-stored raw content but keeps the audit entry and the federation withdrawal tombstone;
-past report citations remain readable and marked as withdrawn.
+and the same version goes back to the unapproved queue) or, for locally submitted
+documents, permanently deleted with **Delete permanently**. The permanent delete
+removes the document, its versions and stored raw content but keeps the audit entry and
+the federation withdrawal tombstone; past report citations remain readable and are
+badged **Withdrawn** in the report's evidence list, with a note that they are no longer
+current corpus evidence. Imported documents cannot be deleted permanently: they stay
+withdrawn so a later change sent by the peer cannot re-import and auto-approve them when
+the peer is set to adopt automatically.
 **Reparse original** re-reads the stored file when extraction went wrong; the new version
 starts unapproved. If indexing failed, **Restart indexing** queues the document again.
 

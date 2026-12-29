@@ -59,6 +59,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Upgrade removed this FK so purge tombstones for deleted documents survive.
+    # Restoring the FK fails on any such orphan row, so remove orphans first: their
+    # document row no longer exists and cannot be referenced again.
+    op.execute("DELETE FROM document_changes WHERE document_id NOT IN (SELECT id FROM documents)")
     op.create_foreign_key(
         "fk_document_changes_document_id_documents",
         "document_changes",

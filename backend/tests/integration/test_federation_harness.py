@@ -2783,3 +2783,54 @@ async def test_a_default_peer_withdrawn_by_a_role_tombstone_recovers_on_an_inclu
     assert recovered.state == "ready"
     assert recovered.document_role == "interpretation"
     assert recovered.notes is None
+
+
+async def test_a_default_peer_restores_evidence_when_origin_role_changes_back(
+    federation: FederationEnv,
+) -> None:
+    """#3 / #7: default peer withdraws on evidence->interpretation, restores on return.
+
+    The return row has ``state="indexed"`` (not ``approved``) and the same version and
+    content hash as before, so the same-hash shortcut must requeue a peer-withdrawn copy
+    without needing a bundle fetch.
+    """
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    origin_id = await _add_content_document(
+        federation.b, title="Roundtrip evidence", content="Measured baseline statement."
+    )
+    async with federation.b.database.session_factory() as session:
+        row = await session.get(Document, origin_id)
+        assert row is not None
+        row.state = "indexed"
+        await session.commit()
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    imported = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert imported is not None and imported.state == "ready"
+
+    async with _client(federation.b) as client_b:
+        to_interp = await client_b.patch(
+            f"/v1/documents/{origin_id}/role", json={"document_role": "interpretation"}
+        )
+        assert to_interp.status_code == 200, to_interp.text
+
+    assert await _sync(federation.a, b_instance_id) == 0
+    withdrawn = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert withdrawn is not None
+    assert withdrawn.state == "withdrawn"
+    assert withdrawn.notes == "peer_withdrawal"
+
+    async with _client(federation.b) as client_b:
+        back_to_evidence = await client_b.patch(
+            f"/v1/documents/{origin_id}/role", json={"document_role": "evidence"}
+        )
+        assert back_to_evidence.status_code == 200, back_to_evidence.text
+
+    assert await _sync(federation.a, b_instance_id) == 0
+    restored = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert restored is not None
+    assert restored.state == "ready"
+    assert restored.document_role == "evidence"
+    assert restored.notes is None
+    assert restored.approved_at is None

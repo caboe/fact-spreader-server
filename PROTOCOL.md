@@ -1678,7 +1678,7 @@ not re-index content and does not rewrite stored results.
 | `POST /v1/documents/{id}/reject` | `documents:review` | `{"reason": "…"}` | state `rejected`; never indexed |
 | `POST /v1/documents/{id}/withdraw` | `documents:review` | `{"reason": "…"}` | removes from LightRAG, marks withdrawn, triggers re-checks for affected claims |
 | `POST /v1/documents/{id}/reopen` | `documents:review` | – | only from `withdrawn`: state becomes `ready` (or `warning` when warnings exist); approval fields are cleared |
-| `POST /v1/documents/{id}/purge` | `documents:review` | `{"reason": "…"}` | only from `withdrawn`: permanently deletes the document, versions, raw bytes, passages and cached summaries; keeps audit and export tombstones; `204` |
+| `POST /v1/documents/{id}/purge` | `documents:review` | `{"reason": "…"}` | only from `withdrawn` and only for locally owned documents (`via_instance_id` null): permanently deletes the document, versions, raw bytes, passages and cached summaries; keeps audit and export tombstones; `204` (imported documents: `409 invalid_state`) |
 | `POST /v1/documents/{id}/reparse` | `documents:review` | – | reparses the stored original into a new version; state returns to `ready`/`warning`; approval is cleared |
 | `DELETE /v1/documents/{id}` | `documents:review` | – | soft-deletes a submission that has not entered the corpus (`received` … `ready`, `duplicate`, `failed`, `rejected`); `204` |
 | `POST /v1/documents/delete` | `documents:review` | selector, optional `dry_run` / `expected_count` (§8.8) | soft-deletes every eligible submission in the selection; same eligibility rule as the single delete |
@@ -1691,7 +1691,11 @@ not re-index content and does not rewrite stored results.
   without reparsing or creating a new version. It clears `approved_at`, `approved_by` and
   `approval_method` (audit row `document_reopened`); version, content and history stay.
 - `POST /v1/documents/{id}/purge` is the only permanent delete of a corpus document and
-  requires the `withdrawn` state (`409 invalid_state` otherwise). It removes the
+  requires the `withdrawn` state and a locally owned document (`via_instance_id` is null;
+  `409 invalid_state` otherwise, including for imported documents). Imported documents
+  stay withdrawn rather than purged: their local row keeps the FED-9 refusal state, so a
+  later non-tombstone change from the peer cannot re-import and auto-approve them under
+  `approval_mode = auto` (§17.6). It removes the
   document, its versions, stored raw bytes, passages and cached federation summaries. The
   audit row `document_purged` remains, and the export change log is not FK-bound any more
   so its tombstones survive. Stored past reports keep their citations and text; §7
