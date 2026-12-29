@@ -6,7 +6,7 @@ description: Review submitted documents, approve them for the corpus, and change
 The editorial queue holds submitted documents until an editor decides what happens to
 them. A document becomes citable only after it is approved and the indexer has processed
 it; until then it cannot appear in a report. Documents arrive from **Submit documents** as
-a single file, a URL or a batch upload; imported documents from a federation peer also wait
+a single file, a URL, a batch upload or a pasted text; imported documents from a federation peer also wait
 here. An administrator can also enable named accounts to approve their own clean, licensed
 uploads directly; see [Direct indexing](#direct-indexing) below.
 
@@ -23,6 +23,20 @@ the left rail level with the indexing progress, the search and filter panel sits
 them, and the review workspace takes the right side.
 
 ![The top of the editorial queue: the statistics strip, indexing progress at 100 percent, the Queue, Contradictions and Corpus gaps tabs and the search and filter panel](../assets/editorial-overview.png)
+
+## Document roles
+
+Every document has a role: **Evidence** (the default) or **Interpretation**. The
+submitter chooses it on the **Submit documents** page (or in the API metadata or a CSV
+sidecar) and the editor can confirm or change it at approval or later in the document
+panel. A role change is audited.
+
+The role is not a source grade. Interpretation means a short interpretive reading, not
+a false statement. Under the default **Interpretations in checks** setting (Admin →
+Settings) an interpretation is context only and never counts toward a gate, verdict or
+contradiction. With the switch on, an interpretation source can carry a verdict without
+the usual source-grade floor. The setting affects new checks; it does not rewrite stored
+results. Evidence items from an interpretation are labelled in the report.
 
 ## What the queue shows
 
@@ -98,6 +112,11 @@ another editor has to review it.
 **Reject** a submission that should not enter the corpus; the reason is recorded.
 **Withdraw** a document that is already approved, indexing or indexed: it is removed from
 search and new citations stop, while past reports keep their evidence and provenance.
+A withdrawn document can be returned with **Return to review** (the approval is cleared
+and the same version goes back to the unapproved queue) or permanently deleted with
+**Delete permanently**. The permanent delete removes the document, its versions and
+stored raw content but keeps the audit entry and the federation withdrawal tombstone;
+past report citations remain readable and marked as withdrawn.
 **Reparse original** re-reads the stored file when extraction went wrong; the new version
 starts unapproved. If indexing failed, **Restart indexing** queues the document again.
 

@@ -43,6 +43,12 @@ Separately, a report may include a **Framing / Narrative** section when narrativ
 requested. It lists framing statements with their framing summary, the argument pattern (`Pattern`) and the context they
 leave out (`Missing context`). These statements carry no verdict and do not affect the overall verdict.
 
+An evidence item can also come from a document whose role is **Interpretation**. It is
+marked **Interpretation** in the evidence list. With the default instance setting such
+sources are context only: they never count toward a gate, a verdict or a contradiction.
+An administrator can switch **Interpretations in checks** to let them count as evidence
+without the usual source-grade floor.
+
 ## Evidence
 
 Every evidence item is a passage from an approved document, shown with:

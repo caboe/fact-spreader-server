@@ -51,7 +51,10 @@ peer alone transfers nothing, because both sides must agree. Serving is off by d
 
 A peer that pulls sees only documents you have approved and that your redistribution
 setting allows it to receive. It never sees claims, reports, users, usage data or private
-keys.
+keys. Documents whose role is interpretation are also excluded by default. An export
+request can set `include_interpretations=true` to include them; the setting is per
+request and is not stored on the peer. Switching it on later starts from the current
+cursor and does not replay earlier interpretation changes.
 
 ## The trust cap
 
@@ -123,7 +126,8 @@ documents first if you deliberately want to reuse its identifier.
 
 A peer withdrawal arrives as a tombstone and withdraws the imported document through the
 normal path: indexed content leaves the corpus, affected claims are re-checked and the
-provenance stays. Removing a peer does not delete the documents it delivered; withdraw them
+provenance stays. A change to interpretation is exported as such a withdrawal for
+default peers. Removing a peer does not delete the documents it delivered; withdraw them
 normally if you want them gone.
 
 ## Verify, sync and block

@@ -9,6 +9,7 @@
     getFourEyes,
     getGatePolicy,
     getInstanceBudget,
+    getInterpretationPolicy,
     getRetention,
     listRoles,
     runRetention,
@@ -18,7 +19,9 @@
     setFourEyes,
     setGatePolicy,
     setInstanceBudget,
+    setInterpretationPolicy,
     type BackupStatus,
+    type InterpretationPolicyState,
     type DataFlowPolicy,
     type DirectIndexPolicy,
     type FourEyesStatus,
@@ -42,6 +45,9 @@
   let gate = $state<GatePolicy | null>(null);
   let gateMinQuality = $state<SourceGrade>('B');
   let gateNote = $state('');
+  let interpPolicy = $state<InterpretationPolicyState | null>(null);
+  let interpAsEvidence = $state(false);
+  let interpBaseline = $state(false);
   // The note is never returned by GET, so the baseline after a load is always empty.
   let gateBaseline = $state<{ min_quality: SourceGrade; note: string }>({
     min_quality: 'B',
@@ -71,6 +77,7 @@
         instanceBudgetStatus,
         gatePolicy,
         directIndexPolicy,
+        interpPolicyState,
       ] = await Promise.all([
         getDataFlow(),
         listRoles(),
@@ -81,6 +88,7 @@
         getInstanceBudget(),
         getGatePolicy(),
         getDirectIndex(),
+        getInterpretationPolicy(),
       ]);
       policy = { allow_external: flow.allow_external, fallback_alias: flow.fallback_alias ?? null };
       aliases = roles.map((role) => role.alias);
@@ -97,6 +105,9 @@
       gateBaseline = { min_quality: gatePolicy.min_quality, note: '' };
       directIndex = directIndexPolicy;
       directIndexEnabled = directIndexPolicy.enabled;
+      interpPolicy = interpPolicyState;
+      interpAsEvidence = interpPolicyState.policy === 'evidence';
+      interpBaseline = interpAsEvidence;
       directIndexNote = '';
       directIndexBaseline = directIndexPolicy.enabled;
       backup = backupStatus;
@@ -138,12 +149,17 @@
     const directIndexChanged =
       directIndex !== null &&
       (directIndexEnabled !== directIndexBaseline || directIndexNote.trim() !== '');
+    const interpChanged = interpAsEvidence !== interpBaseline;
     busy = true;
     error = '';
     notice = '';
     try {
       await setDataFlow(policy);
       if (gateChanged) gate = await setGatePolicy(gateMinQuality, gateNote);
+      if (interpChanged)
+        interpPolicy = await setInterpretationPolicy(
+          interpAsEvidence ? 'evidence' : 'context_only',
+        );
       if (directIndexChanged) {
         directIndex = await setDirectIndex(
           directIndexEnabled,
@@ -223,6 +239,26 @@
         {:else}
           {tr('admin.gate_default')}
         {/if}
+      </p>
+    {/if}
+  </section>
+
+  <section class="panel">
+    <h2>{tr('admin.interpretations')}</h2>
+    <label class="check">
+      <input type="checkbox" bind:checked={interpAsEvidence} />
+      <span>{tr('admin.interpretations_evidence')}</span>
+    </label>
+    <p class="hint">{tr('admin.interpretations_hint')}</p>
+    {#if interpAsEvidence}
+      <p class="warn" role="status">{tr('admin.interpretations_warning')}</p>
+    {/if}
+    {#if interpPolicy?.updated_at}
+      <p class="hint">
+        {tr('admin.gate_source', {
+          user: interpPolicy.updated_by ?? '—',
+          date: new Date(interpPolicy.updated_at).toLocaleString(),
+        })}
       </p>
     {/if}
   </section>

@@ -72,6 +72,10 @@ The minimum source grade is an instance setting, `A`–`D` with default `B`. Cho
 the organisation step of the first-run setup, or later under **Admin → Settings**. It is
 stored for the instance, so every user and every check on the instance uses the same value.
 
+- By default, a document whose role is **Interpretation** is context only and never counts
+  toward the gate, a verdict or a contradiction. An administrator can switch **Interpretations
+  in checks** on under Admin → Settings to let interpretation sources count without the
+  source-grade floor.
 - At `B` (the default), an approved document counts toward a verdict only when its publisher
   is graded `B` or better.
 - At `D`, every document you approve counts, whatever its publisher grade. This suits a

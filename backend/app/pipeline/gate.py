@@ -11,7 +11,13 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from app.contracts.api import Evidence, GateInfo, WarningInfo
-from app.contracts.enums import Stance, TemporalMode, Verdict
+from app.contracts.enums import (
+    DocumentRole,
+    InterpretationPolicy,
+    Stance,
+    TemporalMode,
+    Verdict,
+)
 from app.pipeline.verification import VerificationProposal
 from app.services.publishers import grade_at_least
 
@@ -25,6 +31,7 @@ class GateConfig:
     required: int = 1
     min_quality: str = DEFAULT_GATE_MIN_QUALITY
     staleness_days: int = 1095
+    interpretation_policy: InterpretationPolicy = InterpretationPolicy.CONTEXT_ONLY
 
 
 @dataclass(frozen=True)
@@ -56,16 +63,18 @@ def gate_statement(
 ) -> GateDecision:
     today = today or date.today()
     links = [link for link in proposal.links if link.id in evidence_by_id]
-    quality_links = [
+    interpretation_links = [
         link
         for link in links
-        if grade_at_least(evidence_by_id[link.id].provenance.source_quality, config.min_quality)
+        if evidence_by_id[link.id].provenance.document_role is DocumentRole.INTERPRETATION
     ]
+    quality_links = [link for link in links if _qualifies(evidence_by_id[link.id], config)]
     independent_sources = _independent_count([evidence_by_id[link.id] for link in quality_links])
     gate = GateInfo(
         required=config.required,
         independent_sources=independent_sources,
         min_quality=config.min_quality,
+        interpretation_policy=config.interpretation_policy,
     )
     warnings: list[WarningInfo] = []
     proposed = proposal.verdict
@@ -102,7 +111,14 @@ def gate_statement(
         )
 
     if independent_sources < config.required:
-        reason = "no_qualifying_source" if not links else "source_below_min_quality"
+        if (
+            interpretation_links
+            and not quality_links
+            and config.interpretation_policy is InterpretationPolicy.CONTEXT_ONLY
+        ):
+            reason = "interpretation_context_only"
+        else:
+            reason = "no_qualifying_source" if not links else "source_below_min_quality"
         return _downgrade(
             gate,
             reason,
@@ -232,6 +248,18 @@ def gate_statement(
         supporting_evidence=supporting,
         refuting_evidence=refuting,
     )
+
+
+def _qualifies(evidence: Evidence, config: GateConfig) -> bool:
+    """Whether a linked passage counts toward the minimum-source gate.
+
+    An interpretation source qualifies only when the instance policy explicitly says so.
+    In that case it is not also bound by the evidence source-grade floor; in the default
+    context-only policy it never qualifies.
+    """
+    if evidence.provenance.document_role is DocumentRole.INTERPRETATION:
+        return config.interpretation_policy is InterpretationPolicy.EVIDENCE
+    return grade_at_least(evidence.provenance.source_quality, config.min_quality)
 
 
 def overall_verdict(verdicts: list[Verdict | None]) -> Verdict:

@@ -709,6 +709,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/config/interpretations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Interpretation Policy */
+        get: operations["get_interpretation_policy_v1_config_interpretations_get"];
+        /** Set Interpretation Policy Route */
+        put: operations["set_interpretation_policy_route_v1_config_interpretations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/config/methodology": {
         parameters: {
             query?: never;
@@ -1522,6 +1540,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/{document_id}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purge Document Endpoint
+         * @description Permanently delete a withdrawn document after its content leaves the corpus.
+         */
+        post: operations["purge_document_endpoint_v1_documents__document_id__purge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/{document_id}/reject": {
         parameters: {
             query?: never;
@@ -1533,6 +1571,26 @@ export interface paths {
         put?: never;
         /** Reject Document */
         post: operations["reject_document_v1_documents__document_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{document_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Document Endpoint
+         * @description Return a withdrawn document to the unapproved queue for a fresh decision.
+         */
+        post: operations["reopen_document_endpoint_v1_documents__document_id__reopen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1571,6 +1629,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/documents/{document_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Document Role
+         * @description Change a document's evidence/interpretation role; audited like source quality.
+         */
+        patch: operations["update_document_role_v1_documents__document_id__role_patch"];
         trace?: never;
     };
     "/v1/documents/{document_id}/withdraw": {
@@ -2108,6 +2186,7 @@ export interface components {
         };
         /** ApprovalRequest */
         ApprovalRequest: {
+            document_role?: components["schemas"]["DocumentRole"] | null;
             /**
              * License Confirmed
              * @default false
@@ -2925,6 +3004,8 @@ export interface components {
              * @default false
              */
             deleted: boolean;
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** Doi */
             doi?: string | null;
             /** Domain Tags */
@@ -3005,6 +3086,18 @@ export interface components {
              * @enum {string}
              */
             source_quality: "A" | "B" | "C" | "D";
+        };
+        /**
+         * DocumentRole
+         * @description What a corpus document is allowed to be: evidence or interpretation.
+         * @enum {string}
+         */
+        DocumentRole: "evidence" | "interpretation";
+        /** DocumentRoleRequest */
+        DocumentRoleRequest: {
+            document_role: components["schemas"]["DocumentRole"];
+            /** Note */
+            note?: string | null;
         };
         /** DocumentSubmitResponse */
         DocumentSubmitResponse: {
@@ -3214,6 +3307,8 @@ export interface components {
             deleted: boolean;
             /** Document Id */
             document_id: string;
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** License */
             license?: string | null;
             /**
@@ -3299,6 +3394,8 @@ export interface components {
              * @default false
              */
             deleted: boolean;
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** Doi */
             doi?: string | null;
             /** Domain Tags */
@@ -3724,6 +3821,8 @@ export interface components {
              * @default 0
              */
             independent_sources: number;
+            /** @default context_only */
+            interpretation_policy: components["schemas"]["InterpretationPolicy"];
             /**
              * Min Quality
              * @default B
@@ -3893,6 +3992,31 @@ export interface components {
             supported_corpus_languages?: string[];
             /** Supported Response Languages */
             supported_response_languages?: string[];
+        };
+        /**
+         * InterpretationPolicy
+         * @description How a check treats documents whose role is interpretation.
+         * @enum {string}
+         */
+        InterpretationPolicy: "context_only" | "evidence";
+        /** InterpretationPolicyRequest */
+        InterpretationPolicyRequest: {
+            /** Note */
+            note?: string | null;
+            policy: components["schemas"]["InterpretationPolicy"];
+        };
+        /**
+         * InterpretationPolicyState
+         * @description The instance policy for documents whose role is interpretation.
+         */
+        InterpretationPolicyState: {
+            /** @default context_only */
+            default_policy: components["schemas"]["InterpretationPolicy"];
+            policy: components["schemas"]["InterpretationPolicy"];
+            /** Updated At */
+            updated_at?: string | null;
+            /** Updated By */
+            updated_by?: string | null;
         };
         /** Job */
         Job: {
@@ -4391,6 +4515,8 @@ export interface components {
             corpus_version: string;
             /** Embedding Model Id */
             embedding_model_id?: string | null;
+            /** @default context_only */
+            interpretation_policy: components["schemas"]["InterpretationPolicy"];
             /** Models */
             models?: {
                 [key: string]: string;
@@ -4433,6 +4559,8 @@ export interface components {
             dataset_id?: string | null;
             /** Document Id */
             document_id: string;
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** Document Version */
             document_version: number;
             /** Doi */
@@ -4641,6 +4769,11 @@ export interface components {
             /** Grade */
             grade: string;
         };
+        /** PurgeRequest */
+        PurgeRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
         /** RawRetrievalChunk */
         RawRetrievalChunk: {
             /** Chunk Id */
@@ -4664,6 +4797,8 @@ export interface components {
         };
         /** RawRetrievalDocumentSummary */
         RawRetrievalDocumentSummary: {
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** Id */
             id: string;
             /** Language */
@@ -4914,6 +5049,8 @@ export interface components {
         };
         /** ResearchDocumentSummary */
         ResearchDocumentSummary: {
+            /** @default evidence */
+            document_role: components["schemas"]["DocumentRole"];
             /** Id */
             id: string;
             /** Language */
@@ -5099,6 +5236,7 @@ export interface components {
          *     the GET endpoint has its own ``limit`` parameter outside the filter object.
          */
         ReviewQueueFilters: {
+            document_role?: components["schemas"]["DocumentRole"] | null;
             /** Language */
             language?: string | null;
             /** Origin */
@@ -11461,6 +11599,230 @@ export interface operations {
             };
         };
     };
+    get_interpretation_policy_v1_config_interpretations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterpretationPolicyState"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_interpretation_policy_route_v1_config_interpretations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterpretationPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterpretationPolicyState"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_methodology_v1_config_methodology_get: {
         parameters: {
             query?: never;
@@ -17447,6 +17809,120 @@ export interface operations {
             };
         };
     };
+    purge_document_endpoint_v1_documents__document_id__purge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurgeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     reject_document_v1_documents__document_id__reject_post: {
         parameters: {
             query?: never;
@@ -17461,6 +17937,118 @@ export interface operations {
                 "application/json": components["schemas"]["RejectRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentInfo"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_document_endpoint_v1_documents__document_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -17685,6 +18273,122 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentInfo"];
+                };
+            };
+            /** @description Problem details */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Problem details */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_document_role_v1_documents__document_id__role_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRoleRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -19027,6 +19731,7 @@ export interface operations {
             query?: {
                 cursor?: string | null;
                 limit?: number;
+                include_interpretations?: boolean;
             };
             header?: never;
             path?: never;
@@ -19137,7 +19842,9 @@ export interface operations {
     };
     document_bundle_v1_federation_documents__document_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_interpretations?: boolean;
+            };
             header?: never;
             path: {
                 document_id: string;
@@ -19249,7 +19956,9 @@ export interface operations {
     };
     manifest_v1_federation_manifest_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_interpretations?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19920,6 +20629,7 @@ export interface operations {
                 warning_code?: string | null;
                 q?: string | null;
                 source_quality?: string | null;
+                document_role?: components["schemas"]["DocumentRole"] | null;
                 publisher?: string | null;
                 language?: string | null;
                 origin?: ("local" | "imported") | null;

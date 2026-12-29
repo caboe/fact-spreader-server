@@ -39,7 +39,14 @@ from app.contracts.api import (
     WhatIsTrue,
     WhatIsUnverifiable,
 )
-from app.contracts.enums import Stance, StatementLayer, TurnType, Verdict
+from app.contracts.enums import (
+    DocumentRole,
+    InterpretationPolicy,
+    Stance,
+    StatementLayer,
+    TurnType,
+    Verdict,
+)
 from app.core.config import Settings
 from app.core.ids import new_id, normalize_text, sha256_text, utcnow
 from app.db.models import (
@@ -69,6 +76,7 @@ from app.retrieval.lightrag import LightRAGClient, LightRAGError, RetrievalChunk
 from app.retrieval.relevance import Embedder, build_retriever
 from app.services.chunk_integrity import chunk_matches_version
 from app.services.gate_policy import effective_gate_min_quality
+from app.services.interpretation_policy import effective_interpretation_policy
 from app.services.language import LanguageService
 from app.services.methodology import Confounder, Methodology
 from app.services.moderation import MODERATION_PROMPT_VERSION
@@ -275,6 +283,7 @@ class CheckPipeline:
         # One value per job: every statement of one result is gated with the value the
         # instance had when the worker claimed the job (PROTOCOL §2.5, D145).
         self.gate_min_quality = effective_gate_min_quality(instance)
+        self.interpretation_policy = effective_interpretation_policy(instance)
         engine = session.bind
         if not isinstance(engine, AsyncEngine):
             raise TypeError("the pipeline session must be bound to an engine")
@@ -429,6 +438,7 @@ class CheckPipeline:
                     methodology=self.methodology,
                     staleness_days=staleness_days,
                     user_id=user_id,
+                    interpretation_policy=self.interpretation_policy,
                 )
                 if confounders and not proposal.audit_complete:
                     extra = await self._targeted_candidates(located.text, confounders, pool=pool)
@@ -447,6 +457,7 @@ class CheckPipeline:
                             methodology=self.methodology,
                             staleness_days=staleness_days,
                             user_id=user_id,
+                            interpretation_policy=self.interpretation_policy,
                         )
             else:
                 proposal = VerificationProposal(
@@ -479,9 +490,24 @@ class CheckPipeline:
                     required=1,
                     min_quality=self.gate_min_quality,
                     staleness_days=staleness_days,
+                    interpretation_policy=self.interpretation_policy,
                 ),
             )
             statement_warnings = list(decision_gate.warnings)
+            if self.interpretation_policy is InterpretationPolicy.CONTEXT_ONLY and any(
+                link.id in pool.by_id
+                and pool.by_id[link.id].provenance.document_role is DocumentRole.INTERPRETATION
+                for link in proposal.links
+            ):
+                context_warning = WarningInfo(
+                    code="interpretation_context_only",
+                    message=(
+                        "Interpretation sources were retrieved as context only and did not "
+                        "count toward the gate."
+                    ),
+                )
+                statement_warnings.append(context_warning)
+                decision_gate.warnings.append(context_warning)
             for code in proposal.warnings:
                 if code == "no_matching_document":
                     continue
@@ -877,6 +903,9 @@ class CheckPipeline:
                     via_instance_id=document.via_instance_id,
                     approved_at=document.approved_at,
                     indexed_at=document.updated_at,
+                    document_role=DocumentRole(
+                        getattr(document, "document_role", None) or "evidence"
+                    ),
                 ),
             )
             pool.by_hash[passage_hash] = evidence
@@ -924,10 +953,15 @@ class CheckPipeline:
             pipeline_version=PIPELINE_VERSION,
             corpus_version=self.instance.corpus_version,
             config_hash=config_hash(
-                self.settings, self.publishers, self.methodology, self.gate_min_quality
+                self.settings,
+                self.publishers,
+                self.methodology,
+                self.gate_min_quality,
+                self.interpretation_policy.value,
             ),
             publisher_list_version=self.publishers.version,
             embedding_model_id=None,
+            interpretation_policy=self.interpretation_policy,
             models={
                 "extract": FS_EXTRACT,
                 "verify": FS_VERIFY,
@@ -1044,6 +1078,7 @@ def config_hash(
     publishers: PublisherRegistry,
     methodology: Methodology,
     gate_min_quality: str,
+    interpretation_policy: str = "context_only",
 ) -> str:
     payload = {
         "pipeline": PIPELINE_VERSION,
@@ -1057,6 +1092,7 @@ def config_hash(
             settings.retrieval_relevance_margin,
         ],
         "gate_min_quality": gate_min_quality,
+        "interpretation_policy": interpretation_policy,
     }
     return "sha256:" + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 

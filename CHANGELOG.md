@@ -1,5 +1,40 @@
 # Changelog
 
+## [Unreleased]
+
+Documents gain a role, **evidence** or **interpretation**. The role is set at submission
+(the submit page has a plain-text field again), confirmed or changed by an editor and
+shown wherever evidence is labelled. An admin switch chooses whether interpretations are
+context only (the default) or can count as evidence without the source-grade floor.
+Federation exports exclude interpretations unless the request sets
+`include_interpretations=true`. A withdrawn document can now be returned to review or
+permanently deleted.
+
+### Added
+
+- `document_role` on documents, submission metadata, provenance, research/raw
+  summaries, federation bundles and federation change rows. Existing rows default to
+  `evidence`.
+- The instance `interpretation_policy`: `context_only` by default, `evidence` after an
+  audited admin switch. It is captured in `pipeline.interpretation_policy` and
+  `gate.interpretation_policy`, included in the config hash and in the semantic-cache
+  key, and the renderer marks interpretation sources and tells the chat answer not to
+  present context-only interpretations as established fact.
+- A plain-text document submission field on the **Submit documents** page (the JSON
+  `POST /v1/documents` text input existed before).
+- Per-request `include_interpretations` on the federation manifest, change feed and
+  document bundle; it defaults to false.
+- `POST /v1/documents/{id}/reopen` returns a withdrawn document to the review queue;
+  `POST /v1/documents/{id}/purge` permanently deletes a withdrawn document and its
+  stored content while keeping audit rows, stored report citations and export tombstones.
+
+### Upgrade notes
+
+- New migration `b3e7f1c9d2a4`. It also drops the document-change foreign key so
+  tombstones survive a permanent purge.
+- The default interpretation policy is context only; enabling the switch changes only
+  new checks. Re-indexing is not required.
+
 ## [0.13.0] - 2026-12-25
 
 This minor release adds server-side sorting to the editorial review queue, inclusive

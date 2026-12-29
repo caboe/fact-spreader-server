@@ -35,6 +35,7 @@ async def lookup(
     gate_min_quality: str,
     threshold: float,
     user_id: str | None,
+    interpretation_policy: str = "context_only",
 ) -> tuple[Result, float] | None:
     embedding = await llm.embed(claim, user_id=user_id)
     row = (
@@ -45,6 +46,7 @@ async def lookup(
                 FROM claim_cache
                 WHERE corpus_version = :corpus_version AND language = :language
                   AND gate_min_quality = :gate_min_quality
+                  AND interpretation_policy = :interpretation_policy
                 ORDER BY embedding <=> CAST(:embedding AS vector)
                 LIMIT 1
                 """
@@ -54,6 +56,7 @@ async def lookup(
                 "corpus_version": corpus_version,
                 "language": language,
                 "gate_min_quality": gate_min_quality,
+                "interpretation_policy": interpretation_policy,
             },
         )
     ).first()
@@ -82,6 +85,7 @@ async def remember(
     gate_min_quality: str,
     result_id: str,
     user_id: str | None,
+    interpretation_policy: str = "context_only",
 ) -> None:
     try:
         embedding = await llm.embed(claim, user_id=user_id)
@@ -94,6 +98,7 @@ async def remember(
             DELETE FROM claim_cache
             WHERE normalized_text = :text AND corpus_version = :corpus_version
               AND language = :language AND gate_min_quality = :gate_min_quality
+              AND interpretation_policy = :interpretation_policy
             """
         ),
         {
@@ -101,6 +106,7 @@ async def remember(
             "corpus_version": corpus_version,
             "language": language,
             "gate_min_quality": gate_min_quality,
+            "interpretation_policy": interpretation_policy,
         },
     )
     await session.execute(
@@ -108,10 +114,10 @@ async def remember(
             """
             INSERT INTO claim_cache
                 (id, normalized_text, embedding, result_id, corpus_version, language,
-                 gate_min_quality, created_at)
+                 gate_min_quality, interpretation_policy, created_at)
             VALUES
                 (:id, :text, CAST(:embedding AS vector), :result_id, :corpus_version,
-                 :language, :gate_min_quality, :created_at)
+                 :language, :gate_min_quality, :interpretation_policy, :created_at)
             """
         ),
         {
@@ -122,6 +128,7 @@ async def remember(
             "corpus_version": corpus_version,
             "language": language,
             "gate_min_quality": gate_min_quality,
+            "interpretation_policy": interpretation_policy,
             "created_at": datetime.now().astimezone(),
         },
     )

@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contracts.api import DocumentWarning, PeerSummary
+from app.contracts.enums import DocumentRole
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, sha256_bytes, sha256_text, utcnow
@@ -126,6 +127,8 @@ def _apply_change_metadata(document: Document, change: dict[str, Any], settings:
     )
     if "license" in change:
         document.license = change.get("license")
+    if "document_role" in change:
+        document.document_role = _valid_document_role(change.get("document_role"))
 
 
 def _parse_datetime(value: Any, fallback: datetime) -> datetime:
@@ -316,6 +319,13 @@ def _safe_import_url(value: Any) -> str | None:
         return None
 
 
+def _valid_document_role(value: Any) -> str:
+    try:
+        return DocumentRole(str(value)).value
+    except ValueError:
+        return DocumentRole.EVIDENCE.value
+
+
 def _payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "title": str(payload.get("title") or "Untitled document")[:500],
@@ -328,6 +338,7 @@ def _payload_fields(payload: dict[str, Any]) -> dict[str, Any]:
         "domain_tags": [str(item) for item in (payload.get("domain_tags") or [])],
         "language": str(payload.get("language") or "en")[:16],
         "content_type": str(payload.get("content_type") or "text/markdown"),
+        "document_role": _valid_document_role(payload.get("document_role")),
     }
 
 
@@ -661,6 +672,7 @@ async def _new_document(
         dataset_id=fields["dataset_id"],
         source_quality=grade,
         source_quality_basis=fields["source_quality_basis"],
+        document_role=fields["document_role"],
         domain_tags=fields["domain_tags"],
         language=fields["language"],
         license=fields["license"],
@@ -736,6 +748,7 @@ async def _failed_document(
         dataset_id=fields["dataset_id"],
         source_quality=fields["source_quality"],
         source_quality_basis=fields["source_quality_basis"],
+        document_role=fields["document_role"],
         domain_tags=fields["domain_tags"],
         language=fields["language"],
         license=fields["license"],
@@ -787,6 +800,7 @@ def _copy_metadata(document: Document, fields: dict[str, Any]) -> None:
         "domain_tags",
         "language",
         "content_type",
+        "document_role",
         "source_quality",
         "source_quality_basis",
         "license",

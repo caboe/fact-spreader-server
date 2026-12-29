@@ -418,7 +418,9 @@ def _client(instance: Instance) -> httpx.AsyncClient:
     )
 
 
-async def _add_approved_metadata_document(instance: Instance, *, title: str) -> str:
+async def _add_approved_metadata_document(
+    instance: Instance, *, title: str, document_role: str = "evidence"
+) -> str:
     async with instance.database.session_factory() as session:
         own = (
             await session.execute(select(User).where(User.email == "admin@test.invalid"))
@@ -436,6 +438,7 @@ async def _add_approved_metadata_document(instance: Instance, *, title: str) -> 
             dataset_id=None,
             source_quality="A",
             source_quality_basis={"source": "shipped_list", "entry": "peer"},
+            document_role=document_role,
             domain_tags=["economy"],
             language="en",
             license="CC-BY-4.0",
@@ -2562,3 +2565,58 @@ async def test_auto_adoption_needs_the_stricter_of_the_gate_minimum_and_the_b_fl
             )
         ).scalar_one()
     assert b_audit["reason"] == "below_gate"
+
+
+async def test_interpretation_documents_are_hidden_from_federation_exports_by_default(
+    federation: FederationEnv,
+) -> None:
+    """Every export request filters by document_role unless it explicitly asks otherwise."""
+    from app.services.federation.client import FederationClient, FederationClientError
+
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    evidence_id = await _add_approved_metadata_document(federation.b, title="Evidence report")
+    interpretation_id = await _add_approved_metadata_document(
+        federation.b, title="My reading", document_role="interpretation"
+    )
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    assert await _local_imported(federation.a, origin_document_id=evidence_id) is not None
+    assert await _local_imported(federation.a, origin_document_id=interpretation_id) is None
+
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        instance = (await session.execute(select(InstanceRow).limit(1))).scalar_one()
+        key_row = await active_instance_key(session)
+        assert key_row is not None
+        client = FederationClient(
+            settings=federation.a.settings,
+            instance_id=instance.id,
+            key_row=key_row,
+            transport=federation.a.app.state.federation_transport,
+        )
+
+        default_manifest = await client.manifest(peer)
+        inclusive_manifest = await client.manifest(peer, include_interpretations=True)
+        assert inclusive_manifest["document_count"] == default_manifest["document_count"] + 1
+
+        default_changes = await client.changes(peer, cursor=None, limit=200)
+        inclusive_changes = await client.changes(
+            peer, cursor=None, limit=200, include_interpretations=True
+        )
+        assert all(row["document_id"] != interpretation_id for row in default_changes["data"])
+        assert any(row["document_id"] == interpretation_id for row in inclusive_changes["data"])
+
+        try:
+            await client.document(peer, interpretation_id)
+        except FederationClientError as exc:
+            assert exc.status == 404
+        else:  # pragma: no cover - the assertion makes the guarantee explicit
+            raise AssertionError("an interpretation bundle must not be served by default")
+
+        bundle = await client.document(peer, interpretation_id, include_interpretations=True)
+        assert bundle["document"]["document_role"] == "interpretation"

@@ -178,6 +178,9 @@
               [{item.id}] {item.provenance.publisher}
               {#if item.provenance.publication_date}· {item.provenance.publication_date}{/if}
               · {item.provenance.source_quality}
+              {#if item.provenance.document_role === 'interpretation'}
+                <span class="interpretation-badge">{tr('editorial.role_interpretation')}</span>
+              {/if}
             </p>
             <p class="passage">{plain(item.passage)}</p>
             {#if safeHttpUrl(item.provenance.url)}
@@ -282,6 +285,16 @@
     margin: 0 0 0.35rem;
     font-weight: 600;
     font-size: 0.85rem;
+  }
+  .interpretation-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: none;
   }
   .passage {
     margin: 0;

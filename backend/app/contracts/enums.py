@@ -50,6 +50,20 @@ class StatementLayer(StrEnum):
     NARRATIVE = "narrative"
 
 
+class DocumentRole(StrEnum):
+    """What a corpus document is allowed to be: evidence or interpretation."""
+
+    EVIDENCE = "evidence"
+    INTERPRETATION = "interpretation"
+
+
+class InterpretationPolicy(StrEnum):
+    """How a check treats documents whose role is interpretation."""
+
+    CONTEXT_ONLY = "context_only"
+    EVIDENCE = "evidence"
+
+
 class ResultStatus(StrEnum):
     COMPLETE = "complete"
     NEEDS_CLARIFICATION = "needs_clarification"

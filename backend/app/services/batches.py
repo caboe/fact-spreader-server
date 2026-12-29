@@ -305,6 +305,7 @@ def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMeta
                 "redistribution",
                 "language",
                 "source_quality_override",
+                "document_role",
             ):
                 value = (row.get(field) or "").strip()
                 if value:

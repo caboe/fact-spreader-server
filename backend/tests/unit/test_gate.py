@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.contracts.api import Evidence, Provenance, SourceQualityBasis
-from app.contracts.enums import TemporalMode, Verdict
+from app.contracts.enums import DocumentRole, InterpretationPolicy, TemporalMode, Verdict
 from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
 from app.pipeline.verification import VerificationProposal, _EvidenceLinkOut, _MissingOut
 
@@ -17,6 +17,7 @@ def make_evidence(
     published: date | None = date(2024, 1, 1),
     dataset: str | None = None,
     key: str | None = None,
+    role: DocumentRole = DocumentRole.EVIDENCE,
 ) -> Evidence:
     return Evidence(
         id=evidence_id,
@@ -30,6 +31,7 @@ def make_evidence(
         provenance=Provenance(
             document_id=f"doc_{evidence_id}",
             document_version=1,
+            document_role=role,
             title=f"Document {evidence_id}",
             publisher="Test Publisher",
             publication_date=published,
@@ -217,6 +219,67 @@ def test_an_insufficient_proposal_without_a_qualifying_contradiction_stays_insuf
         )
         assert decision.verdict is Verdict.INSUFFICIENT_EVIDENCE, links
         assert decision.contradiction is None
+
+
+def test_interpretation_is_context_only_by_default() -> None:
+    """The safe default never lets an own interpretation carry a verdict."""
+    evidence = {"E1": make_evidence("E1", quality="A", role=DocumentRole.INTERPRETATION)}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(),
+    )
+    assert decision.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert decision.gate.reason == "interpretation_context_only"
+    assert decision.gate.independent_sources == 0
+    assert decision.gate.interpretation_policy is InterpretationPolicy.CONTEXT_ONLY
+
+
+def test_an_admitted_interpretation_satisfies_the_gate_without_its_source_grade() -> None:
+    """The admin switch admits interpretation sources without pretending they are grade A."""
+    evidence = {"E1": make_evidence("E1", quality="D", role=DocumentRole.INTERPRETATION)}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(interpretation_policy=InterpretationPolicy.EVIDENCE),
+    )
+    assert decision.verdict is Verdict.TRUE
+    assert decision.gate.independent_sources == 1
+    assert decision.gate.interpretation_policy is InterpretationPolicy.EVIDENCE
+    assert not any(w.code == "interpretation_context_only" for w in decision.warnings)
+
+
+def test_the_switch_does_not_admit_a_low_grade_evidence_document() -> None:
+    evidence = {"E1": make_evidence("E1", quality="D", role=DocumentRole.EVIDENCE)}
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(interpretation_policy=InterpretationPolicy.EVIDENCE),
+    )
+    assert decision.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert decision.gate.reason == "source_below_min_quality"
+
+
+def test_context_only_interpretations_cannot_make_a_contradiction() -> None:
+    evidence = {
+        "E1": make_evidence("E1", quality="A"),
+        "E2": make_evidence("E2", quality="A", role=DocumentRole.INTERPRETATION),
+    }
+    decision = gate_statement(
+        proposal(Verdict.TRUE, links=[("E1", "supports"), ("E2", "refutes")]),
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(),
+    )
+    assert decision.verdict is Verdict.TRUE
+    assert decision.contradiction is None
 
 
 def test_partially_false_with_one_source_supporting_and_refuting_parts_is_not_contested() -> None:

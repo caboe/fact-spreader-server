@@ -3603,3 +3603,67 @@ fits the spec's 4/8 px spacing rhythm.
 would keep touching content); a shared page-header wrapper component for a spacing-only
 change (churns 23 page templates and the editorial 12-column grid without new behaviour);
 leaving local `h1` overrides at smaller margins (they outrank a global `h1` rule).
+
+
+## D172 — Interpretation is a document role, not a source grade
+
+**What:** `documents.document_role` is `evidence` (default) or `interpretation`.
+It is set at submission, confirmed at approval and changeable by `PATCH
+/v1/documents/{id}/role` with an audit row. It is carried on provenance and federation
+rows. It is not called `fact` or `narrative`: the former overclaims, and
+`Statement.layer` already uses narrative for statements of a check.
+
+**Why:** "fact" is not a property approval can certify, and a source grade is a
+different axis. The field is copied into every evidence item so the gate, renderer and
+federation export share one meaning.
+
+**Rejected:** a source_quality override (mixes trust with modality); reusing
+`Statement.layer` (that is a statement property, not a corpus row); a free-form tag.
+
+## D173 — Interpretation policy is an instance switch, context only by default
+
+**What:** `instance.interpretation_policy` is `context_only` (default) or `evidence` (set
+through `GET/PUT /v1/config/interpretations`). In context only, interpretation links
+never qualify for the gate or contradictions and may trigger the
+`interpretation_context_only` warning; in evidence they qualify without the source-grade
+floor. The policy is recorded per result and per statement gate, included in the config
+hash and in the semantic-cache key.
+
+**Why:** The human chose an admin switch between the two accepted variants. Defaulting
+to context only makes an own reading visible without letting it decide a verdict.
+
+**Rejected:** one global boolean without an audit; counting an interpretation through a
+fake source grade; applying the switch to stored results.
+
+
+## D174 — Federation excludes interpretations by default per request
+
+**What:** all three federation export endpoints accept `include_interpretations` (default
+false). Without it manifest counts, change rows and bundles omit interpretation documents.
+Change rows snapshot the export role and keep their FK-free identity after a purge. A
+change from evidence to interpretation records an evidence-scope tombstone followed by an
+interpretation-scope change. The filter is not stored on a peer and a cursor does not
+replay changes skipped under a narrower request.
+
+**Why:** The human chose a per-export-request filter and two instances to keep the public
+corpus evidence-only. The per-request flag also lets the internal instance pull its own
+interpretations explicitly.
+
+**Rejected:** a persistent peer setting; hiding interpretations by omitting them from an
+unfiltered global feed; changing a document's role without telling peers.
+
+## D175 — Withdrawn documents can be reopened or permanently purged
+
+**What:** `POST /v1/documents/{id}/reopen` returns a withdrawn document to `ready` or
+`warning` and clears its approval fields. `POST /v1/documents/{id}/purge` is allowed
+only from `withdrawn` and deletes the document, its versions, raw bytes, passages and
+federation summaries. Audit rows and the export change log survive; `document_changes`
+has no document FK any more. Stored reports keep their citations; a missing document is
+treated as withdrawn when a report is loaded.
+
+**Why:** The human asked for both a quasi withdrawal and a final deletion. The two-step
+path (withdraw first, then reopen or purge) makes the corpus and peer tombstones
+consistent before content is irrevocably removed.
+
+**Rejected:** delete directly from approved; cascade the change log and lose a pending
+tombstone; rewrite past result evidence.

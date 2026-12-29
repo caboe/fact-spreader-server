@@ -46,7 +46,10 @@ page stay outside the knowledge base.
    missing place or period would change the answer, the pipeline asks a clarification
    question instead of guessing. Answering it resumes the check.
 4. **Retrieval.** A hybrid graph and vector search over approved documents returns evidence
-   candidates with provenance. Only approved documents are searched.
+   candidates with provenance. Only approved documents are searched. Documents whose role
+   is interpretation are retrieved too; by default they are context only and never count
+   toward a gate or verdict. An administrator can change that under **Admin → Settings**
+   (`Interpretations in checks`).
 5. **Verification.** A structured model call proposes a stance for each candidate
    (`supports`, `refutes`, `context`, `mixed`) and a verdict per statement. The backend
    rejects evidence identifiers that are not in the candidate set.

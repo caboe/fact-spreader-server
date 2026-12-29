@@ -6,6 +6,7 @@
     type BulkActionSelector,
     type BulkActionView,
     type DocumentInfo,
+    type DocumentRole,
     type EditorContradiction,
     type FederationPeerInfo,
     type EditorGap,
@@ -26,8 +27,11 @@
     reparseDocument,
     restartDocumentIndex,
     retryBulkAction,
+    reopenDocument,
+    purgeDocument,
     updateContradiction,
     updateDocumentQuality,
+    updateDocumentRole,
     updateFigure,
     updateGap,
     withdrawDocument,
@@ -102,6 +106,7 @@
     warning_code: '',
     q: '',
     source_quality: '',
+    document_role: '' as DocumentRole | '',
     publisher: '',
     language: '',
     origin: '' as '' | 'local' | 'imported',
@@ -112,6 +117,7 @@
     warning_code: '',
     q: '',
     source_quality: '',
+    document_role: '' as DocumentRole | '',
     publisher: '',
     language: '',
     origin: '' as '' | 'local' | 'imported',
@@ -138,6 +144,7 @@
   let licenseConfirmed = $state(false);
   let approvalRedistribution = $state<Redistribution>('metadata_only');
   let approvalQuality = $state<SourceGrade | ''>('');
+  let approvalRole = $state<DocumentRole>('evidence');
   let batchLicenseConfirmed = $state(false);
   let batchQuality = $state<SourceGrade | ''>('');
   let batchRedistribution = $state<Redistribution>('metadata_only');
@@ -459,6 +466,7 @@
       warning_code: '',
       q: '',
       source_quality: '',
+      document_role: '',
       publisher: '',
       language: '',
       origin: '',
@@ -585,6 +593,7 @@
     const defaults = approvalDefaults(document);
     approvalQuality = defaults.sourceQuality;
     approvalRedistribution = defaults.redistribution;
+    approvalRole = document.document_role ?? 'evidence';
   }
 
   function resetBatchApproval(): void {
@@ -662,6 +671,7 @@
     }
     if (appliedFilters.q) payload.q = appliedFilters.q;
     if (appliedFilters.source_quality) payload.source_quality = appliedFilters.source_quality;
+    if (appliedFilters.document_role) payload.document_role = appliedFilters.document_role;
     if (appliedFilters.publisher) payload.publisher = appliedFilters.publisher;
     if (appliedFilters.language) payload.language = appliedFilters.language;
     if (appliedFilters.origin) payload.origin = appliedFilters.origin;
@@ -700,6 +710,11 @@
     if (appliedFilters.q) parts.push(`${tr('editorial.search')}: ${appliedFilters.q}`);
     if (appliedFilters.source_quality) {
       parts.push(`${tr('editorial.source_quality')}: ${appliedFilters.source_quality}`);
+    }
+    if (appliedFilters.document_role) {
+      parts.push(
+        `${tr('editorial.document_role')}: ${tr(appliedFilters.document_role === 'interpretation' ? 'editorial.role_interpretation' : 'editorial.role_evidence')}`,
+      );
     }
     if (appliedFilters.publisher) {
       parts.push(`${tr('editorial.publisher')}: ${appliedFilters.publisher}`);
@@ -755,6 +770,7 @@
         license_confirmed: true,
         redistribution: approvalRedistribution,
         source_quality: approvalQuality,
+        document_role: approvalRole,
         note: note || undefined,
       });
       notify(tr('editorial.approved_ok'), 'success');
@@ -1008,6 +1024,62 @@
       await loadQueue();
     } catch (cause) {
       fail(cause);
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function reopen(): Promise<void> {
+    if (!detail) return;
+    busy = 'reopen';
+    try {
+      detail = await reopenDocument(detail.id);
+      syncApprovalDefaults(detail);
+      notify(tr('editorial.reopened_ok'), 'success');
+      await loadQueue();
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function purge(): Promise<void> {
+    if (!detail) return;
+    const confirmed = await confirmAction({
+      title: tr('editorial.purge_title'),
+      message: tr('editorial.purge_confirm', { title: detail.title }),
+      confirmLabel: tr('editorial.purge'),
+      danger: true,
+    });
+    if (!confirmed) return;
+    busy = 'purge';
+    try {
+      await purgeDocument(detail.id, 'permanent delete from editorial page');
+      detail = null;
+      content = '';
+      duplicateTarget = null;
+      duplicateTargetMissing = false;
+      notify(tr('editorial.purged_ok'), 'success');
+      await loadQueue();
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      busy = '';
+    }
+  }
+
+  async function changeRole(role: DocumentRole): Promise<void> {
+    if (!detail) return;
+    busy = 'role';
+    try {
+      detail = await updateDocumentRole(detail.id, role, 'Editorial role change');
+      syncApprovalDefaults(detail);
+      notify(tr('editorial.role_saved'), 'success');
+      await loadQueue();
+    } catch (cause) {
+      fail(cause);
+      await loadQueue();
     } finally {
       busy = '';
     }
@@ -1324,6 +1396,14 @@
             <select class="control" bind:value={filters.source_quality} onchange={() => void loadQueue()}>
               <option value="">{tr('editorial.filter_any')}</option>
               {#each SOURCE_GRADES as grade}<option value={grade}>{grade}</option>{/each}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">{tr('editorial.document_role')}</span>
+            <select class="control" bind:value={filters.document_role} onchange={() => void loadQueue()}>
+              <option value="">{tr('editorial.filter_any')}</option>
+              <option value="evidence">{tr('editorial.role_evidence')}</option>
+              <option value="interpretation">{tr('editorial.role_interpretation')}</option>
             </select>
           </label>
           <label class="field">
@@ -1780,6 +1860,21 @@
                   <dd>{detail.source_quality}</dd>
                 </div>
                 <div class="meta-row">
+                  <dt>{tr('editorial.document_role')}</dt>
+                  <dd>
+                    <select
+                      class="control"
+                      value={detail.document_role}
+                      aria-label={tr('editorial.document_role')}
+                      onchange={(event) => changeRole(event.currentTarget.value as DocumentRole)}
+                      disabled={busy === 'role'}
+                    >
+                      <option value="evidence">{tr('editorial.role_evidence')}</option>
+                      <option value="interpretation">{tr('editorial.role_interpretation')}</option>
+                    </select>
+                  </dd>
+                </div>
+                <div class="meta-row">
                   <dt>{tr('editorial.submitted_by')}</dt>
                   <dd>{detail.submitted_by ?? '—'}</dd>
                 </div>
@@ -1915,6 +2010,13 @@
                 {#if ['ready', 'warning', 'parsed'].includes(detail.state)}
                   <div class="action-panel">
                     <label class="field">
+                      <span class="field-label">{tr('editorial.document_role')}</span>
+                      <select class="control approval-role" bind:value={approvalRole}>
+                        <option value="evidence">{tr('editorial.role_evidence')}</option>
+                        <option value="interpretation">{tr('editorial.role_interpretation')}</option>
+                      </select>
+                    </label>
+                    <label class="field">
                       <span class="field-label">{tr('editorial.source_quality')}</span>
                       <select class="control approval-quality" bind:value={approvalQuality} required>
                         <option value="">{tr('editorial.quality_choose')}</option>
@@ -1971,6 +2073,23 @@
                       onclick={withdraw}
                       disabled={busy === 'withdraw' || !withdrawReason.trim()}
                       >{tr('editorial.withdraw')}</button
+                    >
+                  </div>
+                {:else if detail.state === 'withdrawn'}
+                  <div class="action-panel">
+                    <button
+                      type="button"
+                      class="btn btn-secondary action-wide"
+                      onclick={reopen}
+                      disabled={busy === 'reopen'}
+                      >{tr('editorial.reopen')}</button
+                    >
+                    <button
+                      type="button"
+                      class="btn btn-danger-outline action-wide"
+                      onclick={purge}
+                      disabled={busy === 'purge'}
+                      >{tr('editorial.purge')}</button
                     >
                   </div>
                 {/if}

@@ -45,7 +45,7 @@ from app.contracts.api import (
     ReviewQueueSort,
     SortDirection,
 )
-from app.contracts.enums import TurnType
+from app.contracts.enums import DocumentRole, TurnType
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.ids import new_id, sha256_text, utcnow
@@ -333,6 +333,9 @@ def document_to_api(
         dataset_id=document.dataset_id,
         source_quality=document.source_quality,
         source_quality_basis=dict(document.source_quality_basis or {}),
+        document_role=DocumentRole(
+            getattr(document, "document_role", None) or DocumentRole.EVIDENCE.value
+        ),
         domain_tags=list(document.domain_tags or []),
         language=document.language,
         license=document.license,
@@ -548,6 +551,7 @@ async def create_document(
         dataset_id=metadata.dataset_id,
         source_quality=quality_grade,
         source_quality_basis=basis,
+        document_role=metadata.document_role.value,
         domain_tags=list(metadata.domain_tags or []),
         language=language,
         license=metadata.license,
@@ -645,6 +649,59 @@ def apply_source_quality(
     return previous
 
 
+async def change_document_role(
+    session: AsyncSession,
+    document: Document,
+    role: DocumentRole,
+    *,
+    actor_id: str,
+    note: str | None = None,
+) -> DocumentRole:
+    """Change the evidence/interpretation role and keep export peers in step.
+
+    Leaving evidence is a withdrawal in the evidence export scope: a default peer that
+    already holds the document must be told to remove it. Turning a withdrawn
+    interpretation back into evidence is an ordinary change. The caller commits.
+    """
+    previous = DocumentRole(document.document_role or DocumentRole.EVIDENCE.value)
+    if role is previous:
+        return previous
+    in_corpus = document.state in {"approved", "indexing", "indexed"}
+    document.document_role = role.value
+    document.updated_at = utcnow()
+    if in_corpus:
+        if previous is DocumentRole.EVIDENCE and role is DocumentRole.INTERPRETATION:
+            # The tombstone belongs to the evidence scope so a default export sees it.
+            # A peer that explicitly includes interpretations also gets the new role as a
+            # normal change after the tombstone and can re-import the document as such.
+            await record_document_change(
+                session, document=document, deleted=True, document_role=previous.value
+            )
+            await record_document_change(session, document=document)
+        else:
+            await record_document_change(session, document=document)
+        instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()
+        if instance is not None:
+            await update_corpus_version(session, instance)
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action="document_role_changed",
+            object_type="document",
+            object_id=document.id,
+            detail={
+                "document_role": role.value,
+                "previous_document_role": previous.value,
+                "note": note,
+            },
+            created_at=utcnow(),
+        )
+    )
+    return previous
+
+
 async def update_corpus_version(session: AsyncSession, instance: Instance) -> None:
     docs = (
         await session.execute(
@@ -653,6 +710,7 @@ async def update_corpus_version(session: AsyncSession, instance: Instance) -> No
                 Document.version,
                 Document.content_hash,
                 Document.source_quality,
+                Document.document_role,
             ).where(Document.deleted.is_(False), Document.state == "indexed")
         )
     ).all()
@@ -1049,6 +1107,8 @@ def review_queue_statement(filters: ReviewQueueFilters) -> Select[Document]:
                 422, "invalid_source_quality", "The source quality must be A, B, C or D."
             )
         statement = statement.where(Document.source_quality == grade)
+    if filters.document_role:
+        statement = statement.where(Document.document_role == filters.document_role.value)
     if filters.publisher:
         statement = statement.where(Document.publisher.ilike(f"%{filters.publisher.strip()}%"))
     if filters.language:
@@ -1718,6 +1778,84 @@ async def withdraw_document_record(
         )
     )
     return counts
+
+
+async def reopen_document(
+    session: AsyncSession,
+    *,
+    document: Document,
+    actor_id: str,
+) -> None:
+    """Return a withdrawn document to the unapproved review queue.
+
+    The stored content and versions stay; only the approval outcome is cleared. The caller
+    commits. Existing results and the withdrawal tombstone stay as they are.
+    """
+    previous_state = document.state
+    previous_approved_at = document.approved_at
+    previous_approved_by = document.approved_by
+    document.state = "warning" if document.warnings else "ready"
+    document.approved_at = None
+    document.approved_by = None
+    document.approval_method = None
+    document.updated_at = utcnow()
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action="document_reopened",
+            object_type="document",
+            object_id=document.id,
+            detail={
+                "previous_state": previous_state,
+                "state": document.state,
+                "previous_approved_at": previous_approved_at.isoformat()
+                if previous_approved_at is not None
+                else None,
+                "previous_approved_by": previous_approved_by,
+            },
+            created_at=utcnow(),
+        )
+    )
+
+
+async def purge_withdrawn_document(
+    session: AsyncSession,
+    *,
+    document: Document,
+    actor_id: str,
+    reason: str | None = None,
+) -> None:
+    """Permanently remove a withdrawn document and its content.
+
+    The audit row and the federation change log stay: the log has no FK any more so a
+    peer that has not synced yet still learns the withdrawal. Stored reports are never
+    rewritten; their citations stay. The caller commits.
+    """
+    if document.state != "withdrawn":
+        raise AppError(
+            409, "invalid_state", "Only a withdrawn document can be deleted permanently."
+        )
+    await cancel_queued_index_jobs(session, document.id, reason="document_purged")
+    session.add(
+        AuditLog(
+            id=new_id("aud"),
+            actor_id=actor_id,
+            actor_type="user",
+            action="document_purged",
+            object_type="document",
+            object_id=document.id,
+            detail={
+                "previous_state": document.state,
+                "document_role": document.document_role,
+                "reason": reason,
+            },
+            created_at=utcnow(),
+        )
+    )
+    await session.delete(document)
+    await session.flush()
 
 
 async def reparse_document(

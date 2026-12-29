@@ -26,6 +26,7 @@ function document(
       language: 'en',
       redistribution: 'full_text',
       source_quality: 'B',
+      document_role: 'evidence',
       url: `https://example.org/${id}`,
       publication_date: null,
       license: null,

@@ -52,6 +52,13 @@ class Instance(Base):
         DateTime(timezone=True), nullable=True
     )
     gate_min_quality_updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # How a check treats documents with document_role=interpretation. NULL means the
+    # instance never saved the choice and resolves to context_only (the safe default).
+    interpretation_policy: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    interpretation_policy_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    interpretation_policy_updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The instance-wide direct indexing mode (PROTOCOL §8.5, D155). Off by default; an
     # administrator sets it explicitly and every change is audited. Four-eyes suspends it
     # at request time, so the stored value stays as set.
@@ -262,6 +269,11 @@ class Document(Base):
     dataset_id: Mapped[str | None] = mapped_column(String(300))
     source_quality: Mapped[str] = mapped_column(String(1), default="D")
     source_quality_basis: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Document-level role. approval/retrieval treat evidence and interpretation
+    # differently only when the instance interpretation_policy says so.
+    document_role: Mapped[str] = mapped_column(
+        String(20), default="evidence", server_default="evidence", nullable=False
+    )
     domain_tags: Mapped[list[str]] = mapped_column(JSONB, default=list)
     language: Mapped[str] = mapped_column(String(16), default="en")
     license: Mapped[str | None] = mapped_column(String(200))
@@ -456,6 +468,9 @@ class ClaimCache(Base):
     # The gate minimum the cached result was computed with; a lookup only reuses entries
     # written under the current value (D145).
     gate_min_quality: Mapped[str] = mapped_column(String(1), nullable=False, server_default="B")
+    interpretation_policy: Mapped[str] = mapped_column(
+        String(30), nullable=False, server_default="context_only", default="context_only"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -736,11 +751,16 @@ class DocumentChange(Base):
     __tablename__ = "document_changes"
 
     seq: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(
-        ForeignKey("documents.id", ondelete="CASCADE"), index=True
-    )
+    # Deliberately not a FK: the change log must survive the hard delete of a withdrawn
+    # document, otherwise a peer that has not synced yet would never learn the tombstone.
+    document_id: Mapped[str] = mapped_column(String(64), index=True)
     version: Mapped[int] = mapped_column(Integer)
     state: Mapped[str] = mapped_column(String(30))
+    # The export role this change belongs to. A reclassification away from evidence
+    # writes a tombstone in the evidence scope so default peers withdraw their copy.
+    document_role: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="evidence", default="evidence"
+    )
     license: Mapped[str | None] = mapped_column(String(200))
     redistribution: Mapped[str] = mapped_column(String(40), default="metadata_only")
     # Lets a receiver skip the bundle fetch when the content cannot have changed.

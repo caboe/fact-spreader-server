@@ -157,6 +157,7 @@ class RawRetrievalService:
             publisher=document.publisher,
             publication_date=document.publication_date,
             source_quality=document.source_quality,
+            document_role=getattr(document, "document_role", "evidence"),
             language=document.language,
             url=document.url,
             license=document.license,
