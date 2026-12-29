@@ -906,7 +906,7 @@
     }
   }
 
-  async function refreshDetailAfterBulk(): Promise<void> {
+  async function refreshDetail(): Promise<void> {
     if (!detail) return;
     try {
       const fresh = await getDocument(detail.id);
@@ -925,7 +925,7 @@
 
   /** Refresh the detail and queue after a bulk action without clearing a new selection. */
   async function refreshAfterBulk(): Promise<void> {
-    await refreshDetailAfterBulk();
+    await refreshDetail();
     await loadQueue({ clearSelection: false });
   }
 
@@ -1039,6 +1039,8 @@
       await loadQueue();
     } catch (cause) {
       fail(cause);
+      await refreshDetail();
+      await loadQueue({ clearSelection: false });
     } finally {
       busy = '';
     }
@@ -1064,12 +1066,14 @@
       await loadQueue();
     } catch (cause) {
       fail(cause);
+      await refreshDetail();
+      await loadQueue({ clearSelection: false });
     } finally {
       busy = '';
     }
   }
 
-  async function changeRole(role: DocumentRole): Promise<void> {
+  async function changeRole(role: DocumentRole, selectEl?: HTMLSelectElement): Promise<void> {
     if (!detail) return;
     busy = 'role';
     try {
@@ -1079,7 +1083,11 @@
       await loadQueue();
     } catch (cause) {
       fail(cause);
-      await loadQueue();
+      await refreshDetail();
+      await loadQueue({ clearSelection: false });
+      // Svelte leaves an uncontrolled DOM selection alone when the value expression
+      // is unchanged, so reset the select explicitly to the stored role.
+      if (selectEl && detail) selectEl.value = detail.document_role;
     } finally {
       busy = '';
     }
@@ -1866,7 +1874,8 @@
                       class="control"
                       value={detail.document_role}
                       aria-label={tr('editorial.document_role')}
-                      onchange={(event) => changeRole(event.currentTarget.value as DocumentRole)}
+                      onchange={(event) =>
+                        changeRole(event.currentTarget.value as DocumentRole, event.currentTarget)}
                       disabled={busy === 'role'}
                     >
                       <option value="evidence">{tr('editorial.role_evidence')}</option>

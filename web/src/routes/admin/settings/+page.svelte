@@ -48,6 +48,7 @@
   let interpPolicy = $state<InterpretationPolicyState | null>(null);
   let interpAsEvidence = $state(false);
   let interpBaseline = $state(false);
+  let interpNote = $state('');
   // The note is never returned by GET, so the baseline after a load is always empty.
   let gateBaseline = $state<{ min_quality: SourceGrade; note: string }>({
     min_quality: 'B',
@@ -108,6 +109,7 @@
       interpPolicy = interpPolicyState;
       interpAsEvidence = interpPolicyState.policy === 'evidence';
       interpBaseline = interpAsEvidence;
+      interpNote = '';
       directIndexNote = '';
       directIndexBaseline = directIndexPolicy.enabled;
       backup = backupStatus;
@@ -159,6 +161,7 @@
       if (interpChanged)
         interpPolicy = await setInterpretationPolicy(
           interpAsEvidence ? 'evidence' : 'context_only',
+          interpNote.trim() || undefined,
         );
       if (directIndexChanged) {
         directIndex = await setDirectIndex(
@@ -253,6 +256,11 @@
     {#if interpAsEvidence}
       <p class="warn" role="status">{tr('admin.interpretations_warning')}</p>
     {/if}
+    <label class="block">
+      <span>{tr('admin.gate_note')}</span>
+      <input type="text" bind:value={interpNote} />
+    </label>
+    <p class="hint">{tr('admin.gate_note_hint')}</p>
     {#if interpPolicy?.updated_at}
       <p class="hint">
         {tr('admin.gate_source', {

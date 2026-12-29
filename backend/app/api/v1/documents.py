@@ -1062,11 +1062,12 @@ async def submit_batch(
                 (value.filename or "upload", data, value.content_type or "application/octet-stream")
             )
     sidecar_overrides: dict[str, DocumentMetadata] = {}
+    sidecar_errors: dict[str, str] = {}
     metadata_file = form.get("metadata_file")
     if isinstance(metadata_file, UploadFile):
         sidecar_data = await metadata_file.read()
         await metadata_file.close()
-        sidecar_overrides = parse_metadata_sidecar(
+        sidecar_overrides, sidecar_errors = parse_metadata_sidecar(
             sidecar_data, metadata_file.filename or "metadata.csv"
         )
     body.overrides = {**body.overrides, **sidecar_overrides}
@@ -1217,6 +1218,13 @@ async def submit_batch(
                 raw_media_type=media,
             )
             continue
+        sidecar_error = sidecar_errors.get(filename)
+        if sidecar_error is not None:
+            # The sidecar row was dropped; the file's stored role/metadata falls back to
+            # batch defaults. Surface that on the file and keep direct indexing from
+            # approving metadata an editor never confirmed (warning not in allowlist).
+            warnings.append(DocumentWarning(code="metadata_sidecar_invalid", message=sidecar_error))
+            document.warnings = [item.model_dump(mode="json") for item in warnings]
         await _maybe_approve_directly(
             session,
             document=document,

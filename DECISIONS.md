@@ -3707,3 +3707,19 @@ deleted documents, `downgrade()` failed on `create_foreign_key`.
 
 **Rejected:** a separate refusal-tombstone table for purged imports; aborting downgrade
 with instructions instead of removing unreferenced change rows.
+
+## D178 — Invalid metadata sidecar rows warn per file and block direct indexing
+
+**What:** `parse_metadata_sidecar` returns overrides and per-filename validation errors.
+CSV and JSON `document_role` values are case-normalised. A file whose sidecar row failed
+validation is created from its batch/override metadata plus a
+`metadata_sidecar_invalid` document warning, and is never direct-indexed (the warning is
+outside `DIRECT_INDEX_WARNING_ALLOWLIST`).
+
+**Why:** Silently dropping a row with an unrecognised role (such as `Interpretation` before
+normalisation) made the file fall back to `evidence` and could direct-index it as
+gate-effective evidence. Rejecting the whole batch upload with `422` would let one typo
+discard dozens of valid files.
+
+**Rejected:** failing the entire batch with `422`; applying the other fields of a
+sidecar row whose role is invalid (partial rows invite half-edited metadata).

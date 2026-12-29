@@ -146,7 +146,7 @@
   }
 
   async function submitText(): Promise<void> {
-    if (!text.trim()) return;
+    if (!text.trim() || textBusy) return;
     textBusy = true;
     error = '';
     textNotice = '';
@@ -602,7 +602,18 @@
       </label>
       <label class="field">
         <span>{tr('batch.text_title')}</span>
-        <input type="text" bind:value={textTitle} />
+        <input
+          type="text"
+          bind:value={textTitle}
+          onkeydown={(event) => {
+            // Inside the batch form an Enter press would otherwise submit the batch
+            // instead of the text entry.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void submitText();
+            }
+          }}
+        />
       </label>
       <button
         type="button"

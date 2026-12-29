@@ -29,14 +29,20 @@ them, and the review workspace takes the right side.
 Every document has a role: **Evidence** (the default) or **Interpretation**. The
 submitter chooses it on the **Submit documents** page (or in the API metadata or a CSV
 sidecar) and the editor can confirm or change it at approval or later in the document
-panel. A role change is audited.
+panel. A role change is audited. In a CSV or JSON metadata sidecar the role value is
+case-insensitive (`Interpretation` works). If a sidecar row is invalid and cannot be
+used, its file is uploaded without those sidecar fields, carries a metadata-sidecar
+warning (`metadata_sidecar_invalid`) and is kept out of direct indexing so an editor
+reviews it.
 
 The role is not a source grade. Interpretation means a short interpretive reading, not
 a false statement. Under the default **Interpretations in checks** setting (Admin →
 Settings) an interpretation is context only and never counts toward a gate, verdict or
 contradiction. With the switch on, an interpretation source can carry a verdict without
-the usual source-grade floor. The setting affects new checks; it does not rewrite stored
-results. Evidence items from an interpretation are labelled in the report.
+the usual source-grade floor. You can enter an optional **Note** on Admin → Settings with
+the change; it is stored in the audit log with who changed the setting and when. The
+setting affects new checks; it does not rewrite stored results. Evidence items from an
+interpretation are labelled in the report.
 
 ## What the queue shows
 
@@ -60,6 +66,7 @@ The filters narrow the list:
 | **Publisher** | free text |
 | **Language** | en, de, fr or es |
 | **Origin** | `Local and imported`, `Local only` or `Imported only` |
+| **Document role** | `Any` (the default), `Evidence` or `Interpretation` |
 
 Below 640 px the filter panel is collapsed behind the **Search and filters** toggle; from
 640 px it is always visible, and from 1024 px it is the left rail of the page. **Reset**

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+
 Documents gain a role, **evidence** or **interpretation**. The role is set at submission
 (the submit page has a plain-text field again), confirmed or changed by an editor and
 shown wherever evidence is labelled. An admin switch chooses whether interpretations are
@@ -25,8 +26,25 @@ permanently deleted.
 - Per-request `include_interpretations` on the federation manifest, change feed and
   document bundle; it defaults to false.
 - `POST /v1/documents/{id}/reopen` returns a withdrawn document to the review queue;
-  `POST /v1/documents/{id}/purge` permanently deletes a withdrawn document and its
-  stored content while keeping audit rows, stored report citations and export tombstones.
+  `POST /v1/documents/{id}/purge` permanently deletes a locally owned withdrawn document
+  and its stored content while keeping audit rows, stored report citations and export
+  tombstones. Imported documents cannot be purged; they stay withdrawn.
+- Optional `include_interpretations` query parameter on
+  `POST /api/federation/peers/{id}/sync` for one manual sync run (never stored on the peer).
+- Optional audit note field for the interpretation policy switch on Admin → Settings.
+
+### Fixed
+
+- Purging a document while its index job waited on LightRAG removes the inserted source
+  and fails the job with `document_purged` instead of leaving chunks in the corpus.
+- Federation syncs with `include_interpretations` fetch interpretation bundles and
+  restore peer-withdrawn copies on role changes, including `interpretation` back to
+  `evidence` on default peers.
+- CSV sidecar `document_role` values are case-normalised; invalid sidecar rows add a
+  `metadata_sidecar_invalid` file warning and prevent direct indexing of that file.
+- Report evidence from withdrawn or purged documents is badged **Withdrawn** in the UI.
+- Migration `b3e7f1c9d2a4` downgrades cleanly after a purge; failed reopen/purge/role
+  actions refresh the editorial detail; Enter in the text-title field submits the text.
 
 ### Upgrade notes
 

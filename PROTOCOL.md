@@ -412,10 +412,14 @@ All objects below are JSON. Optional omitted fields are `null` unless stated.
   "approved_at": "2025-01-09T17:00:00Z",
   "indexed_at": "2025-01-09T17:04:12Z",
   "validation": null,
-  "figure": null
+  "figure": null,
+  "withdrawn": false
 }
 ```
 
+- `withdrawn` is `true` when a loaded report's evidence document is currently
+  `withdrawn` or has been permanently purged (§8.5, §8.9); it defaults to `false` for
+  new results. Stored verdicts, passages and citations are never rewritten.
 - `source_quality_basis.source`: `document_override`, `local_list`, `shipped_list`,
   `default_unknown`, `peer_declared` (v2).
 - `document_role`: `evidence` (the default for every document created before the field
@@ -514,6 +518,7 @@ result relying on an unchecked description carries `relies_on_figure_description
     "required": 1,
     "independent_sources": 3,
     "min_quality": "B",
+    "interpretation_policy": "context_only",
     "downgraded": false,
     "reason": null
   },
@@ -550,7 +555,7 @@ result relying on an unchecked description carries `relies_on_figure_description
   `audit_incomplete`, `translation_unavailable`, `other`.
 - `gate.reason`: `null`, `no_qualifying_source`, `source_below_min_quality`,
   `missing_context_unsupported`, `audit_incomplete`, `stale_evidence`,
-  `quote_context_unavailable`.
+  `quote_context_unavailable`, `interpretation_context_only`.
 - `evidence_links` may contain two entries with the same `evidence_id` when their stances
   differ (one `supports`, one `refutes`) for a `partially_false` statement; links are
   unique per `(evidence_id, stance)`.
@@ -881,9 +886,9 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `federation_excerpt_fallback` (v2), `federation_version_conflict` (v2),
 `federation_no_content` (v2), `federation_content_mismatch` (v2),
 `federation_content_too_large` (v2), `federation_auto_refused` (v2),
-`summary_unavailable` (v2).
-
-`interpretation_context_only`.
+`summary_unavailable` (v2), `interpretation_context_only`,
+`metadata_sidecar_invalid` (the file's metadata sidecar row failed validation and was
+not applied; direct indexing is skipped for that file).
 Unknown warning codes must be ignored by clients.
 
 ### 3.13 `ResearchResponse`
@@ -1698,8 +1703,8 @@ not re-index content and does not rewrite stored results.
   `approval_mode = auto` (§17.6). It removes the
   document, its versions, stored raw bytes, passages and cached federation summaries. The
   audit row `document_purged` remains, and the export change log is not FK-bound any more
-  so its tombstones survive. Stored past reports keep their citations and text; §7
-  marks those evidence items `withdrawn`. `DELETE /v1/documents/{id}` stays the
+  so its tombstones survive. Stored past reports keep their citations and text; §8.9
+  marks those evidence items `withdrawn` (`provenance.withdrawn = true` in the API). `DELETE /v1/documents/{id}` stays the
   soft delete for submissions that never entered the corpus.
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
   the editor must explicitly confirm the metadata is correct.
@@ -1909,6 +1914,12 @@ Response `202`:
 - Every file is a document; one failure does not fail the batch. Duplicates are detected
   within the batch and against the corpus. A ZIP that needed sanitising gets the warning
   `zip_sanitized`.
+- Sidecar `document_role` values are case-normalised (`Interpretation` and
+  `interpretation` both map to `interpretation`). A sidecar row that still fails
+  validation is skipped for that filename only, and the file receives the warning
+  `metadata_sidecar_invalid` with the validation detail. Because `metadata_sidecar_invalid`
+  is outside the direct-index warning allowlist, that file is never direct-indexed from
+  fallback metadata and stays in the editorial review queue.
 - Each `files` entry is
   `{"document_id", "filename", "state", "warnings", "duplicate_of", "direct_indexed"}`.
   For a `duplicate` file `duplicate_of` names the document that already holds the content,

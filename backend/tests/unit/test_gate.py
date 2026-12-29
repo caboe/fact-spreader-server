@@ -250,7 +250,8 @@ def test_an_admitted_interpretation_satisfies_the_gate_without_its_source_grade(
     assert decision.verdict is Verdict.TRUE
     assert decision.gate.independent_sources == 1
     assert decision.gate.interpretation_policy is InterpretationPolicy.EVIDENCE
-    assert not any(w.code == "interpretation_context_only" for w in decision.warnings)
+    assert decision.gate.reason is None
+    assert not decision.gate.downgraded
 
 
 def test_the_switch_does_not_admit_a_low_grade_evidence_document() -> None:
@@ -531,3 +532,65 @@ def test_a_d_graded_refutation_yields_contested_only_at_a_d_minimum() -> None:
     assert at_d.contradiction is not None
     assert at_d.contradiction.supporting_evidence == ["E1"]
     assert at_d.contradiction.refuting_evidence == ["E2"]
+
+
+def test_missing_context_needs_a_qualifying_source_under_context_only_only() -> None:
+    """A missing-context item citing only an interpretation fails context_only, passes evidence."""
+    evidence = {
+        "E1": make_evidence("E1", quality="A"),
+        "E2": make_evidence("E2", quality="D", role=DocumentRole.INTERPRETATION),
+    }
+    prop = proposal(
+        Verdict.TRUE_BUT_MISLEADING,
+        links=[("E1", "supports"), ("E2", "supports")],
+        missing=[("Age group is not stated.", ["E2"])],
+    )
+    context_only = gate_statement(
+        prop,
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(interpretation_policy=InterpretationPolicy.CONTEXT_ONLY),
+    )
+    assert context_only.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert context_only.gate.reason == "missing_context_unsupported"
+    assert context_only.gate.independent_sources == 1
+
+    admitted = gate_statement(
+        prop,
+        evidence_by_id=evidence,
+        time_scope_start=None,
+        time_scope_end=None,
+        config=GateConfig(interpretation_policy=InterpretationPolicy.EVIDENCE),
+    )
+    assert admitted.verdict is Verdict.TRUE_BUT_MISLEADING
+    assert not admitted.gate.downgraded
+    assert admitted.gate.reason is None
+    assert admitted.gate.independent_sources == 2
+
+
+def test_the_runner_warning_helper_emits_only_for_interpretations_in_context_only() -> None:
+    """The runner's warning function is non-vacuous across policy and role combinations."""
+    from app.pipeline.runner import interpretation_context_warning
+
+    prop = proposal(Verdict.TRUE, links=[("E1", "supports")])
+    evidence = {
+        "E1": make_evidence("E1", quality="A"),
+        "I1": make_evidence("I1", quality="A", role=DocumentRole.INTERPRETATION),
+    }
+    warning = interpretation_context_warning(
+        prop,
+        evidence,
+        InterpretationPolicy.CONTEXT_ONLY,
+    )
+    # Proposal links only E1 (evidence role): no interpretation link was proposed.
+    assert warning is None
+
+    interp_prop = proposal(Verdict.TRUE, links=[("E1", "supports"), ("I1", "supports")])
+    emitted = interpretation_context_warning(
+        interp_prop, evidence, InterpretationPolicy.CONTEXT_ONLY
+    )
+    assert emitted is not None and emitted.code == "interpretation_context_only"
+    assert (
+        interpretation_context_warning(interp_prop, evidence, InterpretationPolicy.EVIDENCE) is None
+    )

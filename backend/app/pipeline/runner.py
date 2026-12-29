@@ -494,18 +494,10 @@ class CheckPipeline:
                 ),
             )
             statement_warnings = list(decision_gate.warnings)
-            if self.interpretation_policy is InterpretationPolicy.CONTEXT_ONLY and any(
-                link.id in pool.by_id
-                and pool.by_id[link.id].provenance.document_role is DocumentRole.INTERPRETATION
-                for link in proposal.links
-            ):
-                context_warning = WarningInfo(
-                    code="interpretation_context_only",
-                    message=(
-                        "Interpretation sources were retrieved as context only and did not "
-                        "count toward the gate."
-                    ),
-                )
+            context_warning = interpretation_context_warning(
+                proposal, pool.by_id, self.interpretation_policy
+            )
+            if context_warning is not None:
                 statement_warnings.append(context_warning)
                 decision_gate.warnings.append(context_warning)
             for code in proposal.warnings:
@@ -1044,6 +1036,33 @@ def _cited_evidence_ids(statements: list[Statement]) -> list[str]:
                     if evidence_id not in seen:
                         seen.append(evidence_id)
     return seen
+
+
+def interpretation_context_warning(
+    proposal: VerificationProposal,
+    evidence_by_id: dict[str, Evidence],
+    policy: InterpretationPolicy,
+) -> WarningInfo | None:
+    """Warn when an interpretation link was proposed under the context-only policy.
+
+    The gate itself never emits this warning (``gate.reason`` carries the downgrade
+    reason); the runner attaches it to the statement and result warning lists.
+    """
+    if policy is not InterpretationPolicy.CONTEXT_ONLY:
+        return None
+    if not any(
+        link.id in evidence_by_id
+        and evidence_by_id[link.id].provenance.document_role is DocumentRole.INTERPRETATION
+        for link in proposal.links
+    ):
+        return None
+    return WarningInfo(
+        code="interpretation_context_only",
+        message=(
+            "Interpretation sources were retrieved as context only and did not "
+            "count toward the gate."
+        ),
+    )
 
 
 def _dedupe_warnings(warnings: list[WarningInfo]) -> list[WarningInfo]:
