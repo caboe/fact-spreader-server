@@ -12146,6 +12146,7 @@
     },
     "/api/federation/peers/{peer_id}/sync": {
       "post": {
+        "description": "Enqueue an immediate pull. ``include_interpretations`` applies to this run only.",
         "operationId": "sync_peer_api_federation_peers__peer_id__sync_post",
         "parameters": [
           {
@@ -12155,6 +12156,16 @@
             "schema": {
               "title": "Peer Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_interpretations",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Interpretations",
+              "type": "boolean"
             }
           }
         ],

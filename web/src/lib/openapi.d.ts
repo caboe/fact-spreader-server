@@ -232,7 +232,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sync Peer */
+        /**
+         * Sync Peer
+         * @description Enqueue an immediate pull. ``include_interpretations`` applies to this run only.
+         */
         post: operations["sync_peer_api_federation_peers__peer_id__sync_post"];
         delete?: never;
         options?: never;
@@ -7652,7 +7655,9 @@ export interface operations {
     };
     sync_peer_api_federation_peers__peer_id__sync_post: {
         parameters: {
-            query?: never;
+            query?: {
+                include_interpretations?: boolean;
+            };
             header?: never;
             path: {
                 peer_id: string;

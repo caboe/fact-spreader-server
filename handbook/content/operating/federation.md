@@ -145,8 +145,16 @@ confirm the new fingerprint, remove the registration and register the peer again
 registration starts a fresh walk; imported documents are matched by origin, so nothing is
 duplicated.
 
-**Sync now** queues an immediate sync. Otherwise the worker syncs every 15 minutes
-(`FEDERATION_SYNC_INTERVAL_MINUTES`). A failing peer shows its last error and a consecutive
+**Sync now** queues an immediate sync, and the worker otherwise syncs every 15 minutes
+(`FEDERATION_SYNC_INTERVAL_MINUTES`). Both pull evidence documents only. An operator who
+wants interpretation documents for one run can call
+`POST /api/federation/peers/{id}/sync?include_interpretations=true` (or pass
+`include_interpretations=True` to `enqueue_sync`): the job then requests and fetches
+interpretations from that peer too. This flag applies to that run only and is never
+stored on the peer. Starting from the current cursor, interpretation changes skipped
+earlier are not replayed (§17.4 of the protocol); a document that was withdrawn on your
+instance by the peer's evidence-to-interpretation role change returns to the local review
+queue when the following interpretation change is pulled. A failing peer shows its last error and a consecutive
 failure count; the imported documents already held are unaffected. If fetching one bundle
 fails with a temporary error, that document stays before the cursor and the next sync
 retries it; a document is not lost because the peer answered `503` once. After five consecutive

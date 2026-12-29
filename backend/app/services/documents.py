@@ -943,16 +943,23 @@ async def run_document_index_job(
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-    ).scalar_one()
-    lost = index_job_lost_approval_reason(
-        deleted=document.deleted,
-        state=document.state,
-        document_version=document.version,
-        job_version=job_version,
-    )
-    current = await latest_version(session, document)
-    if current is None or current.content_hash != document.content_hash:
-        lost = lost or "document_content_changed"
+    ).scalar_one_or_none()
+    lost: str | None
+    if document is None:
+        # A purge deleted the row while the LightRAG track was still running. The
+        # withdrawal's LightRAG delete may have run before the insert landed, so this
+        # job must remove its own source before failing (hard invariant 5).
+        lost = "document_purged"
+    else:
+        lost = index_job_lost_approval_reason(
+            deleted=document.deleted,
+            state=document.state,
+            document_version=document.version,
+            job_version=job_version,
+        )
+        current = await latest_version(session, document)
+        if current is None or current.content_hash != document.content_hash:
+            lost = lost or "document_content_changed"
     if lost is not None:
         try:
             await lightrag.delete_by_file_source([file_source])
@@ -973,15 +980,18 @@ async def run_document_index_job(
                 f"The stale LightRAG source {file_source} could not be removed.",
                 retryable=False,
             )
-        _abort_index_job(
-            code=lost,
-            detail=_index_job_abort_detail(
+        detail = (
+            "The document was permanently deleted while its index job was running."
+            if document is None
+            else _index_job_abort_detail(
                 code=lost,
                 state=document.state,
                 document_version=document.version,
                 job_version=job_version,
-            ),
+            )
         )
+        _abort_index_job(code=lost, detail=detail)
+    assert document is not None
     document.state = "indexed"
     document.updated_at = utcnow()
     instance = (await session.execute(select(Instance).limit(1))).scalar_one_or_none()

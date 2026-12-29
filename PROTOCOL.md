@@ -2745,7 +2745,7 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 
 `trust_cap` accepts `A`, `B`, `C` or `D`; `approval_mode` accepts `review` or `auto`.
 | `POST /api/federation/peers/{id}/verify` | – | re-fetches the instance document and applies the identity rules of §17.2 |
-| `POST /api/federation/peers/{id}/sync` | – | enqueues an immediate sync job |
+| `POST /api/federation/peers/{id}/sync` | – (query `include_interpretations`, boolean, default `false`) | enqueues an immediate sync job |
 | `DELETE /api/federation/peers/{id}?reason=…` | – | removes the registration; imported documents stay |
 | `GET /api/federation/keys` | – | the instance's published signing keys with fingerprints |
 | `POST /api/federation/keys/rotate` | – | creates a new active key and retires the previous one after 24 h; audited |
@@ -2768,7 +2768,14 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 ### 17.6 Import and approval
 
 A sync job (new `kind: "federation_sync"` on the existing job queue) walks one peer's change
-feed and fetches each changed bundle. It is idempotent, resumes from the stored cursor, and
+feed and fetches each changed bundle. Scheduled syncs exclude interpretation documents;
+a manual sync with `?include_interpretations=true` carries that flag in its job payload
+and applies it to both `changes` and bundle fetches for that run only. The flag is never
+stored on the peer: the peer's scope changes only when an operator explicitly passes the
+flag. A request that coalesces into a queued job widens that queued job to include
+interpretations; a request that coalesces into an already running job keeps the running
+job's scope. Interpretation change rows are subject to the cursor rule of §17.4. It is
+idempotent, resumes from the stored cursor, and
 records `last_sync_at`, `last_cursor`, `last_error` and a consecutive-failure count. At most
 one sync job runs per peer at a time; a second request coalesces into the running job. The
 job re-reads the peer status before each page and each change and stops with

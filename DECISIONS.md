@@ -3667,3 +3667,26 @@ consistent before content is irrevocably removed.
 
 **Rejected:** delete directly from approved; cascade the change log and lose a pending
 tombstone; rewrite past result evidence.
+
+## D176 — Interpretation sync is a per-run job parameter, and a role change restores its copy
+
+**What:** manual peer sync accepts `include_interpretations` (query parameter, default
+`false`) and carries it in the job payload through `SyncContext` to `changes` and
+`document` fetches. It is never stored on `FederationPeer`. Coalescing into a queued job
+widens that job's flag; coalescing into a running job keeps the running job's scope. A
+document withdrawn locally by `notes == "peer_withdrawal"` returns to the local review
+queue on a following non-deleted change in a corpus state (`indexed`, `approved`) even
+when the change state is not `approved`, because role-change change rows carry the
+current document state. A running index job whose document row was purged during the
+LightRAG wait removes its source with `delete_by_file_source` and fails with
+`document_purged` instead of crashing on `NoResultFound`.
+
+**Why:** Code review of `feat/add-interpretations` found that interpretations could never
+be pulled through sync and that the role-change tombstone left the local copy withdrawn
+even when interpretation changes were pulled. Purging mid-index also left orphaned chunks
+in LightRAG, violating invariant 5. Only a peer's own withdrawal (not a local editor's
+rejection or withdrawal) is requeued by the peer's next live change, so local editorial
+decisions keep FED-9 protection.
+
+**Rejected:** a stored per-peer flag (rejected by D174); requeuing locally rejected
+documents on `indexed` changes; blocking purge while an index job is running.

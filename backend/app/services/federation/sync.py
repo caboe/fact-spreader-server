@@ -81,6 +81,7 @@ class SyncContext:
     lightrag: LightRAGClient | None
     publishers: PublisherRegistry
     methodology: Methodology
+    include_interpretations: bool = False
 
 
 @dataclass(frozen=True)
@@ -847,7 +848,7 @@ async def _same_version(
             ),
         )
         return False
-    if document.state in LOCAL_REFUSED_STATES and str(change.get("state")) == "approved":
+    if document.state in LOCAL_REFUSED_STATES and _change_restores_withdrawn(change, document):
         locally_refused = True
         document.state = "ready" if stored_markdown is not None else "received"
         document.approved_by = None
@@ -982,6 +983,25 @@ async def _upgrade(
     return True
 
 
+def _change_restores_withdrawn(change: dict[str, Any], document: Document) -> bool:
+    """Whether a non-deleted change may return a locally refused document to the queue.
+
+    A locally rejected or withdrawn document returns only when the peer reports
+    ``approved`` (PROTOCOL §17.6 step 2). A copy withdrawn by the peer's own tombstone
+    (``notes == "peer_withdrawal"``) also returns on the live change that follows a
+    role-change tombstone, because that row carries the document's current state
+    (``indexed``), not ``approved``.
+    """
+    state = str(change.get("state") or "")
+    if state == "approved":
+        return True
+    return (
+        document.state == "withdrawn"
+        and document.notes == "peer_withdrawal"
+        and state in CORPUS_STATES
+    )
+
+
 async def _apply_change(ctx: SyncContext, change: Any) -> bool:
     document_id = _origin_document_id(change.get("document_id"))
     version = _change_version(change.get("version"))
@@ -1030,7 +1050,9 @@ async def _apply_change(ctx: SyncContext, change: Any) -> bool:
             # The change row proves the content is unchanged: apply the licence and the
             # (possibly narrower) redistribution without fetching a bundle.
             existing.updated_at = utcnow()
-            if existing.state in LOCAL_REFUSED_STATES and str(change.get("state")) == "approved":
+            if existing.state in LOCAL_REFUSED_STATES and _change_restores_withdrawn(
+                change, existing
+            ):
                 current = await latest_version(ctx.session, existing)
                 existing.state = "ready" if current is not None else "received"
                 existing.approved_by = None
@@ -1049,7 +1071,11 @@ async def _apply_change(ctx: SyncContext, change: Any) -> bool:
             return False
 
     try:
-        bundle = await ctx.client.document(ctx.peer, document_id)
+        bundle = await ctx.client.document(
+            ctx.peer,
+            document_id,
+            include_interpretations=ctx.include_interpretations,
+        )
     except FederationClientError as exc:
         if exc.status == 410 and existing is not None and existing.state != "withdrawn":
             if existing.state in CORPUS_STATES and ctx.lightrag is None:
@@ -1152,6 +1178,7 @@ async def run_federation_sync_job(
     if key_row is None:
         key_row = await ensure_instance_key(session, settings)
         await session.flush()
+    include_interpretations = bool((job.payload or {}).get("include_interpretations", False))
     ctx = SyncContext(
         session=session,
         peer=peer,
@@ -1163,6 +1190,7 @@ async def run_federation_sync_job(
         publishers=publishers or PublisherRegistry.from_path(settings.publisher_list_path),
         methodology=methodology
         or Methodology.load(settings.checklist_dir, settings.pattern_list_path),
+        include_interpretations=include_interpretations,
     )
     imported = 0
     try:
@@ -1170,7 +1198,10 @@ async def run_federation_sync_job(
             await _ensure_peer_active(session, peer)
             request_cursor = peer.last_cursor
             page = await ctx.client.changes(
-                peer, cursor=request_cursor, limit=settings.federation_page_size
+                peer,
+                cursor=request_cursor,
+                limit=settings.federation_page_size,
+                include_interpretations=ctx.include_interpretations,
             )
             data = page.get("data")
             if not isinstance(data, list):
@@ -1226,9 +1257,18 @@ async def _record_failure(session: AsyncSession, *, peer_id: str, error: Excepti
 
 
 async def enqueue_sync(
-    session: AsyncSession, *, peer: FederationPeer, user_id: str | None = None
+    session: AsyncSession,
+    *,
+    peer: FederationPeer,
+    user_id: str | None = None,
+    include_interpretations: bool = False,
 ) -> JobRow:
-    """Enqueue one sync job per peer; a running job coalesces the request."""
+    """Enqueue one sync job per peer; a running job coalesces the request.
+
+    ``include_interpretations`` applies to this run only and is never stored on the
+    peer (D174). A queued job that has not started yet can be widened so an explicit
+    interpretation sync is not silently swallowed by coalescing.
+    """
     existing = (
         await session.execute(
             select(JobRow)
@@ -1242,12 +1282,22 @@ async def enqueue_sync(
         )
     ).scalar_one_or_none()
     if existing is not None:
+        if (
+            include_interpretations
+            and existing.state == "queued"
+            and not (existing.payload or {}).get("include_interpretations", False)
+        ):
+            existing.payload = {**(existing.payload or {}), "include_interpretations": True}
+            await session.flush()
         return existing
+    payload: dict[str, Any] = {"peer_id": peer.id}
+    if include_interpretations:
+        payload["include_interpretations"] = True
     job = JobRow(
         id=new_id("job"),
         kind="federation_sync",
         state="queued",
-        payload={"peer_id": peer.id},
+        payload=payload,
         progress=0.0,
         user_id=user_id,
         created_at=utcnow(),
