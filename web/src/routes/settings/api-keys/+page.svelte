@@ -251,7 +251,7 @@
 
 <style>
   h1 {
-    margin-bottom: 0.35rem;
+    margin-bottom: var(--page-title-gap);
   }
   .hint {
     color: var(--fs-muted);

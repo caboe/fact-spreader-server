@@ -166,24 +166,28 @@ _FALLBACK_HEADINGS: dict[str, dict[str, str]] = {
         "missing": "What is missing",
         "unverifiable": "What is not verifiable",
         "evidence": "Evidence",
+        "interpretations": "Interpretation sources",
     },
     "de": {
         "true": "Was stimmt",
         "missing": "Was fehlt",
         "unverifiable": "Was nicht überprüfbar ist",
         "evidence": "Belege",
+        "interpretations": "Interpretationsquellen",
     },
     "fr": {
         "true": "Ce qui est vrai",
         "missing": "Ce qui manque",
         "unverifiable": "Ce qui n'est pas vérifiable",
         "evidence": "Preuves",
+        "interpretations": "Sources d'interprétation",
     },
     "es": {
         "true": "Lo que es cierto",
         "missing": "Lo que falta",
         "unverifiable": "Lo que no se puede verificar",
         "evidence": "Pruebas",
+        "interpretations": "Fuentes de interpretación",
     },
 }
 

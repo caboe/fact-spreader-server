@@ -19,6 +19,7 @@ from app.contracts.api import (
     FederationManifest,
     FederationManifestPolicy,
 )
+from app.contracts.enums import DocumentRole
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.models import Document, DocumentChange, Instance
@@ -47,17 +48,15 @@ async def manifest(
     request: Request,
     principal: SignedPeer,
     session: Annotated[AsyncSession, Depends(get_session)],
+    include_interpretations: bool = Query(default=False),
 ) -> FederationManifest:
     require_serve(principal)
     settings: Settings = request.app.state.settings
     instance = await _instance(session)
-    count = (
-        await session.execute(
-            select(func.count(Document.id)).where(
-                *exportable_statement(), Document.origin_document_id == Document.id
-            )
-        )
-    ).scalar_one()
+    conditions = [*exportable_statement(), Document.origin_document_id == Document.id]
+    if not include_interpretations:
+        conditions.append(Document.document_role == DocumentRole.EVIDENCE.value)
+    count = (await session.execute(select(func.count(Document.id)).where(*conditions))).scalar_one()
     return FederationManifest(
         instance_id=instance.id,
         protocol_version=FEDERATION_PROTOCOL_VERSION,
@@ -74,6 +73,7 @@ async def changes(
     session: Annotated[AsyncSession, Depends(get_session)],
     cursor: str | None = None,
     limit: int = Query(default=100, ge=1, le=200),
+    include_interpretations: bool = Query(default=False),
 ) -> FederationChangesPage:
     require_serve(principal)
     settings: Settings = request.app.state.settings
@@ -84,15 +84,13 @@ async def changes(
     head = (await session.execute(select(func.max(DocumentChange.seq)))).scalar_one_or_none()
     if position > int(head or 0):
         raise AppError(400, "invalid_cursor", "The change cursor is beyond the current head.")
-    rows = list(
-        (
-            await session.execute(
-                select(DocumentChange)
-                .where(DocumentChange.seq > position)
-                .order_by(DocumentChange.seq)
-                .limit(limit + 1)
-            )
+    changes_query = select(DocumentChange).where(DocumentChange.seq > position)
+    if not include_interpretations:
+        changes_query = changes_query.where(
+            DocumentChange.document_role == DocumentRole.EVIDENCE.value
         )
+    rows = list(
+        (await session.execute(changes_query.order_by(DocumentChange.seq).limit(limit + 1)))
         .scalars()
         .all()
     )
@@ -108,6 +106,7 @@ async def changes(
                 document_id=row.document_id,
                 version=row.version,
                 state=row.state,
+                document_role=DocumentRole(row.document_role),
                 license=row.license,
                 redistribution=row.redistribution,
                 content_hash=row.content_hash,
@@ -127,6 +126,7 @@ async def document_bundle(
     request: Request,
     principal: SignedPeer,
     session: Annotated[AsyncSession, Depends(get_session)],
+    include_interpretations: bool = Query(default=False),
 ) -> FederationBundle:
     require_serve(principal)
     document = await session.get(Document, document_id)
@@ -134,6 +134,8 @@ async def document_bundle(
         raise AppError(404, "not_found", "The document does not exist.")
     if document.deleted or document.state == "withdrawn":
         raise AppError(410, "document_withdrawn", "The document has been withdrawn.")
+    if not include_interpretations and document.document_role != DocumentRole.EVIDENCE.value:
+        raise AppError(404, "not_found", "The document does not exist.")
     version = await latest_version(session, document)
     instance = await _instance(session)
     return await build_bundle(

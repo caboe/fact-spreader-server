@@ -187,7 +187,8 @@
     gap: 1.25rem;
   }
   .card h1 {
-    margin: 0;
+    /* The card's 1.25rem grid gap adds the rest of --page-title-gap below the heading. */
+    margin: 0 0 calc(var(--page-title-gap) - 1.25rem);
     font-size: 1.6rem;
   }
   .card p {

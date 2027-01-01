@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.contracts.api import Evidence, Scope
-from app.contracts.enums import Verdict
+from app.contracts.enums import DocumentRole, InterpretationPolicy, Verdict
 from app.llm.aliases import FS_VERIFY
 from app.llm.client import LLMOutputError, StructuredLLM
 from app.llm.prompt_safety import neutralise_candidate_refs, neutralise_tags
@@ -24,7 +24,7 @@ from app.services.templates import no_matching_rationale
 
 logger = logging.getLogger(__name__)
 
-VERIFICATION_PROMPT_VERSION = "6"
+VERIFICATION_PROMPT_VERSION = "7"
 _LANGUAGE_NAMES = {
     "en": "English",
     "de": "German",
@@ -229,6 +229,7 @@ async def verify_statement(
     methodology: Methodology,
     staleness_days: int,
     user_id: str | None,
+    interpretation_policy: InterpretationPolicy = InterpretationPolicy.CONTEXT_ONLY,
 ) -> VerificationProposal:
     if not candidates:
         return VerificationProposal(
@@ -254,8 +255,21 @@ async def verify_statement(
     scope_json = json.dumps(
         statement_scope.model_dump(mode="json", by_alias=True), ensure_ascii=False
     )
+    if interpretation_policy is InterpretationPolicy.CONTEXT_ONLY:
+        policy_rule = (
+            "Some candidates carry Role: interpretation: they are the author's interpretation, "
+            "not factual findings. Under the instance's context-only policy they are context "
+            "only and never count toward the source gate or decide a verdict. Never propose a "
+            "truth-bearing verdict that relies only on interpretation candidates."
+        )
+    else:
+        policy_rule = (
+            "Some candidates carry Role: interpretation: they are the author's interpretation, "
+            "not a neutral factual finding. The instance policy admits them as evidence for "
+            "the gate and a verdict, but still link and describe them as interpretations."
+        )
     messages = [
-        {"role": "system", "content": _SYSTEM},
+        {"role": "system", "content": _SYSTEM + "\n\n" + policy_rule},
         {
             "role": "user",
             # The statement is data: escape its delimiter and candidate-like ids so it
@@ -290,10 +304,14 @@ async def verify_statement(
 
 def _format_candidate(candidate: Evidence) -> str:
     provenance = candidate.provenance
+    role = (
+        "interpretation" if provenance.document_role is DocumentRole.INTERPRETATION else "evidence"
+    )
     parts = [
         f"[{candidate.id}] {_candidate_text(provenance.publisher)} | "
         f"{provenance.publication_date or 'undated'} "
-        f"| quality {provenance.source_quality} | {_candidate_text(provenance.title)}",
+        f"| quality {provenance.source_quality} | role {role} | "
+        f"{_candidate_text(provenance.title)}",
         f"Passage: {_candidate_text(candidate.passage)}",
     ]
     if provenance.dataset_id:

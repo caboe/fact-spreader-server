@@ -349,7 +349,9 @@ async def sync_peer(
     request: Request,
     principal: Manager,
     session: Annotated[AsyncSession, Depends(get_session)],
+    include_interpretations: bool = Query(default=False),
 ) -> FederationSyncAccepted:
+    """Enqueue an immediate pull. ``include_interpretations`` applies to this run only."""
     peer = await _peer(session, peer_id)
     if not peer.pull:
         raise AppError(
@@ -359,7 +361,12 @@ async def sync_peer(
         )
     if peer.status == "blocked":
         raise AppError(409, "peer_blocked", "A blocked peer cannot be synced.")
-    job = await enqueue_sync(session, peer=peer, user_id=principal.user_id)
+    job = await enqueue_sync(
+        session,
+        peer=peer,
+        user_id=principal.user_id,
+        include_interpretations=include_interpretations,
+    )
     session.add(
         AuditLog(
             id=new_id("aud"),
@@ -368,7 +375,11 @@ async def sync_peer(
             action="federation_sync_requested",
             object_type="federation_peer",
             object_id=peer.id,
-            detail={"job_id": job.id, "job_state": job.state},
+            detail={
+                "job_id": job.id,
+                "job_state": job.state,
+                "include_interpretations": include_interpretations,
+            },
             created_at=utcnow(),
         )
     )

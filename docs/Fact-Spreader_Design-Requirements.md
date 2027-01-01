@@ -93,6 +93,7 @@ The filters and review area occupy the same grid row. The filter panel uses `ali
 | Page container from 1280 px | Padding 40 px 32 px 56 px, column gap 32 px |
 | Default mobile grid gap | 28 px |
 | Review grid gap | 24 px |
+| Space below the page's main heading (`h1`) | 24 px (`--page-title-gap`) on every page (added 2026-12-27 at the human's request, D171) |
 
 ### 3.2 Component Spacing
 

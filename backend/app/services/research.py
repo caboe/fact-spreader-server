@@ -81,6 +81,7 @@ class ResearchService:
                         publisher=doc.publisher,
                         publication_date=doc.publication_date,
                         source_quality=doc.source_quality,
+                        document_role=getattr(doc, "document_role", "evidence"),
                         language=doc.language,
                         url=doc.url,
                         license=doc.license,

@@ -266,28 +266,46 @@ async def finalise_batch(session: AsyncSession, batch: DocumentBatch) -> None:
     batch.updated_at = utcnow()
 
 
-def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMetadata]:
+def _sidecar_row_error(exc: ValueError | TypeError) -> str:
+    detail = " ".join(str(exc).split())[:260] or type(exc).__name__
+    return f"Metadata sidecar row was not applied: {detail}"[:450]
+
+
+def parse_metadata_sidecar(
+    data: bytes, filename: str
+) -> tuple[dict[str, DocumentMetadata], dict[str, str]]:
     """Parse a JSON or CSV sidecar keyed by uploaded filename.
 
-    Unknown or malformed rows are skipped; the batch still processes the files.
+    Returns ``(overrides, row_errors)``. A row that fails validation is skipped and
+    reported in ``row_errors`` by filename, so the caller can attach a per-file warning
+    (and keep direct indexing from approving metadata the editor never confirmed).
+    ``document_role`` is case-normalized before validation. The batch still processes
+    every file.
     """
     text = data.decode("utf-8", errors="replace")
     result: dict[str, DocumentMetadata] = {}
+    errors: dict[str, str] = {}
     try:
         if filename.lower().endswith(".json") or text.lstrip().startswith("{"):
             raw = json.loads(text)
             if not isinstance(raw, dict):
-                return {}
+                return {}, {}
             for key, value in raw.items():
                 if not isinstance(value, dict):
+                    errors[str(key)] = "Metadata sidecar entry must be an object."
+                    logger.warning("batch_metadata_sidecar_row_invalid")
                     continue
+                row_value = dict(value)
+                if isinstance(row_value.get("document_role"), str):
+                    row_value["document_role"] = row_value["document_role"].strip().lower()
                 try:
-                    result[str(key)] = DocumentMetadata.model_validate(value)
-                except (ValueError, TypeError):
+                    result[str(key)] = DocumentMetadata.model_validate(row_value)
+                except (ValueError, TypeError) as exc:
                     # One bad row (for example an invalid url) must not discard the rows
                     # after it (retest low finding).
+                    errors[str(key)] = _sidecar_row_error(exc)
                     logger.warning("batch_metadata_sidecar_row_invalid")
-            return result
+            return result, errors
         reader = csv.DictReader(io.StringIO(text))
         for row in reader:
             name = str(row.get("filename") or row.get("file") or "").strip()
@@ -305,8 +323,11 @@ def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMeta
                 "redistribution",
                 "language",
                 "source_quality_override",
+                "document_role",
             ):
                 value = (row.get(field) or "").strip()
+                if field == "document_role":
+                    value = value.lower()
                 if value:
                     payload[field] = value
             for field in ("authors", "domain_tags"):
@@ -317,11 +338,12 @@ def parse_metadata_sidecar(data: bytes, filename: str) -> dict[str, DocumentMeta
                     ]
             try:
                 result[name] = DocumentMetadata.model_validate(payload)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError) as exc:
+                errors[name] = _sidecar_row_error(exc)
                 logger.warning("batch_metadata_sidecar_row_invalid")
     except (ValueError, TypeError, json.JSONDecodeError, csv.Error):
         logger.warning("batch_metadata_sidecar_invalid")
-    return result
+    return result, errors
 
 
 def estimate_batch_uploads(uploads: list[tuple[str, bytes, str]], settings: Settings) -> float:

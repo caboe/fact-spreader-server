@@ -200,6 +200,9 @@
                 <span>· {item.document.publication_date}</span>
               {/if}
               <span>· {tr('editorial.source_quality')} {item.document.source_quality}</span>
+              {#if item.document.document_role === 'interpretation'}
+                <span>· {tr('editorial.role_interpretation')}</span>
+              {/if}
               <span>· {item.document.language}</span>
               {#if item.document.license}<span>· {item.document.license}</span>{/if}
               <span>· v{item.document.version}</span>
@@ -228,7 +231,7 @@
 
 <style>
   .intro h1 {
-    margin-bottom: 0.4rem;
+    margin-bottom: var(--page-title-gap);
   }
   .intro p {
     margin: 0.4rem 0;

@@ -557,3 +557,46 @@ async def test_batch_direct_index_counts_the_corpus_cohort_and_force_queues_ever
     assert approved.approved_by == admin_id
     assert audit.detail["batch"] is True
     assert audit.detail["approval_method"] == "direct"
+
+
+@pytest.mark.asyncio
+async def test_a_sidecar_role_case_is_normalized_and_an_invalid_row_blocks_direct_index(
+    app: Any, client: httpx.AsyncClient, settings: Any
+) -> None:
+    """#9: 'Interpretation' in CSV must not fall back to evidence; a bad row must warn."""
+    import json
+
+    await _configure(app, client, settings)
+    payload = {
+        "metadata": {
+            "publisher": BKA,
+            "license": LICENSE,
+            "redistribution": "full_text",
+            "language": "en",
+        },
+        "license_confirmed": True,
+    }
+    csv_data = b"filename,document_role\nbad-role.md,commentary\ncase-role.md,Interpretation\n"
+    response = await client.post(
+        "/v1/documents/batches",
+        data={"payload": json.dumps(payload)},
+        files=[
+            ("files", ("bad-role.md", b"# Bad role file\n\nBody one.", "text/markdown")),
+            ("files", ("case-role.md", b"# Case role file\n\nBody two.", "text/markdown")),
+            ("metadata_file", ("meta.csv", csv_data, "text/csv")),
+        ],
+    )
+    assert response.status_code == 202, response.text
+    files = {item["filename"]: item for item in response.json()["batch"]["files"]}
+
+    bad_codes = {item["code"] for item in files["bad-role.md"]["warnings"]}
+    assert "metadata_sidecar_invalid" in bad_codes
+    assert files["bad-role.md"]["direct_indexed"] is False
+    assert files["bad-role.md"]["state"] not in {"approved", "indexing", "indexed"}
+    bad_doc = (await client.get(f"/v1/documents/{files['bad-role.md']['document_id']}")).json()
+    assert bad_doc["document_role"] == "evidence"
+
+    case_doc = (await client.get(f"/v1/documents/{files['case-role.md']['document_id']}")).json()
+    assert case_doc["document_role"] == "interpretation"
+    case_codes = {item["code"] for item in case_doc["warnings"]}
+    assert "metadata_sidecar_invalid" not in case_codes

@@ -12,6 +12,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from app.contracts.enums import (
+    DocumentRole,
+    InterpretationPolicy,
     JobState,
     ModerationAction,
     OutputFormat,
@@ -110,6 +112,7 @@ class FigureInfo(ApiModel):
 class Provenance(ApiModel):
     document_id: str
     document_version: int
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     title: str
     publisher: str
     authors: list[str] = Field(default_factory=list)
@@ -184,6 +187,7 @@ class GateInfo(ApiModel):
     required: int = 1
     independent_sources: int = 0
     min_quality: str = "B"
+    interpretation_policy: InterpretationPolicy = InterpretationPolicy.CONTEXT_ONLY
     downgraded: bool = False
     reason: str | None = None
 
@@ -291,6 +295,7 @@ class PipelineInfo(ApiModel):
     pipeline_version: str = "1"
     corpus_version: str
     config_hash: str
+    interpretation_policy: InterpretationPolicy = InterpretationPolicy.CONTEXT_ONLY
     publisher_list_version: str | None = None
     embedding_model_id: str | None = None
     models: dict[str, str] = Field(default_factory=dict)
@@ -757,6 +762,20 @@ class GatePolicyRequest(RequestModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class InterpretationPolicyState(ApiModel):
+    """The instance policy for documents whose role is interpretation."""
+
+    policy: InterpretationPolicy
+    default_policy: InterpretationPolicy = InterpretationPolicy.CONTEXT_ONLY
+    updated_at: datetime | None = None
+    updated_by: str | None = None
+
+
+class InterpretationPolicyRequest(RequestModel):
+    policy: InterpretationPolicy
+    note: str | None = Field(default=None, max_length=500)
+
+
 class DirectIndexPolicy(ApiModel):
     """The stored direct indexing mode and its effective value (PROTOCOL §8.5, D155)."""
 
@@ -1130,6 +1149,7 @@ class ResearchDocumentSummary(ApiModel):
     publisher: str
     publication_date: date | None = None
     source_quality: str
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     language: str
     url: HttpUrl = None
     license: str | None = None
@@ -1199,6 +1219,7 @@ class RawRetrievalDocumentSummary(ApiModel):
     publisher: str
     publication_date: date | None = None
     source_quality: str
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     language: str
     url: HttpUrl = None
     license: str | None = None
@@ -1302,6 +1323,7 @@ class DocumentInfo(ApiModel):
     dataset_id: str | None = None
     source_quality: str
     source_quality_basis: dict[str, Any] = Field(default_factory=dict)
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     domain_tags: list[str] = Field(default_factory=list)
     language: str
     license: str | None = None
@@ -1358,6 +1380,7 @@ class FederationDocument(ApiModel):
     dataset_id: str | None = None
     source_quality: str
     source_quality_basis: dict[str, Any] = Field(default_factory=dict)
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     domain_tags: list[str] = Field(default_factory=list)
     language: str
     license: str | None = None
@@ -1444,6 +1467,7 @@ class FederationChange(ApiModel):
     document_id: str
     version: int
     state: str
+    document_role: DocumentRole = DocumentRole.EVIDENCE
     license: str | None = None
     redistribution: str = "metadata_only"
     content_hash: str | None = None
@@ -1470,6 +1494,7 @@ class DocumentMetadata(RequestModel):
     domain_tags: list[str] = Field(default_factory=list)
     language: str | None = None
     source_quality_override: str | None = None
+    document_role: DocumentRole = DocumentRole.EVIDENCE
 
     @field_validator("url")
     @classmethod
@@ -1510,6 +1535,7 @@ class ApprovalRequest(RequestModel):
     redistribution: Literal["full_text", "excerpts_only", "metadata_only"]
     source_quality: SourceGrade
     note: str | None = None
+    document_role: DocumentRole | None = None
 
 
 class RejectRequest(RequestModel):
@@ -1518,6 +1544,10 @@ class RejectRequest(RequestModel):
 
 class WithdrawRequest(RequestModel):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class PurgeRequest(RequestModel):
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 class FigureUpdateRequest(RequestModel):
@@ -1535,6 +1565,7 @@ class ReviewQueueFilters(ApiModel):
     warning_code: str | None = Field(default=None, max_length=100)
     q: str | None = None
     source_quality: str | None = None
+    document_role: DocumentRole | None = None
     publisher: str | None = None
     language: str | None = None
     origin: Literal["local", "imported"] | None = None
@@ -1824,6 +1855,11 @@ class BatchActionRequest(RequestModel):
 class DocumentQualityRequest(RequestModel):
     source_quality: SourceGrade
     note: str | None = None
+
+
+class DocumentRoleRequest(RequestModel):
+    document_role: DocumentRole
+    note: str | None = Field(default=None, max_length=500)
 
 
 class BulkQualityRequest(DocumentSelection):

@@ -38,6 +38,7 @@ from app.rendering import RenderingService
 from app.retrieval.lightrag import LightRAGClient
 from app.services.claim_cache import remember as remember_claim
 from app.services.gate_policy import effective_gate_min_quality
+from app.services.interpretation_policy import effective_interpretation_policy
 from app.services.language import LanguageService
 from app.services.methodology import Methodology
 from app.services.moderation import ModerationService
@@ -60,15 +61,21 @@ def pipeline_info(
     methodology: Methodology,
     instance: Instance,
 ) -> PipelineInfo:
+    policy = effective_interpretation_policy(instance)
     return PipelineInfo(
         software_version=__version__,
         pipeline_version="1",
         corpus_version=instance.corpus_version,
         config_hash=config_hash(
-            settings, publishers, methodology, effective_gate_min_quality(instance)
+            settings,
+            publishers,
+            methodology,
+            effective_gate_min_quality(instance),
+            policy.value,
         ),
         publisher_list_version=publishers.version,
         embedding_model_id=None,
+        interpretation_policy=policy,
         models={
             "extract": FS_EXTRACT,
             "verify": FS_VERIFY,
@@ -164,21 +171,19 @@ async def load_response(
     result = row_to_result(row)
     document_ids = {item.provenance.document_id for item in result.evidence}
     if document_ids:
-        withdrawn = set(
-            (
+        states = {
+            row.id: row.state
+            for row in (
                 await session.execute(
-                    select(Document.id).where(
-                        Document.id.in_(document_ids), Document.state == "withdrawn"
-                    )
+                    select(Document.id, Document.state).where(Document.id.in_(document_ids))
                 )
-            )
-            .scalars()
-            .all()
-        )
-        if withdrawn:
-            for item in result.evidence:
-                if item.provenance.document_id in withdrawn:
-                    item.provenance = item.provenance.model_copy(update={"withdrawn": True})
+            ).all()
+        }
+        for item in result.evidence:
+            # A row missing after a permanent purge is a withdrawn source too: historical
+            # citations stay readable but must not look like current corpus evidence.
+            if states.get(item.provenance.document_id) in (None, "withdrawn"):
+                item.provenance = item.provenance.model_copy(update={"withdrawn": True})
     compact = build_compact(result) if result.status == "complete" else None
     rendering = None
     if persona_id and row.renderings:
@@ -439,6 +444,7 @@ async def run_check_job(
             language=result.response_language,
             corpus_version=instance.corpus_version,
             gate_min_quality=pipeline.gate_min_quality,
+            interpretation_policy=pipeline.interpretation_policy.value,
             result_id=result_id,
             user_id=job_row.user_id,
         )

@@ -10,7 +10,8 @@ def test_a_csv_sidecar_maps_title_license_and_lists() -> None:
         b"filename,title,license,authors,domain_tags,publication_date\n"
         b"report.pdf,Annual report,CC-BY-4.0,Ada;Grace,economics;poverty,2024-04-09\n"
     )
-    parsed = parse_metadata_sidecar(data, "metadata.csv")
+    parsed, errors = parse_metadata_sidecar(data, "metadata.csv")
+    assert errors == {}
     assert parsed["report.pdf"].title == "Annual report"
     assert parsed["report.pdf"].license == "CC-BY-4.0"
     assert parsed["report.pdf"].authors == ["Ada", "Grace"]
@@ -20,13 +21,31 @@ def test_a_csv_sidecar_maps_title_license_and_lists() -> None:
 
 def test_a_json_sidecar_maps_by_filename() -> None:
     data = b'{"report.pdf": {"title": "JSON title", "language": "de"}}'
-    parsed = parse_metadata_sidecar(data, "metadata.json")
+    parsed, errors = parse_metadata_sidecar(data, "metadata.json")
+    assert errors == {}
     assert parsed["report.pdf"].title == "JSON title"
     assert parsed["report.pdf"].language == "de"
 
 
 def test_an_invalid_sidecar_is_ignored() -> None:
-    assert parse_metadata_sidecar(b"not json or csv", "metadata.csv") == {}
+    parsed, errors = parse_metadata_sidecar(b"not json or csv", "metadata.csv")
+    assert parsed == {} and errors == {}
+
+
+def test_a_csv_sidecar_normalizes_document_role_case() -> None:
+    data = b"filename,document_role\nnote.md,Interpretation\nfact.md,EVIDENCE\n"
+    parsed, errors = parse_metadata_sidecar(data, "metadata.csv")
+    assert errors == {}
+    assert parsed["note.md"].document_role.value == "interpretation"
+    assert parsed["fact.md"].document_role.value == "evidence"
+
+
+def test_an_invalid_sidecar_row_is_reported_by_filename_without_losing_other_rows() -> None:
+    data = b"filename,document_role\nbad.md,commentary\ngood.md,Interpretation\n"
+    parsed, errors = parse_metadata_sidecar(data, "metadata.csv")
+    assert "bad.md" not in parsed
+    assert "bad.md" in errors and "document_role" in errors["bad.md"]
+    assert parsed["good.md"].document_role.value == "interpretation"
 
 
 async def test_retrying_an_image_document_returns_a_warning_instead_of_raising() -> None:

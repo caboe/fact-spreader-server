@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.14.0] - 2027-01-01
+
+This minor release adds an **evidence** / **interpretation** role on documents and an
+instance-wide **interpretation policy** switch: by default interpretation documents are
+context only and never carry a verdict, a gate, a contradiction or a missing-context
+requirement. It also adds plain-text submission, reopen and permanent-purge flows for
+withdrawn documents (locally owned only for purge), and per-request `include_interpretations`
+filtering for federation exports and manual syncs. The `/v1` changes are additive new
+fields with safe defaults, new endpoints and optional query parameters.
+
+There is **one database migration** (`b3e7f1c9d2a4`), applied automatically by the
+backend entrypoint on start. It adds the `document_role` and `interpretation_policy`
+columns with defaults and removes the foreign key from `document_changes` to `documents`
+so export tombstones survive a permanent purge. There is **no corpus model, publisher-list
+or methodology-list change**, so **no re-index is needed**. Semantic-cache entries are
+scoped by interpretation policy, so a cached result from before an upgrade cannot leak
+across a policy switch.
+
+**Upgrading from 0.13.0:** you can use `make update-check` and the interactive
+`make update-latest` (or the manual `git checkout` / `docker compose pull` / `up -d
+--no-build` path in the handbook). No manual database steps or Caddyfile changes are
+required.
+
+
+
+Documents gain a role, **evidence** or **interpretation**. The role is set at submission
+(the submit page has a plain-text field again), confirmed or changed by an editor and
+shown wherever evidence is labelled. An admin switch chooses whether interpretations are
+context only (the default) or can count as evidence without the source-grade floor.
+Federation exports exclude interpretations unless the request sets
+`include_interpretations=true`. A withdrawn document can now be returned to review or
+permanently deleted.
+
+### Added
+
+- `document_role` on documents, submission metadata, provenance, research/raw
+  summaries, federation bundles and federation change rows. Existing rows default to
+  `evidence`.
+- The instance `interpretation_policy`: `context_only` by default, `evidence` after an
+  audited admin switch. It is captured in `pipeline.interpretation_policy` and
+  `gate.interpretation_policy`, included in the config hash and in the semantic-cache
+  key, and the renderer marks interpretation sources and tells the chat answer not to
+  present context-only interpretations as established fact.
+- A plain-text document submission field on the **Submit documents** page (the JSON
+  `POST /v1/documents` text input existed before).
+- Per-request `include_interpretations` on the federation manifest, change feed and
+  document bundle; it defaults to false.
+- `POST /v1/documents/{id}/reopen` returns a withdrawn document to the review queue;
+  `POST /v1/documents/{id}/purge` permanently deletes a locally owned withdrawn document
+  and its stored content while keeping audit rows, stored report citations and export
+  tombstones. Imported documents cannot be purged; they stay withdrawn.
+- Optional `include_interpretations` query parameter on
+  `POST /api/federation/peers/{id}/sync` for one manual sync run (never stored on the peer).
+- Optional audit note field for the interpretation policy switch on Admin → Settings.
+
+### Fixed
+
+- Purging a document while its index job waited on LightRAG removes the inserted source
+  and fails the job with `document_purged` instead of leaving chunks in the corpus.
+- Federation syncs with `include_interpretations` fetch interpretation bundles and
+  restore peer-withdrawn copies on role changes, including `interpretation` back to
+  `evidence` on default peers.
+- CSV sidecar `document_role` values are case-normalised; invalid sidecar rows add a
+  `metadata_sidecar_invalid` file warning and prevent direct indexing of that file.
+- Report evidence from withdrawn or purged documents is badged **Withdrawn** in the UI.
+- Migration `b3e7f1c9d2a4` downgrades cleanly after a purge; failed reopen/purge/role
+  actions refresh the editorial detail; Enter in the text-title field submits the text.
+
+### Upgrade notes
+
+- New migration `b3e7f1c9d2a4`. It also drops the document-change foreign key so
+  tombstones survive a permanent purge.
+- The default interpretation policy is context only; enabling the switch changes only
+  new checks. Re-indexing is not required.
+
 ## [0.13.0] - 2026-12-25
 
 This minor release adds server-side sorting to the editorial review queue, inclusive

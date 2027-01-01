@@ -104,6 +104,10 @@ connect handoff, and fixes the local extension connection and Caddy CA across re
 queue sorting, UTC date-range filtering in the archive, and the confirmed release
 updater (`make update-check` / `make update-latest`) with release-pinned PostgreSQL
 and digest-pinned Redis/LightRAG images.
+0.14.0 is tagged `v0.14.0` and released on 2027-01-01; it adds document roles
+(`evidence` and `interpretation`), the admin interpretation policy switch, text
+submission, reopen/permanent-purge for locally owned withdrawn documents and
+per-request `include_interpretations` for federation exports and manual syncs.
 At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives

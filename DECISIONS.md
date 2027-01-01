@@ -3583,3 +3583,143 @@ image hard to name during a rollback.
 **Rejected:** a cron/automatic updater; `git pull` on `main` in production; sorting or
 building images on the host with `make stack-up`; backup while writers still run; automatic
 database restore or downgrade after a failure; and unpinned third-party image tags.
+
+## D171 — Main headings keep 24 px of space below them on every page
+
+**What:** Every page-level `<h1>` has `margin-bottom: var(--page-title-gap)` with
+`--page-title-gap: 24px` defined in `web/src/app.css` and listed in the binding design
+requirements (§3.1). The remaining per-page and admin-layout `h1` overrides use the same
+token. Where the heading is a grid item whose container already supplies a `1.25rem` row
+gap (the TOTP card), the heading margin supplies only the difference so the rendered space
+below it is 24 px as well.
+
+**Why:** The base `h1` reset (`margin: 0`) and page overrides left main headings with
+0–13 px of bottom space (often 0 px margin on Check, Chat, Archive, Report and several
+admin pages), so headings touched their intro line, form or cards. A single token applies
+the human's 24 px rule uniformly on pages with and without an intro paragraph. 24 px
+fits the spec's 4/8 px spacing rhythm.
+
+**Rejected:** adding the space only below intro wrappers (pages without an intro paragraph
+would keep touching content); a shared page-header wrapper component for a spacing-only
+change (churns 23 page templates and the editorial 12-column grid without new behaviour);
+leaving local `h1` overrides at smaller margins (they outrank a global `h1` rule).
+
+
+## D172 — Interpretation is a document role, not a source grade
+
+**What:** `documents.document_role` is `evidence` (default) or `interpretation`.
+It is set at submission, confirmed at approval and changeable by `PATCH
+/v1/documents/{id}/role` with an audit row. It is carried on provenance and federation
+rows. It is not called `fact` or `narrative`: the former overclaims, and
+`Statement.layer` already uses narrative for statements of a check.
+
+**Why:** "fact" is not a property approval can certify, and a source grade is a
+different axis. The field is copied into every evidence item so the gate, renderer and
+federation export share one meaning.
+
+**Rejected:** a source_quality override (mixes trust with modality); reusing
+`Statement.layer` (that is a statement property, not a corpus row); a free-form tag.
+
+## D173 — Interpretation policy is an instance switch, context only by default
+
+**What:** `instance.interpretation_policy` is `context_only` (default) or `evidence` (set
+through `GET/PUT /v1/config/interpretations`). In context only, interpretation links
+never qualify for the gate or contradictions and may trigger the
+`interpretation_context_only` warning; in evidence they qualify without the source-grade
+floor. The policy is recorded per result and per statement gate, included in the config
+hash and in the semantic-cache key.
+
+**Why:** The human chose an admin switch between the two accepted variants. Defaulting
+to context only makes an own reading visible without letting it decide a verdict.
+
+**Rejected:** one global boolean without an audit; counting an interpretation through a
+fake source grade; applying the switch to stored results.
+
+
+## D174 — Federation excludes interpretations by default per request
+
+**What:** all three federation export endpoints accept `include_interpretations` (default
+false). Without it manifest counts, change rows and bundles omit interpretation documents.
+Change rows snapshot the export role and keep their FK-free identity after a purge. A
+change from evidence to interpretation records an evidence-scope tombstone followed by an
+interpretation-scope change. The filter is not stored on a peer and a cursor does not
+replay changes skipped under a narrower request.
+
+**Why:** The human chose a per-export-request filter and two instances to keep the public
+corpus evidence-only. The per-request flag also lets the internal instance pull its own
+interpretations explicitly.
+
+**Rejected:** a persistent peer setting; hiding interpretations by omitting them from an
+unfiltered global feed; changing a document's role without telling peers.
+
+## D175 — Withdrawn documents can be reopened or permanently purged
+
+**What:** `POST /v1/documents/{id}/reopen` returns a withdrawn document to `ready` or
+`warning` and clears its approval fields. `POST /v1/documents/{id}/purge` is allowed
+only from `withdrawn` and deletes the document, its versions, raw bytes, passages and
+federation summaries. Audit rows and the export change log survive; `document_changes`
+has no document FK any more. Stored reports keep their citations; a missing document is
+treated as withdrawn when a report is loaded.
+
+**Why:** The human asked for both a quasi withdrawal and a final deletion. The two-step
+path (withdraw first, then reopen or purge) makes the corpus and peer tombstones
+consistent before content is irrevocably removed.
+
+**Rejected:** delete directly from approved; cascade the change log and lose a pending
+tombstone; rewrite past result evidence.
+
+## D176 — Interpretation sync is a per-run job parameter, and a role change restores its copy
+
+**What:** manual peer sync accepts `include_interpretations` (query parameter, default
+`false`) and carries it in the job payload through `SyncContext` to `changes` and
+`document` fetches. It is never stored on `FederationPeer`. Coalescing into a queued job
+widens that job's flag; coalescing into a running job keeps the running job's scope. A
+document withdrawn locally by `notes == "peer_withdrawal"` returns to the local review
+queue on a following non-deleted change in a corpus state (`indexed`, `approved`) even
+when the change state is not `approved`, because role-change change rows carry the
+current document state. A running index job whose document row was purged during the
+LightRAG wait removes its source with `delete_by_file_source` and fails with
+`document_purged` instead of crashing on `NoResultFound`.
+
+**Why:** Code review of `feat/add-interpretations` found that interpretations could never
+be pulled through sync and that the role-change tombstone left the local copy withdrawn
+even when interpretation changes were pulled. Purging mid-index also left orphaned chunks
+in LightRAG, violating invariant 5. Only a peer's own withdrawal (not a local editor's
+rejection or withdrawal) is requeued by the peer's next live change, so local editorial
+decisions keep FED-9 protection.
+
+**Rejected:** a stored per-peer flag (rejected by D174); requeuing locally rejected
+documents on `indexed` changes; blocking purge while an index job is running.
+
+## D177 — Imported documents stay withdrawn instead of being purged; downgrade removes orphan change rows
+
+**What:** `POST /v1/documents/{id}/purge` (and `purge_withdrawn_document`) refuses documents
+with `via_instance_id` set (`409 invalid_state`), and the editorial page shows no permanent
+delete button for them. The downgrade of migration `b3e7f1c9d2a4` deletes
+`document_changes` rows whose `document_id` no longer exists in `documents` before it
+recreates the foreign key.
+
+**Why:** Purging an imported document removed the local `withdrawn` row that carries the
+FED-9 refusal state. A later non-tombstone change from the origin then looked like a new
+import and could be auto-approved under `approval_mode = auto`, overriding a local
+editorial decision. On the migration, once a purge had left FK-free tombstone rows for
+deleted documents, `downgrade()` failed on `create_foreign_key`.
+
+**Rejected:** a separate refusal-tombstone table for purged imports; aborting downgrade
+with instructions instead of removing unreferenced change rows.
+
+## D178 — Invalid metadata sidecar rows warn per file and block direct indexing
+
+**What:** `parse_metadata_sidecar` returns overrides and per-filename validation errors.
+CSV and JSON `document_role` values are case-normalised. A file whose sidecar row failed
+validation is created from its batch/override metadata plus a
+`metadata_sidecar_invalid` document warning, and is never direct-indexed (the warning is
+outside `DIRECT_INDEX_WARNING_ALLOWLIST`).
+
+**Why:** Silently dropping a row with an unrecognised role (such as `Interpretation` before
+normalisation) made the file fall back to `evidence` and could direct-index it as
+gate-effective evidence. Rejecting the whole batch upload with `422` would let one typo
+discard dozens of valid files.
+
+**Rejected:** failing the entire batch with `422`; applying the other fields of a
+sidecar row whose role is invalid (partial rows invite half-edited metadata).

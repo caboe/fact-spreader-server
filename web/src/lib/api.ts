@@ -347,6 +347,8 @@ export type RetentionStatus = components['schemas']['RetentionStatus'];
 export type RetentionRunResult = components['schemas']['RetentionRunResult'];
 export type FourEyesStatus = components['schemas']['FourEyesStatus'];
 export type GatePolicy = components['schemas']['GatePolicy'];
+export type InterpretationPolicy = components['schemas']['InterpretationPolicy'];
+export type InterpretationPolicyState = components['schemas']['InterpretationPolicyState'];
 export type DirectIndexPolicy = components['schemas']['DirectIndexPolicy'];
 export type BackupStatus = components['schemas']['BackupStatus'];
 export type PersonaPreview = components['schemas']['PersonaPreviewResponse'];
@@ -503,6 +505,20 @@ export async function getGatePolicy(): Promise<GatePolicy> {
   return request('/v1/config/gate');
 }
 
+export async function getInterpretationPolicy(): Promise<InterpretationPolicyState> {
+  return request('/v1/config/interpretations');
+}
+
+export async function setInterpretationPolicy(
+  policy: InterpretationPolicy,
+  note?: string,
+): Promise<InterpretationPolicyState> {
+  return request('/v1/config/interpretations', {
+    method: 'PUT',
+    body: JSON.stringify({ policy, note: note || null }),
+  });
+}
+
 export async function getDirectIndex(): Promise<DirectIndexPolicy> {
   return request('/v1/config/direct-index');
 }
@@ -582,6 +598,8 @@ export async function probeModel(
 // --- editorial queue, batch submission and editor lists (Phase 8) ---------------
 
 export type DocumentInfo = components['schemas']['DocumentInfo'];
+export type DocumentRole = components['schemas']['DocumentRole'];
+export type DocumentSubmitResponse = components['schemas']['DocumentSubmitResponse'];
 export type DocumentFigure = components['schemas']['DocumentFigure'];
 export type BatchInfo = components['schemas']['BatchInfo'];
 export type BatchEstimateResponse = components['schemas']['BatchEstimateResponse'];
@@ -604,6 +622,7 @@ export interface ReviewQueueFilters {
   warning_code?: string;
   q?: string;
   source_quality?: string;
+  document_role?: DocumentRole | '';
   publisher?: string;
   language?: string;
   origin?: 'local' | 'imported' | '';
@@ -632,6 +651,7 @@ export type ReviewQueueFiltersPayload = {
   warning_code?: string;
   q?: string;
   source_quality?: string;
+  document_role?: DocumentRole;
   publisher?: string;
   language?: string;
   origin?: 'local' | 'imported';
@@ -810,6 +830,7 @@ export interface ApprovalInput {
   redistribution: 'full_text' | 'excerpts_only' | 'metadata_only';
   source_quality: SourceGrade;
   note?: string;
+  document_role?: DocumentRole;
 }
 
 export async function updateDocumentQuality(
@@ -903,6 +924,28 @@ export async function withdrawDocument(id: string, reason: string): Promise<Docu
   return request(`/v1/documents/${encodeURIComponent(id)}/withdraw`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
+  });
+}
+
+export async function reopenDocument(id: string): Promise<DocumentInfo> {
+  return request(`/v1/documents/${encodeURIComponent(id)}/reopen`, { method: 'POST' });
+}
+
+export async function purgeDocument(id: string, reason?: string): Promise<void> {
+  return request(`/v1/documents/${encodeURIComponent(id)}/purge`, {
+    method: 'POST',
+    body: JSON.stringify({ reason: reason || null }),
+  });
+}
+
+export async function updateDocumentRole(
+  id: string,
+  documentRole: DocumentRole,
+  note?: string,
+): Promise<DocumentInfo> {
+  return request(`/v1/documents/${encodeURIComponent(id)}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ document_role: documentRole, note: note || null }),
   });
 }
 
@@ -1001,6 +1044,7 @@ export interface SubmissionMetadata {
   domain_tags?: string[];
   language?: string;
   source_quality_override?: string;
+  document_role?: DocumentRole;
 }
 
 export interface BatchUploadInput {
@@ -1043,6 +1087,25 @@ export async function submitBatch(input: BatchUploadInput): Promise<{ batch: Bat
   if (input.archive) form.append('archive', input.archive);
   if (input.metadataFile) form.append('metadata_file', input.metadataFile);
   return request('/v1/documents/batches', { method: 'POST', body: form });
+}
+
+export interface TextDocumentInput {
+  text: string;
+  metadata?: SubmissionMetadata;
+  licenseConfirmed?: boolean;
+  force?: boolean;
+}
+
+export async function submitTextDocument(input: TextDocumentInput): Promise<DocumentSubmitResponse> {
+  return request('/v1/documents', {
+    method: 'POST',
+    body: JSON.stringify({
+      input: { type: 'text', text: input.text },
+      metadata: input.metadata ?? {},
+      license_confirmed: input.licenseConfirmed ?? false,
+      force: input.force ?? false,
+    }),
+  });
 }
 
 export async function getBatch(id: string): Promise<{ batch: BatchInfo }> {

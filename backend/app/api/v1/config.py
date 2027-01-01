@@ -32,6 +32,8 @@ from app.contracts.api import (
     GatePolicyRequest,
     InstanceBudgetRequest,
     InstanceBudgetStatus,
+    InterpretationPolicyRequest,
+    InterpretationPolicyState,
     MethodologySummary,
     ModelCreate,
     ModelInfo,
@@ -80,6 +82,7 @@ from app.services import (
     four_eyes,
     gate_policy,
     instance_budget,
+    interpretation_policy,
     methodology_overrides,
     persona_overrides,
     publisher_overrides,
@@ -435,6 +438,39 @@ async def set_gate_policy(
         actor_id=principal.user_id,
     )
     return _gate_policy_model(state)
+
+
+def _interpretation_policy_model(
+    state: interpretation_policy.InterpretationPolicySetting,
+) -> InterpretationPolicyState:
+    return InterpretationPolicyState(
+        policy=state.policy,
+        default_policy=state.default_policy,
+        updated_at=state.updated_at,
+        updated_by=state.updated_by,
+    )
+
+
+@router.get("/interpretations", response_model=InterpretationPolicyState)
+async def get_interpretation_policy(
+    principal: ConfigManage, session: SessionDep
+) -> InterpretationPolicyState:
+    return _interpretation_policy_model(
+        await interpretation_policy.read_interpretation_policy(session)
+    )
+
+
+@router.put("/interpretations", response_model=InterpretationPolicyState)
+async def set_interpretation_policy_route(
+    body: InterpretationPolicyRequest, principal: ConfigManage, session: SessionDep
+) -> InterpretationPolicyState:
+    state = await interpretation_policy.set_interpretation_policy(
+        session,
+        policy=body.policy,
+        note=body.note,
+        actor_id=principal.user_id,
+    )
+    return _interpretation_policy_model(state)
 
 
 def _direct_index_model(state: direct_index.DirectIndexPolicy) -> DirectIndexPolicy:

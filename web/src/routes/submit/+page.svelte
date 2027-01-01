@@ -12,7 +12,9 @@
     rejectBatch,
     retryBatch,
     submitBatch,
+    submitTextDocument,
     type BatchActionResult,
+    type DocumentRole,
     type SourceGrade,
   } from '$lib/api';
   import { session } from '$lib/session';
@@ -46,6 +48,11 @@
   let busy = $state('');
   let dragging = $state(false);
   let timer: ReturnType<typeof setInterval> | null = null;
+  let documentRole = $state<DocumentRole>('evidence');
+  let text = $state('');
+  let textTitle = $state('');
+  let textBusy = $state(false);
+  let textNotice = $state('');
 
   const GRADES: SourceGrade[] = ['A', 'B', 'C', 'D'];
   const countKeys = [
@@ -138,6 +145,37 @@
     input.value = '';
   }
 
+  async function submitText(): Promise<void> {
+    if (!text.trim() || textBusy) return;
+    textBusy = true;
+    error = '';
+    textNotice = '';
+    try {
+      const result = await submitTextDocument({
+        text: text.trim(),
+        metadata: {
+          title: textTitle.trim() || undefined,
+          publisher: publisher || undefined,
+          license: license || undefined,
+          language: language || undefined,
+          publication_date: publicationDate || undefined,
+          domain_tags: domainTags
+            ? domainTags.split(',').map((tag) => tag.trim()).filter(Boolean)
+            : undefined,
+          document_role: documentRole,
+        },
+        licenseConfirmed: directLicenseConfirmed,
+      });
+      textNotice = tr('batch.text_submitted', { id: result.document.id });
+      text = '';
+      textTitle = '';
+    } catch (cause) {
+      error = cause instanceof ApiError ? cause.message : tr('common.error');
+    } finally {
+      textBusy = false;
+    }
+  }
+
   async function runEstimate(): Promise<void> {
     if (files.length === 0 && !archive && urls().length === 0) {
       error = tr('batch.no_files');
@@ -183,6 +221,7 @@
           domain_tags: domainTags
             ? domainTags.split(',').map((tag) => tag.trim()).filter(Boolean)
             : undefined,
+          document_role: documentRole,
         },
         acceptEstimate: acceptOverBudget,
         licenseConfirmed: directLicenseConfirmed,
@@ -554,37 +593,78 @@
         <p class="notice" role="status">{tr('batch.direct_unavailable')}</p>
       {/if}
     {/if}
+    <section class="text-entry">
+      <h2>{tr('batch.text_heading')}</h2>
+      <p class="meta">{tr('batch.text_hint')}</p>
+      <label class="field">
+        <span>{tr('batch.text_label')}</span>
+        <textarea rows="4" bind:value={text}></textarea>
+      </label>
+      <label class="field">
+        <span>{tr('batch.text_title')}</span>
+        <input
+          type="text"
+          bind:value={textTitle}
+          onkeydown={(event) => {
+            // Inside the batch form an Enter press would otherwise submit the batch
+            // instead of the text entry.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void submitText();
+            }
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        class="ghost"
+        onclick={submitText}
+        disabled={textBusy || !text.trim()}
+        >{textBusy ? tr('batch.text_submitting') : tr('batch.text_submit')}</button
+      >
+      {#if textNotice}<p class="ok" role="status">{textNotice}</p>{/if}
+    </section>
     <div
       class="drop"
       class:dragging
-      role="button"
-      tabindex="0"
+      role="group"
       aria-label={tr('batch.drop')}
       ondragover={(event) => { event.preventDefault(); dragging = true; }}
       ondragleave={() => (dragging = false)}
       ondrop={onDrop}
-      onkeydown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          document.getElementById('batch-files')?.click();
-        }
-      }}
     >
       <p>{tr('batch.drop')}</p>
       <p class="meta">{tr('batch.drop_hint')}</p>
+      <div class="drop-actions">
+        <button
+          type="button"
+          class="ghost"
+          onclick={() => document.getElementById('batch-files')?.click()}
+        >{tr('batch.choose_files')}</button>
+        <button
+          type="button"
+          class="ghost"
+          onclick={() => document.getElementById('batch-folder')?.click()}
+        >{tr('batch.choose_folder')}</button>
+      </div>
       <input
         id="batch-files"
+        class="visually-hidden"
         type="file"
         multiple
+        tabindex="-1"
+        aria-hidden="true"
         onchange={changeFiles}
-        aria-label={tr('batch.choose_files')}
       />
       <input
+        id="batch-folder"
+        class="visually-hidden"
         type="file"
         multiple
         webkitdirectory
+        tabindex="-1"
+        aria-hidden="true"
         onchange={changeFiles}
-        aria-label={tr('batch.choose_folder')}
       />
     </div>
     <p class="meta">{tr('batch.zip_hint')}</p>
@@ -613,6 +693,12 @@
       <label class="field"><span>{tr('batch.language')}</span><input type="text" bind:value={language} placeholder="en" /></label>
       <label class="field"><span>{tr('batch.publication_date')}</span><input type="date" bind:value={publicationDate} /></label>
       <label class="field"><span>{tr('batch.domain_tags')}</span><input type="text" bind:value={domainTags} placeholder="housing, berlin" /></label>
+      <label class="field"><span>{tr('editorial.document_role')}</span>
+        <select bind:value={documentRole}>
+          <option value="evidence">{tr('editorial.role_evidence')}</option>
+          <option value="interpretation">{tr('editorial.role_interpretation')}</option>
+        </select>
+      </label>
       <label class="field"><span>{tr('batch.sidecar')}</span><input type="file" accept=".csv,.json" onchange={(event) => { metadataFile = (event.currentTarget as HTMLInputElement).files?.[0] ?? null; }} /></label>
     </div>
     <p class="meta">{tr('batch.sidecar_hint')}</p>
@@ -665,7 +751,14 @@
     box-shadow: var(--fs-shadow-soft);
     padding: 1.2rem;
     display: grid;
-    gap: 0.9rem;
+    gap: 1rem;
+  }
+  .text-entry {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .text-entry > button {
+    justify-self: start;
   }
   .panel-head {
     display: flex;
@@ -682,18 +775,25 @@
   .drop {
     border: 2px dashed var(--fs-border);
     border-radius: var(--fs-radius);
-    padding: 1.3rem;
+    padding: 1.5rem 1.3rem;
     text-align: center;
     display: grid;
-    gap: 0.5rem;
-    cursor: pointer;
+    justify-items: center;
+    gap: 0.75rem;
   }
   .drop.dragging {
     border-color: var(--fs-accent);
     background: var(--fs-accent-soft);
   }
-  .drop input {
-    margin: 0.2rem auto;
+  .drop p {
+    margin: 0;
+  }
+  .drop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
   }
   .picked {
     list-style: none;
@@ -715,8 +815,9 @@
   }
   .field {
     display: grid;
-    gap: 0.25rem;
+    gap: 0.5rem;
     font-size: 0.9rem;
+    min-width: 0;
   }
   .field span {
     color: var(--fs-muted);
@@ -731,6 +832,8 @@
     border: 1px solid var(--fs-border);
     background: var(--fs-bg);
     color: var(--fs-text);
+    min-width: 0;
+    max-width: 100%;
   }
   .counts {
     display: grid;
@@ -862,6 +965,7 @@
     font: inherit;
   }
   button:not(.link) {
+    min-height: 44px;
     padding: 0.5rem 1rem;
     border-radius: 0.5rem;
     border: none;

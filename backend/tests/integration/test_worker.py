@@ -357,3 +357,76 @@ async def test_a_job_for_an_old_version_does_not_index_a_newer_one(
     assert fake.inserted == []
     state = await client.get(f"/v1/documents/{document_id}")
     assert state.json()["state"] == "ready"
+
+
+class _PurgeDuringWaitFakeLightRAG(FakeLightRAG):
+    """A withdraw and purge commit during the track wait; the insert lands afterwards."""
+
+    def __init__(self, *, app: Any, client: httpx.AsyncClient, document_id: str) -> None:
+        super().__init__(document_id=document_id, passage="unused")
+        self._app = app
+        self._client = client
+        self.visible = False
+
+    async def document_status(self) -> dict[str, Any]:
+        if not self.visible:
+            # The async insert has not written its document record yet, so the
+            # withdrawal's LightRAG delete finds nothing to remove.
+            return {"statuses": {"processed": []}}
+        return await super().document_status()
+
+    async def wait_until_track_processed(
+        self,
+        track_id: str,
+        *,
+        file_source: str | None = None,
+        timeout_seconds: float = 900.0,
+    ) -> None:
+        await super().wait_until_track_processed(
+            track_id, file_source=file_source, timeout_seconds=timeout_seconds
+        )
+        withdrawn = await self._client.post(
+            f"/v1/documents/{self.document_id}/withdraw",
+            json={"reason": "withdraw while index job runs"},
+        )
+        assert withdrawn.status_code == 200, withdrawn.text
+        purged = await self._client.post(
+            f"/v1/documents/{self.document_id}/purge",
+            json={"reason": "purge before track processed"},
+        )
+        assert purged.status_code == 204, purged.text
+        self.visible = True
+
+
+async def test_a_purge_during_the_lightrag_wait_removes_the_inserted_source_and_aborts(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """Regression: purging a withdrawn document during indexing stranded LightRAG chunks.
+
+    The post-wait re-check used ``scalar_one()``, which crashed with ``NoResultFound``
+    before the H6 cleanup block, leaving the purged document retrievable (invariant 5).
+    """
+    document_id = await _submit_text_document(client)
+    await _approve(client, document_id)
+    job_id = await _queued_index_job_id(app, document_id)
+    fake = _PurgeDuringWaitFakeLightRAG(app=app, client=client, document_id=document_id)
+    app.state.lightrag = fake
+
+    async with app.state.db.session_factory() as session:
+        job = await session.get(JobRow, job_id)
+        assert job is not None
+        with pytest.raises(PipelineError) as aborted:
+            await run_document_index_job(
+                session,
+                settings=app.state.settings,
+                lightrag=fake,  # type: ignore[arg-type]
+                job=job,
+            )
+        assert aborted.value.code == "document_purged"
+        assert aborted.value.retryable is False
+        await session.rollback()
+
+    assert len(fake.inserted) == 1
+    assert fake.deleted == ["doc-lightrag-0"]
+    async with app.state.db.session_factory() as session:
+        assert await session.get(Document, document_id) is None

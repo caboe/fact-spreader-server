@@ -418,7 +418,9 @@ def _client(instance: Instance) -> httpx.AsyncClient:
     )
 
 
-async def _add_approved_metadata_document(instance: Instance, *, title: str) -> str:
+async def _add_approved_metadata_document(
+    instance: Instance, *, title: str, document_role: str = "evidence"
+) -> str:
     async with instance.database.session_factory() as session:
         own = (
             await session.execute(select(User).where(User.email == "admin@test.invalid"))
@@ -436,6 +438,7 @@ async def _add_approved_metadata_document(instance: Instance, *, title: str) -> 
             dataset_id=None,
             source_quality="A",
             source_quality_basis={"source": "shipped_list", "entry": "peer"},
+            document_role=document_role,
             domain_tags=["economy"],
             language="en",
             license="CC-BY-4.0",
@@ -479,14 +482,25 @@ async def _peer_signature(instance: Instance) -> tuple[Any, str]:
         )
 
 
-async def _sync(instance: Instance, peer_instance_id: str) -> int:
+async def _sync(
+    instance: Instance,
+    peer_instance_id: str,
+    *,
+    include_interpretations: bool = False,
+    reset_cursor: bool = False,
+) -> int:
     async with instance.database.session_factory() as session:
         peer = (
             await session.execute(
                 select(FederationPeer).where(FederationPeer.instance_id == peer_instance_id)
             )
         ).scalar_one()
-        job = await enqueue_sync(session, peer=peer)
+        if reset_cursor:
+            peer.last_cursor = None
+            await session.flush()
+        job = await enqueue_sync(
+            session, peer=peer, include_interpretations=include_interpretations
+        )
         await session.commit()
         return await run_federation_sync_job(
             session,
@@ -2562,3 +2576,261 @@ async def test_auto_adoption_needs_the_stricter_of_the_gate_minimum_and_the_b_fl
             )
         ).scalar_one()
     assert b_audit["reason"] == "below_gate"
+
+
+async def test_interpretation_documents_are_hidden_from_federation_exports_by_default(
+    federation: FederationEnv,
+) -> None:
+    """Every export request filters by document_role unless it explicitly asks otherwise."""
+    from app.services.federation.client import FederationClient, FederationClientError
+
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    evidence_id = await _add_approved_metadata_document(federation.b, title="Evidence report")
+    interpretation_id = await _add_approved_metadata_document(
+        federation.b, title="My reading", document_role="interpretation"
+    )
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    assert await _local_imported(federation.a, origin_document_id=evidence_id) is not None
+    assert await _local_imported(federation.a, origin_document_id=interpretation_id) is None
+
+    async with federation.a.database.session_factory() as session:
+        peer = (
+            await session.execute(
+                select(FederationPeer).where(FederationPeer.instance_id == b_instance_id)
+            )
+        ).scalar_one()
+        instance = (await session.execute(select(InstanceRow).limit(1))).scalar_one()
+        key_row = await active_instance_key(session)
+        assert key_row is not None
+        client = FederationClient(
+            settings=federation.a.settings,
+            instance_id=instance.id,
+            key_row=key_row,
+            transport=federation.a.app.state.federation_transport,
+        )
+
+        default_manifest = await client.manifest(peer)
+        inclusive_manifest = await client.manifest(peer, include_interpretations=True)
+        assert inclusive_manifest["document_count"] == default_manifest["document_count"] + 1
+
+        default_changes = await client.changes(peer, cursor=None, limit=200)
+        inclusive_changes = await client.changes(
+            peer, cursor=None, limit=200, include_interpretations=True
+        )
+        assert all(row["document_id"] != interpretation_id for row in default_changes["data"])
+        assert any(row["document_id"] == interpretation_id for row in inclusive_changes["data"])
+
+        try:
+            await client.document(peer, interpretation_id)
+        except FederationClientError as exc:
+            assert exc.status == 404
+        else:  # pragma: no cover - the assertion makes the guarantee explicit
+            raise AssertionError("an interpretation bundle must not be served by default")
+
+        bundle = await client.document(peer, interpretation_id, include_interpretations=True)
+        assert bundle["document"]["document_role"] == "interpretation"
+
+
+async def test_a_sync_with_include_interpretations_imports_them_and_restores_role_changes(
+    federation: FederationEnv,
+) -> None:
+    """D174 / PROTOCOL §17.4, §17.6: a run-level flag reaches changes and bundles.
+
+    A document that changes from evidence to interpretation is exported as an
+    evidence tombstone followed by an interpretation change with the current state
+    (``indexed``), not ``approved``. A peer pulling with ``include_interpretations=True``
+    must fetch the interpretation bundle and return its withdrawn copy to the queue.
+    """
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    evidence_id = await _add_content_document(
+        federation.b, title="Base report", content="Measured rents rose by 4 percent."
+    )
+    async with federation.b.database.session_factory() as session:
+        row = await session.get(Document, evidence_id)
+        assert row is not None
+        row.state = "indexed"
+        await session.commit()
+
+    # Default sync imports only the evidence document and advances the cursor.
+    assert await _sync(federation.a, b_instance_id) == 1
+    imported_evidence = await _local_imported(federation.a, origin_document_id=evidence_id)
+    assert imported_evidence is not None and imported_evidence.state == "ready"
+
+    # A document born as interpretation is skipped by default, pulled by the flag.
+    pure_interpretation_id = await _add_approved_metadata_document(
+        federation.b, title="Commentary", document_role="interpretation"
+    )
+    async with _client(federation.b) as client_b:
+        role_changed = await client_b.patch(
+            f"/v1/documents/{evidence_id}/role", json={"document_role": "interpretation"}
+        )
+    assert role_changed.status_code == 200, role_changed.text
+
+    # The manual API endpoint puts the per-run flag on the job payload without storing it.
+    peer_a_id = await _peer_id(federation.a, b_instance_id)
+    async with _client(federation.a) as client_a:
+        accepted = await client_a.post(
+            f"/api/federation/peers/{peer_a_id}/sync?include_interpretations=true"
+        )
+    assert accepted.status_code == 202, accepted.text
+    job_id = accepted.json()["job_id"]
+    async with federation.a.database.session_factory() as session:
+        queued = await session.get(Job, job_id)
+        assert queued is not None and queued.state == "queued"
+        assert queued.payload.get("include_interpretations") is True
+        peer_row = await session.get(FederationPeer, peer_a_id)
+        assert peer_row is not None
+        # Running that queued job pulls both the new interpretation and the role change.
+        imported_count = await run_federation_sync_job(
+            session,
+            settings=federation.a.settings,
+            transport=federation.a.app.state.federation_transport,
+            job=queued,
+        )
+        assert imported_count == 1
+        await session.commit()
+
+    restored = await _local_imported(federation.a, origin_document_id=evidence_id)
+    assert restored is not None
+    assert restored.state == "ready"
+    assert restored.document_role == "interpretation"
+
+    pulled_interpretation = await _local_imported(
+        federation.a, origin_document_id=pure_interpretation_id
+    )
+    assert pulled_interpretation is not None
+    assert pulled_interpretation.document_role == "interpretation"
+
+    # The setting is not stored on the peer: a following default sync still excludes
+    # interpretation changes.
+    async with federation.b.database.session_factory() as session:
+        another_id = new_id("doc")
+        another = Document(
+            id=another_id,
+            title="Second commentary",
+            publisher="Peer Press",
+            authors=["A. Author"],
+            source_quality="A",
+            source_quality_basis={"source": "shipped_list"},
+            document_role="interpretation",
+            domain_tags=[],
+            language="en",
+            license="CC-BY-4.0",
+            redistribution="metadata_only",
+            origin_instance_id=b_instance_id,
+            origin_document_id=another_id,
+            origin_version=1,
+            content_hash=sha256_text("Second commentary"),
+            state="approved",
+            version=1,
+            content_type="text/markdown",
+            warnings=[],
+            figures=[],
+            deleted=False,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(another)
+        await session.flush()
+        await record_document_change(session, document=another)
+        await session.commit()
+    await _sync(federation.a, b_instance_id)
+    assert await _local_imported(federation.a, origin_document_id=another_id) is None
+
+
+async def test_a_default_peer_withdrawn_by_a_role_tombstone_recovers_on_an_inclusive_sync(
+    federation: FederationEnv,
+) -> None:
+    """A default peer withdraws its copy on the evidence tombstone (seq S1).
+
+    Because the interpretation change (seq S1+1) is behind that cursor, a later sync
+    with ``include_interpretations=True`` from the current cursor still receives it,
+    fetches its bundle and brings the withdrawn copy out of ``withdrawn``.
+    """
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    origin_id = await _add_content_document(
+        federation.b, title="Indexed evidence", content="Original measured statement."
+    )
+    async with federation.b.database.session_factory() as session:
+        row = await session.get(Document, origin_id)
+        assert row is not None
+        row.state = "indexed"
+        await session.commit()
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    async with _client(federation.b) as client_b:
+        role_changed = await client_b.patch(
+            f"/v1/documents/{origin_id}/role", json={"document_role": "interpretation"}
+        )
+    assert role_changed.status_code == 200, role_changed.text
+
+    # Default sync sees only the evidence-scope tombstone and withdraws its copy.
+    assert await _sync(federation.a, b_instance_id) == 0
+    withdrawn_copy = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert withdrawn_copy is not None and withdrawn_copy.state == "withdrawn"
+    assert withdrawn_copy.notes == "peer_withdrawal"
+
+    # Turning on the flag from the current cursor picks up the interpretation change
+    # and requeues the same-hash copy whose change row state is ``indexed``, not
+    # ``approved``. The peer is no longer storing the flag afterwards.
+    assert await _sync(federation.a, b_instance_id, include_interpretations=True) == 0
+    recovered = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert recovered is not None
+    assert recovered.state == "ready"
+    assert recovered.document_role == "interpretation"
+    assert recovered.notes is None
+
+
+async def test_a_default_peer_restores_evidence_when_origin_role_changes_back(
+    federation: FederationEnv,
+) -> None:
+    """#3 / #7: default peer withdraws on evidence->interpretation, restores on return.
+
+    The return row has ``state="indexed"`` (not ``approved``) and the same version and
+    content hash as before, so the same-hash shortcut must requeue a peer-withdrawn copy
+    without needing a bundle fetch.
+    """
+    await _register_pair(federation)
+    b_instance_id = await _own_instance_id(federation.b)
+    origin_id = await _add_content_document(
+        federation.b, title="Roundtrip evidence", content="Measured baseline statement."
+    )
+    async with federation.b.database.session_factory() as session:
+        row = await session.get(Document, origin_id)
+        assert row is not None
+        row.state = "indexed"
+        await session.commit()
+
+    assert await _sync(federation.a, b_instance_id) == 1
+    imported = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert imported is not None and imported.state == "ready"
+
+    async with _client(federation.b) as client_b:
+        to_interp = await client_b.patch(
+            f"/v1/documents/{origin_id}/role", json={"document_role": "interpretation"}
+        )
+        assert to_interp.status_code == 200, to_interp.text
+
+    assert await _sync(federation.a, b_instance_id) == 0
+    withdrawn = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert withdrawn is not None
+    assert withdrawn.state == "withdrawn"
+    assert withdrawn.notes == "peer_withdrawal"
+
+    async with _client(federation.b) as client_b:
+        back_to_evidence = await client_b.patch(
+            f"/v1/documents/{origin_id}/role", json={"document_role": "evidence"}
+        )
+        assert back_to_evidence.status_code == 200, back_to_evidence.text
+
+    assert await _sync(federation.a, b_instance_id) == 0
+    restored = await _local_imported(federation.a, origin_document_id=origin_id)
+    assert restored is not None
+    assert restored.state == "ready"
+    assert restored.document_role == "evidence"
+    assert restored.notes is None
+    assert restored.approved_at is None

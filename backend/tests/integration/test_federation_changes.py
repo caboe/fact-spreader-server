@@ -186,3 +186,102 @@ async def test_the_v2_migration_backfills_origin_version_and_seeds_exportable_do
         async with admin.connect() as connection:
             await connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         await admin.dispose()
+
+
+def _alembic_downgrade(url: str, revision: str) -> None:
+    previous = os.environ.get("ALEMBIC_DATABASE_URL")
+    os.environ["ALEMBIC_DATABASE_URL"] = url
+    try:
+        config = Config(str(BACKEND / "alembic.ini"))
+        command.downgrade(config, revision)
+    finally:
+        if previous is None:
+            os.environ.pop("ALEMBIC_DATABASE_URL", None)
+        else:
+            os.environ["ALEMBIC_DATABASE_URL"] = previous
+
+
+async def test_downgrade_after_a_purge_removes_orphan_change_rows_before_restoring_the_fk(
+    postgres: str,
+) -> None:
+    """#5: upgrade head -> purge (FK-free tombstone survives) -> downgrade -> upgrade.
+
+    Once a purged document left an orphaned row in ``document_changes``, recreating the
+    foreign key unconditionally failed with a ForeignKeyViolation.
+    """
+    name = f"purge_down_{uuid4().hex[:8]}"
+    admin = create_async_engine(postgres, isolation_level="AUTOCOMMIT")
+    async with admin.connect() as connection:
+        await connection.execute(text(f'CREATE DATABASE "{name}"'))
+    url = postgres.rsplit("/", 1)[0] + "/" + name
+    try:
+        await asyncio.to_thread(_alembic_upgrade, url, "head")
+        engine = create_async_engine(url)
+        async with engine.begin() as connection:
+            await connection.execute(
+                text(
+                    """
+                    INSERT INTO documents
+                        (id, title, publisher, authors, source_quality,
+                         source_quality_basis, domain_tags, language, license,
+                         redistribution, origin_instance_id, origin_document_id,
+                         content_hash, state, version, deleted, created_at, updated_at)
+                    VALUES
+                        ('doc_keep', 'Kept', 'Test', '[]'::jsonb, 'A', '{}'::jsonb,
+                         '[]'::jsonb, 'en', 'CC-BY-4.0', 'full_text', 'inst_own',
+                         'doc_keep', 'sha256:keep', 'withdrawn', 1, false, now(), now()),
+                        ('doc_orphan', 'Purged', 'Test', '[]'::jsonb, 'A', '{}'::jsonb,
+                         '[]'::jsonb, 'en', 'CC-BY-4.0', 'full_text', 'inst_own',
+                         'doc_orphan', 'sha256:orphan', 'withdrawn', 1, false, now(), now())
+                    """
+                )
+            )
+            await connection.execute(
+                text(
+                    """
+                    INSERT INTO document_changes
+                        (document_id, version, state, document_role, license,
+                         redistribution, content_hash, deleted, changed_at)
+                    VALUES
+                        ('doc_keep', 1, 'withdrawn', 'evidence', 'CC-BY-4.0',
+                         'full_text', 'sha256:keep', true, now()),
+                        ('doc_orphan', 1, 'withdrawn', 'evidence', 'CC-BY-4.0',
+                         'full_text', 'sha256:orphan', true, now())
+                    """
+                )
+            )
+            # Simulate the purge: the FK is gone, so the tombstone row survives.
+            await connection.execute(text("DELETE FROM documents WHERE id = 'doc_orphan'"))
+            remaining = (
+                await connection.execute(text("SELECT count(*) FROM document_changes"))
+            ).scalar_one()
+            assert remaining == 2
+        await engine.dispose()
+
+        await asyncio.to_thread(_alembic_downgrade, url, "9b1f4c2d7a80")
+
+        engine = create_async_engine(url)
+        async with engine.connect() as connection:
+            doc_ids = [
+                row[0]
+                for row in (
+                    await connection.execute(text("SELECT document_id FROM document_changes"))
+                ).all()
+            ]
+            assert doc_ids == ["doc_keep"]
+            fk_count = (
+                await connection.execute(
+                    text(
+                        "SELECT count(*) FROM pg_constraint "
+                        "WHERE conname = 'fk_document_changes_document_id_documents'"
+                    )
+                )
+            ).scalar_one()
+            assert fk_count == 1
+        await engine.dispose()
+
+        await asyncio.to_thread(_alembic_upgrade, url, "head")
+    finally:
+        async with admin.connect() as connection:
+            await connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        await admin.dispose()

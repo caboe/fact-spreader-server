@@ -30,12 +30,14 @@ from app.contracts.api import (
     DocumentInfo,
     DocumentMetadata,
     DocumentQualityRequest,
+    DocumentRoleRequest,
     DocumentSubmitRequest,
     DocumentSubmitResponse,
     DocumentWarning,
     FigureUpdateRequest,
     IndexingStatusResponse,
     Job,
+    PurgeRequest,
     RejectRequest,
     ReviewQueueFilters,
     ReviewQueueResponse,
@@ -74,6 +76,7 @@ from app.services.documents import (
     apply_bulk_quality,
     apply_source_quality,
     cancel_queued_index_jobs,
+    change_document_role,
     create_document,
     document_is_deletable,
     document_to_api,
@@ -82,7 +85,9 @@ from app.services.documents import (
     latest_index_job,
     latest_version,
     parse_pdf_assets,
+    purge_withdrawn_document,
     queue_review_counts,
+    reopen_document,
     reparse_document,
     retry_failed_document,
     review_queue_ordering,
@@ -472,6 +477,26 @@ async def update_document_quality(
     return await _api(session, document, principal)
 
 
+@router.patch("/documents/{document_id}/role", response_model=DocumentInfo)
+async def update_document_role(
+    document_id: str,
+    body: DocumentRoleRequest,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DocumentInfo:
+    """Change a document's evidence/interpretation role; audited like source quality."""
+    document = await _load(session, document_id)
+    await change_document_role(
+        session,
+        document,
+        body.document_role,
+        actor_id=principal.user_id,
+        note=body.note,
+    )
+    await session.commit()
+    return await _api(session, document, principal)
+
+
 @router.post("/documents/bulk/previews", response_model=BulkActionView, status_code=201)
 async def create_bulk_action_preview(
     body: BulkActionPreviewRequest,
@@ -674,6 +699,14 @@ async def approve_document(
     four_eyes = await effective_four_eyes(session, request.app.state.settings)
     if four_eyes.enabled and document.submitted_by == principal.user_id:
         raise AppError(403, "four_eyes_required", "A second reviewer must approve this document.")
+    if body.document_role is not None:
+        await change_document_role(
+            session,
+            document,
+            body.document_role,
+            actor_id=principal.user_id,
+            note=body.note,
+        )
     now = utcnow()
     previous_quality = apply_source_quality(
         document,
@@ -710,6 +743,7 @@ async def approve_document(
                 "redistribution": body.redistribution,
                 "source_quality": body.source_quality,
                 "previous_source_quality": previous_quality,
+                "document_role": document.document_role,
                 "note": body.note,
             },
             created_at=now,
@@ -785,6 +819,39 @@ async def withdraw_document(
     )
     await session.commit()
     return await _api(session, document, principal)
+
+
+@router.post("/documents/{document_id}/reopen", response_model=DocumentInfo)
+async def reopen_document_endpoint(
+    document_id: str,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DocumentInfo:
+    """Return a withdrawn document to the unapproved queue for a fresh decision."""
+    document = await _load(session, document_id)
+    if document.state != "withdrawn":
+        raise AppError(409, "invalid_state", "Only a withdrawn document can be reopened.")
+    await reopen_document(session, document=document, actor_id=principal.user_id)
+    await session.commit()
+    return await _api(session, document, principal)
+
+
+@router.post("/documents/{document_id}/purge", status_code=204)
+async def purge_document_endpoint(
+    document_id: str,
+    body: PurgeRequest,
+    principal: Review,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    """Permanently delete a withdrawn document after its content leaves the corpus."""
+    document = await _load(session, document_id)
+    await purge_withdrawn_document(
+        session,
+        document=document,
+        actor_id=principal.user_id,
+        reason=body.reason,
+    )
+    await session.commit()
 
 
 @router.delete("/documents/{document_id}", status_code=204)
@@ -995,11 +1062,12 @@ async def submit_batch(
                 (value.filename or "upload", data, value.content_type or "application/octet-stream")
             )
     sidecar_overrides: dict[str, DocumentMetadata] = {}
+    sidecar_errors: dict[str, str] = {}
     metadata_file = form.get("metadata_file")
     if isinstance(metadata_file, UploadFile):
         sidecar_data = await metadata_file.read()
         await metadata_file.close()
-        sidecar_overrides = parse_metadata_sidecar(
+        sidecar_overrides, sidecar_errors = parse_metadata_sidecar(
             sidecar_data, metadata_file.filename or "metadata.csv"
         )
     body.overrides = {**body.overrides, **sidecar_overrides}
@@ -1150,6 +1218,13 @@ async def submit_batch(
                 raw_media_type=media,
             )
             continue
+        sidecar_error = sidecar_errors.get(filename)
+        if sidecar_error is not None:
+            # The sidecar row was dropped; the file's stored role/metadata falls back to
+            # batch defaults. Surface that on the file and keep direct indexing from
+            # approving metadata an editor never confirmed (warning not in allowlist).
+            warnings.append(DocumentWarning(code="metadata_sidecar_invalid", message=sidecar_error))
+            document.warnings = [item.model_dump(mode="json") for item in warnings]
         await _maybe_approve_directly(
             session,
             document=document,

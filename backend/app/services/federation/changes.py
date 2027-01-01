@@ -27,6 +27,7 @@ async def record_document_change(
     document: Document,
     deleted: bool = False,
     changed_at: datetime | None = None,
+    document_role: str | None = None,
 ) -> DocumentChange | None:
     """Append one export change for a locally owned document.
 
@@ -46,6 +47,7 @@ async def record_document_change(
         document_id=document.id,
         version=document.version,
         state=document.state,
+        document_role=document_role or getattr(document, "document_role", None) or "evidence",
         license=document.license,
         redistribution=document.redistribution,
         content_hash=document.content_hash,

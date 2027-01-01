@@ -290,6 +290,44 @@ PUT /v1/config/gate
 - It does not lower the adoption floor of federation (§17.6): `auto` never applies below
   grade `B` or the gate minimum, whichever is stricter.
 
+
+**Interpretation policy.** A document has a `document_role` (§3.10): `evidence` (default) or
+`interpretation`. The instance-wide interpretation policy decides whether interpretation
+documents count toward a verdict. It is read once per check job and recorded as
+`pipeline.interpretation_policy` and in each `gate.interpretation_policy`; the switch
+changes no stored evidence, grade or result.
+
+- `context_only` (default). Interpretation evidence links are context only: they never
+  enter the qualifying set, never count for `gate.independent_sources`, never satisfy a
+  `what_is_missing` requirement and cannot create `contested`. They stay in
+  `evidence_links` and in the result's evidence list. If a statement has interpretation
+  links but no qualifying evidence, a truth-bearing proposal is downgraded to
+  `insufficient_evidence` with `gate.reason = interpretation_context_only`. The result
+  carries warning `interpretation_context_only` when such a link was proposed.
+- `evidence`. Interpretation evidence links qualify without the `gate.min_quality`
+  source-grade floor; ordinary `evidence` documents still need the normal grade.
+  Interpretations count for the independent-source count, contradiction detection and
+  missing-context requirements exactly as other qualifying links.
+- The policy is instance-wide. Both endpoints require `config:manage`:
+
+```
+GET /v1/config/interpretations
+200 {"policy": "context_only", "default_policy": "context_only", "updated_at": null, "updated_by": null}
+
+PUT /v1/config/interpretations
+{"policy": "evidence", "note": "admit my own readings as sources"}
+200 {"policy": "evidence", "default_policy": "context_only", "updated_at": "…", "updated_by": "usr_…"}
+```
+
+  A same-value write is a no-op and writes no audit row. A change writes one
+  `interpretation_policy_changed` audit row with `policy`, `previous_policy` and
+  `note`. It enqueues no re-index or re-check; new checks use the value current at job
+  start. The policy is in `pipeline.config_hash`, and semantic-cache lookups are scoped
+  by it, so a preliminary result produced under another policy is never reused.
+- Retrieval does not filter by document role: every instance retrieves the approved
+  documents it holds. The two-instance deployment is the supported way to keep a
+  fact-only corpus without request flags.
+
 ### 2.6 Stance and statement classification
 
 | Field | Values |
@@ -302,6 +340,8 @@ PUT /v1/config/gate
 | `job state` | `queued`, `running`, `done`, `failed`, `cancelled` |
 | `output_format` | `substance`, `persona`, `compact` |
 | `document state` | `received`, `parsing`, `parsed`, `warning`, `ready`, `approved`, `indexing`, `indexed`, `rejected`, `withdrawn`, `failed`, `duplicate` |
+| `document_role` | `evidence`, `interpretation` |
+| `interpretation_policy` | `context_only`, `evidence` |
 | `batch state` | `uploading`, `estimating`, `processing`, `review`, `approving`, `done`, `partial`, `failed` |
 | `moderation.action` | `allow`, `flag_only`, `route_abusive`, `block` |
 | `gap state` | `open`, `linked`, `dismissed` |
@@ -344,6 +384,7 @@ All objects below are JSON. Optional omitted fields are `null` unless stated.
 {
   "document_id": "doc_01J9…",
   "document_version": 3,
+  "document_role": "evidence",
   "title": "Police Crime Statistics 2023 — Annual Report",
   "publisher": "Federal Criminal Police Office (BKA)",
   "authors": [],
@@ -371,12 +412,19 @@ All objects below are JSON. Optional omitted fields are `null` unless stated.
   "approved_at": "2025-01-09T17:00:00Z",
   "indexed_at": "2025-01-09T17:04:12Z",
   "validation": null,
-  "figure": null
+  "figure": null,
+  "withdrawn": false
 }
 ```
 
+- `withdrawn` is `true` when a loaded report's evidence document is currently
+  `withdrawn` or has been permanently purged (§8.5, §8.9); it defaults to `false` for
+  new results. Stored verdicts, passages and citations are never rewritten.
 - `source_quality_basis.source`: `document_override`, `local_list`, `shipped_list`,
   `default_unknown`, `peer_declared` (v2).
+- `document_role`: `evidence` (the default for every document created before the field
+  existed and for an omitted request field) or `interpretation`. It is copied into the
+  evidence provenance, so every gate decision knows the role of the document it counted.
 - `redistribution`: `full_text`, `excerpts_only`, `metadata_only`.
 - `approved_at` is public provenance. The approving person is **not** here; it is returned
   only to callers with `quality:read` as `ApprovalRecord`.
@@ -470,6 +518,7 @@ result relying on an unchecked description carries `relies_on_figure_description
     "required": 1,
     "independent_sources": 3,
     "min_quality": "B",
+    "interpretation_policy": "context_only",
     "downgraded": false,
     "reason": null
   },
@@ -506,7 +555,7 @@ result relying on an unchecked description carries `relies_on_figure_description
   `audit_incomplete`, `translation_unavailable`, `other`.
 - `gate.reason`: `null`, `no_qualifying_source`, `source_below_min_quality`,
   `missing_context_unsupported`, `audit_incomplete`, `stale_evidence`,
-  `quote_context_unavailable`.
+  `quote_context_unavailable`, `interpretation_context_only`.
 - `evidence_links` may contain two entries with the same `evidence_id` when their stances
   differ (one `supports`, one `refutes`) for a `partially_false` statement; links are
   unique per `(evidence_id, stance)`.
@@ -581,6 +630,7 @@ result relying on an unchecked description carries `relies_on_figure_description
     "pipeline_version": "1",
     "corpus_version": "sha256:…",
     "config_hash": "sha256:…",
+    "interpretation_policy": "context_only",
     "publisher_list_version": "2026.02.1+local.0",
     "embedding_model_id": "mdl_…",
     "models": {
@@ -730,6 +780,7 @@ results are durable; a reconnect can always rebuild the view from the result.
   "dataset_id": null,
   "source_quality": "A",
   "source_quality_basis": {"source": "shipped_list", "list_version": "2026.02.1", "entry": "bka"},
+  "document_role": "evidence",
   "domain_tags": ["economics"],
   "language": "de",
   "license": "CC-BY-4.0",
@@ -789,6 +840,13 @@ results are durable; a reconnect can always rebuild the view from the result.
   `figures` and a short `reason`. The object records provenance, not model prose.
 - `state` follows §2.6. `approved`, `indexing` and `indexed` are distinct: editorial
   approval does not mean the document is already retrievable.
+- `document_role` is `evidence` (default) or `interpretation`. It is set by the
+  submitter (metadata `document_role` at submission, batch metadata or CSV sidecar), is
+  confirmed or changed by an editor at approval, and can be changed later with
+  `PATCH /v1/documents/{id}/role` (§8.4). The change is audited
+  (`document_role_changed`) and, for a document already in the corpus, updates the
+  corpus version and records the export change. `source_quality` remains independent:
+  the role does not pretend to be a source grade.
 - A document that exists only as a submission is visible to its submitter and to
   `documents:review`; it is not in the corpus and cannot be cited.
 
@@ -828,8 +886,9 @@ Warnings are `{"code": string, "statement_id"?: string, "message": string}`. Cod
 `federation_excerpt_fallback` (v2), `federation_version_conflict` (v2),
 `federation_no_content` (v2), `federation_content_mismatch` (v2),
 `federation_content_too_large` (v2), `federation_auto_refused` (v2),
-`summary_unavailable` (v2).
-
+`summary_unavailable` (v2), `interpretation_context_only`,
+`metadata_sidecar_invalid` (the file's metadata sidecar row failed validation and was
+not applied; direct indexing is skipped for that file).
 Unknown warning codes must be ignored by clients.
 
 ### 3.13 `ResearchResponse`
@@ -1527,12 +1586,16 @@ JSON (URL or pasted text):
     "redistribution": null,
     "domain_tags": [],
     "language": null,
-    "source_quality_override": null
+    "source_quality_override": null,
+    "document_role": "evidence"
   },
   "batch_id": null,
   "license_confirmed": false
 }
 ```
+
+`document_role` is `evidence` (default) or `interpretation`; an omitted field means
+`evidence`. It is not a source grade and not a verdict.
 
 `license_confirmed` is the submitter's explicit confirmation that the licence permits this
 use. It is optional and defaults to `false`; direct indexing requires `true`, and without
@@ -1598,18 +1661,51 @@ re-index the document or enqueue re-checks; a later approval of a new version or
 re-index is the normal way to revisit verdicts. Content changes still require withdrawal
 and a new version; v1 has no in-place content edit and no public versions endpoint.
 
+```
+PATCH /v1/documents/{document_id}/role
+{"document_role": "evidence|interpretation", "note": "why the role changed"}
+```
+
+Requires `documents:review`; allowed for a live document in any state. The change is
+audited as `document_role_changed` with the previous role, the role and the optional
+note. For a document in `approved`, `indexing` or `indexed`, the corpus version is
+updated. Leaving evidence for interpretation writes a `document_role=evidence` tombstone
+and then a normal change in the interpretation scope, so a default peer withdraws its copy
+while a peer requesting interpretations can re-import the document as an interpretation.
+Changing interpretation to evidence records an ordinary evidence change. The change does
+not re-index content and does not rewrite stored results.
+
 ### 8.5 Approval and lifecycle
 
 | Endpoint | Permission | Body | Effect |
 | --- | --- | --- | --- |
-| `POST /v1/documents/{id}/approve` | `documents:review` | `{"license_confirmed": true, "redistribution": "full_text|excerpts_only|metadata_only", "source_quality": "A|B|C|D", "note": null}` | state `approved`; sets the source grade; enqueues indexing; records approver |
+| `POST /v1/documents/{id}/approve` | `documents:review` | `{"license_confirmed": true, "redistribution": "full_text|excerpts_only|metadata_only", "source_quality": "A|B|C|D", "note": null, "document_role": "evidence|interpretation"}` | state `approved`; sets the source grade and optional role; enqueues indexing; records approver |
 | `POST /v1/documents/{id}/reject` | `documents:review` | `{"reason": "…"}` | state `rejected`; never indexed |
 | `POST /v1/documents/{id}/withdraw` | `documents:review` | `{"reason": "…"}` | removes from LightRAG, marks withdrawn, triggers re-checks for affected claims |
+| `POST /v1/documents/{id}/reopen` | `documents:review` | – | only from `withdrawn`: state becomes `ready` (or `warning` when warnings exist); approval fields are cleared |
+| `POST /v1/documents/{id}/purge` | `documents:review` | `{"reason": "…"}` | only from `withdrawn` and only for locally owned documents (`via_instance_id` null): permanently deletes the document, versions, raw bytes, passages and cached summaries; keeps audit and export tombstones; `204` (imported documents: `409 invalid_state`) |
 | `POST /v1/documents/{id}/reparse` | `documents:review` | – | reparses the stored original into a new version; state returns to `ready`/`warning`; approval is cleared |
 | `DELETE /v1/documents/{id}` | `documents:review` | – | soft-deletes a submission that has not entered the corpus (`received` … `ready`, `duplicate`, `failed`, `rejected`); `204` |
 | `POST /v1/documents/delete` | `documents:review` | selector, optional `dry_run` / `expected_count` (§8.8) | soft-deletes every eligible submission in the selection; same eligibility rule as the single delete |
 | `PUT /v1/documents/{id}/figures/{figure_id}` | `documents:review` | `{"description": "…"}` | editor correction; `editor_checked = true` |
 
+- `document_role` is optional on approval. Present, it is the editor's confirmation or
+  change of the role; absent, the stored role is kept. A change writes a
+  `document_role_changed` audit row.
+- `POST /v1/documents/{id}/reopen` moves a withdrawn document back to the review queue
+  without reparsing or creating a new version. It clears `approved_at`, `approved_by` and
+  `approval_method` (audit row `document_reopened`); version, content and history stay.
+- `POST /v1/documents/{id}/purge` is the only permanent delete of a corpus document and
+  requires the `withdrawn` state and a locally owned document (`via_instance_id` is null;
+  `409 invalid_state` otherwise, including for imported documents). Imported documents
+  stay withdrawn rather than purged: their local row keeps the FED-9 refusal state, so a
+  later non-tombstone change from the peer cannot re-import and auto-approve them under
+  `approval_mode = auto` (§17.6). It removes the
+  document, its versions, stored raw bytes, passages and cached federation summaries. The
+  audit row `document_purged` remains, and the export change log is not FK-bound any more
+  so its tombstones survive. Stored past reports keep their citations and text; §8.9
+  marks those evidence items `withdrawn` (`provenance.withdrawn = true` in the API). `DELETE /v1/documents/{id}` stays the
+  soft delete for submissions that never entered the corpus.
 - `license_confirmed` must be `true`; missing license is a warning, not a hard block, but
   the editor must explicitly confirm the metadata is correct.
 - `source_quality` is required and must be `A`, `B`, `C` or `D`; a missing grade is
@@ -1739,7 +1835,8 @@ acts on the rest of a filtered set through a filtered bulk action (§8.8), not b
 
 Filters: `state` (default: pending, which includes `received`, `ready`, `warning`, `parsed`
 and `duplicate`; `all` for every state), `q` (title, publisher or URL), `source_quality`
-(`A`–`D`), `publisher`, `language`, `origin` (`local` or `imported`), `published_from`,
+(`A`–`D`), `document_role` (`evidence` or `interpretation`), `publisher`, `language`,
+`origin` (`local` or `imported`), `published_from`,
 `published_to` and `warning_code`. The last filter matches documents whose `warnings`
 contain the stable warning code; the SPA shows its **Warning type** dropdown only with
 `state=warning`. `state=ready` returns both `ready` and `parsed`, matching the Ready counter.
@@ -1817,6 +1914,12 @@ Response `202`:
 - Every file is a document; one failure does not fail the batch. Duplicates are detected
   within the batch and against the corpus. A ZIP that needed sanitising gets the warning
   `zip_sanitized`.
+- Sidecar `document_role` values are case-normalised (`Interpretation` and
+  `interpretation` both map to `interpretation`). A sidecar row that still fails
+  validation is skipped for that filename only, and the file receives the warning
+  `metadata_sidecar_invalid` with the validation detail. Because `metadata_sidecar_invalid`
+  is outside the direct-index warning allowlist, that file is never direct-indexed from
+  fallback metadata and stays in the editorial review queue.
 - Each `files` entry is
   `{"document_id", "filename", "state", "warnings", "duplicate_of", "direct_indexed"}`.
   For a `duplicate` file `duplicate_of` names the document that already holds the content,
@@ -2477,6 +2580,16 @@ Signature: sig1=:base64url…:
 All three endpoints require a valid signature from a peer whose `serve` flag is on;
 otherwise `403 export_disabled`. Responses are `application/json`.
 
+All three accept the optional query parameter `include_interpretations` (boolean,
+default `false`). With the default, documents whose `document_role` is `interpretation`
+are absent from the manifest count, the change feed and the bundle endpoint (a direct
+bundle request for one is `404 not_found`). With `include_interpretations=true` all
+roles are served. The filter applies per export request; it is not stored on the peer.
+A caller that turns it on later starts seeing interpretation changes from its current
+cursor; earlier skipped changes are not replayed, so a fresh walk (no cursor) is needed
+for the whole interpretation history. `document_role` is part of `FederationDocument`
+and of every `FederationChange` row.
+
 `GET /v1/federation/manifest` — what the caller may sync:
 
 ```json
@@ -2511,6 +2624,7 @@ page is empty, so a client that caught up keeps its position instead of re-walki
       "document_id": "doc_01J9…",
       "version": 3,
       "state": "approved",
+      "document_role": "evidence",
       "license": "CC-BY-4.0",
       "redistribution": "excerpts_only",
       "content_hash": "sha256:…",
@@ -2523,9 +2637,9 @@ page is empty, so a client that caught up keeps its position instead of re-walki
 }
 ```
 
-- The change log is **append-only**. Rows are never pruned while the document exists, so a
-  new peer can always walk from the beginning and a cursor never expires. Its size is
-  bounded by document changes, not by retrievals.
+- The change log is **append-only**. Rows are never pruned; the foreign key to documents
+  was removed so the tombstones survive a permanent purge, and a new peer can always walk
+  from the beginning. Its size is bounded by document changes, not by retrievals.
 - The v2 migration seeds one row per existing document in an exportable state (`approved`,
   `indexing`, `indexed`), so the first walk is a true snapshot of the current corpus. A
   document that is already withdrawn at migration time is not seeded; there is nothing to
@@ -2533,8 +2647,13 @@ page is empty, so a client that caught up keeps its position instead of re-walki
 - `seq` order equals commit order. Document state changes take a transaction-scoped
   advisory lock around the change-row insert, so a cursor can never skip a transaction that
   committed with a lower sequence. A test asserts this ordering.
-- `state` is the document state at that change. `deleted: true` is a tombstone for a
-  withdrawal or a deletion and carries no fetchable document.
+- `state` is the document state at that change and `document_role` is the export role
+  of the row. `deleted: true` is a tombstone for a withdrawal or a deletion and carries
+  no fetchable document.
+- A role change away from evidence records a tombstone in the evidence scope and then an
+  interpretation-scope change, so a default peer withdraws its copy while a peer that
+  includes interpretations can re-import it under the new role. A change back to evidence
+  is an ordinary evidence change.
 - Only changes that affect export are recorded: approval, a new version, a change of
   licence or `redistribution`, withdrawal and deletion. Parsing progress and local
   re-checks do not pollute the feed. Rows are written only for documents this instance
@@ -2613,7 +2732,8 @@ verifies the excerpt rather than the whole document.
 - Documents with a `via_instance_id` or a `provenance_chain` longer than one entry are
   **not exported**: `403 not_owned`. An instance never passes on what it received.
 - A withdrawn or deleted document is `410 document_withdrawn`; the tombstone is the signal,
-  not the bundle.
+  not the bundle. An interpretation document without `include_interpretations=true` is
+  `404 not_found`, the same answer as an absent document.
 - The approving person's identity is never included. `approval.method` is `editor` or
   `peer_adoption`. A local direct indexing approval (§8.5) is exported as `editor` in this
   version: the protocol has no `direct` value, and the peer sees an approval by this
@@ -2640,7 +2760,7 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 
 `trust_cap` accepts `A`, `B`, `C` or `D`; `approval_mode` accepts `review` or `auto`.
 | `POST /api/federation/peers/{id}/verify` | – | re-fetches the instance document and applies the identity rules of §17.2 |
-| `POST /api/federation/peers/{id}/sync` | – | enqueues an immediate sync job |
+| `POST /api/federation/peers/{id}/sync` | – (query `include_interpretations`, boolean, default `false`) | enqueues an immediate sync job |
 | `DELETE /api/federation/peers/{id}?reason=…` | – | removes the registration; imported documents stay |
 | `GET /api/federation/keys` | – | the instance's published signing keys with fingerprints |
 | `POST /api/federation/keys/rotate` | – | creates a new active key and retires the previous one after 24 h; audited |
@@ -2663,7 +2783,14 @@ or `federation:manage`. All endpoints are CSRF-protected and audited with the ac
 ### 17.6 Import and approval
 
 A sync job (new `kind: "federation_sync"` on the existing job queue) walks one peer's change
-feed and fetches each changed bundle. It is idempotent, resumes from the stored cursor, and
+feed and fetches each changed bundle. Scheduled syncs exclude interpretation documents;
+a manual sync with `?include_interpretations=true` carries that flag in its job payload
+and applies it to both `changes` and bundle fetches for that run only. The flag is never
+stored on the peer: the peer's scope changes only when an operator explicitly passes the
+flag. A request that coalesces into a queued job widens that queued job to include
+interpretations; a request that coalesces into an already running job keeps the running
+job's scope. Interpretation change rows are subject to the cursor rule of §17.4. It is
+idempotent, resumes from the stored cursor, and
 records `last_sync_at`, `last_cursor`, `last_error` and a consecutive-failure count. At most
 one sync job runs per peer at a time; a second request coalesces into the running job. The
 job re-reads the peer status before each page and each change and stops with

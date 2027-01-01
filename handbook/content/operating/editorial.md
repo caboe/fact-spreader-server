@@ -6,7 +6,7 @@ description: Review submitted documents, approve them for the corpus, and change
 The editorial queue holds submitted documents until an editor decides what happens to
 them. A document becomes citable only after it is approved and the indexer has processed
 it; until then it cannot appear in a report. Documents arrive from **Submit documents** as
-a single file, a URL or a batch upload; imported documents from a federation peer also wait
+a single file, a URL, a batch upload or a pasted text; imported documents from a federation peer also wait
 here. An administrator can also enable named accounts to approve their own clean, licensed
 uploads directly; see [Direct indexing](#direct-indexing) below.
 
@@ -23,6 +23,26 @@ the left rail level with the indexing progress, the search and filter panel sits
 them, and the review workspace takes the right side.
 
 ![The top of the editorial queue: the statistics strip, indexing progress at 100 percent, the Queue, Contradictions and Corpus gaps tabs and the search and filter panel](../assets/editorial-overview.png)
+
+## Document roles
+
+Every document has a role: **Evidence** (the default) or **Interpretation**. The
+submitter chooses it on the **Submit documents** page (or in the API metadata or a CSV
+sidecar) and the editor can confirm or change it at approval or later in the document
+panel. A role change is audited. In a CSV or JSON metadata sidecar the role value is
+case-insensitive (`Interpretation` works). If a sidecar row is invalid and cannot be
+used, its file is uploaded without those sidecar fields, carries a metadata-sidecar
+warning (`metadata_sidecar_invalid`) and is kept out of direct indexing so an editor
+reviews it.
+
+The role is not a source grade. Interpretation means a short interpretive reading, not
+a false statement. Under the default **Interpretations in checks** setting (Admin →
+Settings) an interpretation is context only and never counts toward a gate, verdict or
+contradiction. With the switch on, an interpretation source can carry a verdict without
+the usual source-grade floor. You can enter an optional **Note** on Admin → Settings with
+the change; it is stored in the audit log with who changed the setting and when. The
+setting affects new checks; it does not rewrite stored results. Evidence items from an
+interpretation are labelled in the report.
 
 ## What the queue shows
 
@@ -46,6 +66,7 @@ The filters narrow the list:
 | **Publisher** | free text |
 | **Language** | en, de, fr or es |
 | **Origin** | `Local and imported`, `Local only` or `Imported only` |
+| **Document role** | `Any` (the default), `Evidence` or `Interpretation` |
 
 Below 640 px the filter panel is collapsed behind the **Search and filters** toggle; from
 640 px it is always visible, and from 1024 px it is the left rail of the page. **Reset**
@@ -98,6 +119,15 @@ another editor has to review it.
 **Reject** a submission that should not enter the corpus; the reason is recorded.
 **Withdraw** a document that is already approved, indexing or indexed: it is removed from
 search and new citations stop, while past reports keep their evidence and provenance.
+A withdrawn document can be returned with **Return to review** (the approval is cleared
+and the same version goes back to the unapproved queue) or, for locally submitted
+documents, permanently deleted with **Delete permanently**. The permanent delete
+removes the document, its versions and stored raw content but keeps the audit entry and
+the federation withdrawal tombstone; past report citations remain readable and are
+badged **Withdrawn** in the report's evidence list, with a note that they are no longer
+current corpus evidence. Imported documents cannot be deleted permanently: they stay
+withdrawn so a later change sent by the peer cannot re-import and auto-approve them when
+the peer is set to adopt automatically.
 **Reparse original** re-reads the stored file when extraction went wrong; the new version
 starts unapproved. If indexing failed, **Restart indexing** queues the document again.
 

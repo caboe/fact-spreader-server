@@ -173,12 +173,21 @@
       <h3 id="evidence-heading">{tr('report.evidence')}</h3>
       <ol class="evidence">
         {#each result.evidence ?? [] as item}
-          <li>
+          <li class:withdrawn-source={item.provenance.withdrawn}>
             <p class="source">
               [{item.id}] {item.provenance.publisher}
               {#if item.provenance.publication_date}· {item.provenance.publication_date}{/if}
               · {item.provenance.source_quality}
+              {#if item.provenance.document_role === 'interpretation'}
+                <span class="interpretation-badge">{tr('editorial.role_interpretation')}</span>
+              {/if}
+              {#if item.provenance.withdrawn}
+                <span class="withdrawn-badge">{tr('report.source_withdrawn')}</span>
+              {/if}
             </p>
+            {#if item.provenance.withdrawn}
+              <p class="withdrawn-note">{tr('report.source_withdrawn_note')}</p>
+            {/if}
             <p class="passage">{plain(item.passage)}</p>
             {#if safeHttpUrl(item.provenance.url)}
               <a
@@ -282,6 +291,35 @@
     margin: 0 0 0.35rem;
     font-weight: 600;
     font-size: 0.85rem;
+  }
+  .interpretation-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: none;
+  }
+  .withdrawn-badge {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--fs-false);
+    color: var(--fs-false);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .withdrawn-source {
+    border-left: 3px solid var(--fs-false);
+    padding-left: 0.75rem;
+  }
+  .withdrawn-note {
+    margin: 0.2rem 0;
+    font-size: 0.85rem;
+    font-weight: 600;
   }
   .passage {
     margin: 0;

@@ -143,17 +143,31 @@ class FederationClient:
             raise error
         raise FederationClientError("peer_unavailable", "The peer did not answer.")
 
-    async def manifest(self, peer: FederationPeer) -> dict[str, Any]:
-        return await self._get(peer, "/v1/federation/manifest")
+    async def manifest(
+        self, peer: FederationPeer, *, include_interpretations: bool = False
+    ) -> dict[str, Any]:
+        params = {"include_interpretations": "true"} if include_interpretations else None
+        return await self._get(peer, "/v1/federation/manifest", params)
 
     async def changes(
-        self, peer: FederationPeer, *, cursor: str | None, limit: int
+        self,
+        peer: FederationPeer,
+        *,
+        cursor: str | None,
+        limit: int,
+        include_interpretations: bool = False,
     ) -> dict[str, Any]:
-        return await self._get(
-            peer,
-            "/v1/federation/changes",
-            {"cursor": cursor, "limit": limit},
-        )
+        params: dict[str, Any] = {"cursor": cursor, "limit": limit}
+        if include_interpretations:
+            params["include_interpretations"] = "true"
+        return await self._get(peer, "/v1/federation/changes", params)
 
-    async def document(self, peer: FederationPeer, document_id: str) -> dict[str, Any]:
-        return await self._get(peer, f"/v1/federation/documents/{document_id}")
+    async def document(
+        self,
+        peer: FederationPeer,
+        document_id: str,
+        *,
+        include_interpretations: bool = False,
+    ) -> dict[str, Any]:
+        params = {"include_interpretations": "true"} if include_interpretations else None
+        return await self._get(peer, f"/v1/federation/documents/{document_id}", params)

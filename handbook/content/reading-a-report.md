@@ -43,6 +43,12 @@ Separately, a report may include a **Framing / Narrative** section when narrativ
 requested. It lists framing statements with their framing summary, the argument pattern (`Pattern`) and the context they
 leave out (`Missing context`). These statements carry no verdict and do not affect the overall verdict.
 
+An evidence item can also come from a document whose role is **Interpretation**. It is
+marked **Interpretation** in the evidence list. With the default instance setting such
+sources are context only: they never count toward a gate, a verdict or a contradiction.
+An administrator can switch **Interpretations in checks** to let them count as evidence
+without the usual source-grade floor.
+
 ## Evidence
 
 Every evidence item is a passage from an approved document, shown with:
@@ -51,6 +57,11 @@ Every evidence item is a passage from an approved document, shown with:
 - the publisher and, where available, the publication date,
 - the publisher's quality grade,
 - the passage itself and a link to the source when one is stored.
+
+When a cited document has since been withdrawn or permanently deleted, its evidence
+item carries a **Withdrawn** badge and a note explaining that the passage comes from the
+saved report and is no longer current corpus evidence. Verdicts and text of the saved
+report are not rewritten.
 
 An evidence card in the same report shows the identifier, the publisher, the date and the
 grade above the passage. The passage stays in the language of the source:
