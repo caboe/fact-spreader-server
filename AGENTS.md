@@ -108,6 +108,9 @@ and digest-pinned Redis/LightRAG images.
 (`evidence` and `interpretation`), the admin interpretation policy switch, text
 submission, reopen/permanent-purge for locally owned withdrawn documents and
 per-request `include_interpretations` for federation exports and manual syncs.
+0.15.0 is tagged `v0.15.0` and released on 2027-01-01; it adds the LightRAG-compatible
+`POST /query` endpoint, `X-API-Key` authentication alongside Bearer tokens and
+non-credentialed extension CORS on `/query` paths.
 At every `[human]` check, stop and ask; do not continue on your own.
 
 ## Where the truth lives

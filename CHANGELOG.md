@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.15.0] - 2027-01-01
+
+This minor release adds a **LightRAG-compatible query endpoint** (`POST /query`, plus
+`/query/` and `/v1/query[/]`) so browser extensions and RAG clients configured for stock
+LightRAG can query Fact Spreader directly and receive `{"response": "…"}`. It also
+accepts `X-API-Key` alongside `Authorization: Bearer` for API keys.
+
+The response is assembled deterministically from cited retrieved passages and **never**
+uses LightRAG answer generation (invariant 7). Queries of 1–50,000 characters are accepted,
+extra LightRAG `QueryRequest` fields are ignored, modes are `mix`, `local`, `global`,
+`hybrid` and `naive`, and the response string is capped at 20,000 characters. The endpoint
+requires the `search:use` permission (`401` anonymous, `403 permission_denied` without it).
+Device tokens created through `/connect` include `search:use` when the owner holds it.
+
+Compatibility and security scope:
+
+- The `/v1` and HTTP changes are **additive**: new `/query` routes and an additional auth
+  header. Bearer-token, session-cookie, CSRF and session-CORS rules are unchanged.
+- `Access-Control-Allow-Origin: *` (non-credentialed, without cookies) applies **only** to
+  `/query` paths so browser extensions can call it with an API key without per-origin
+  allowlist changes. `/api`, `/v1` and session routes keep their strict origin list.
+- **No database migration** and **no corpus model, publisher-list or methodology-list
+  change**, so **no re-index is needed**.
+
+### Operator step after upgrading (Caddyfile)
+
+Production installations mount `/etc/fact-spreader/Caddyfile`, a copy outside the git
+checkout. A tag checkout or `make update-latest` does **not** update that copy (the
+updater only prints a warning). Without this step, `POST /query` on your public domain still hits
+the SPA fallback and answers HTML with status `200`.
+
+Add the following block to `/etc/fact-spreader/Caddyfile` inside your site block, directly
+before `handle /api/*` (matching `deploy/caddy/Caddyfile` in 0.15.0), before or right after
+updating:
+
+```caddy
+@rag_query path /query /query/
+handle @rag_query {
+	request_body {
+		max_size 2MB
+	}
+	reverse_proxy backend:8000 {
+		flush_interval -1
+	}
+	header Cache-Control "no-store"
+}
+```
+
+After editing, restart or recreate the edge container
+(`docker compose up -d --no-build --force-recreate caddy`) or run `caddy reload`. Point the
+LightRAG-compatible extension at `https://<your-domain>/query` with the API key in
+`X-API-Key`. `/query/` and `/v1/query` are served as well.
+
 ## [0.14.0] - 2027-01-01
 
 This minor release adds an **evidence** / **interpretation** role on documents and an
