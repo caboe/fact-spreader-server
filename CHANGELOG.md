@@ -1,6 +1,28 @@
 # Changelog
 
-## [Unreleased]
+## [0.14.0] - 2027-01-01
+
+This minor release adds an **evidence** / **interpretation** role on documents and an
+instance-wide **interpretation policy** switch: by default interpretation documents are
+context only and never carry a verdict, a gate, a contradiction or a missing-context
+requirement. It also adds plain-text submission, reopen and permanent-purge flows for
+withdrawn documents (locally owned only for purge), and per-request `include_interpretations`
+filtering for federation exports and manual syncs. The `/v1` changes are additive new
+fields with safe defaults, new endpoints and optional query parameters.
+
+There is **one database migration** (`b3e7f1c9d2a4`), applied automatically by the
+backend entrypoint on start. It adds the `document_role` and `interpretation_policy`
+columns with defaults and removes the foreign key from `document_changes` to `documents`
+so export tombstones survive a permanent purge. There is **no corpus model, publisher-list
+or methodology-list change**, so **no re-index is needed**. Semantic-cache entries are
+scoped by interpretation policy, so a cached result from before an upgrade cannot leak
+across a policy switch.
+
+**Upgrading from 0.13.0:** you can use `make update-check` and the interactive
+`make update-latest` (or the manual `git checkout` / `docker compose pull` / `up -d
+--no-build` path in the handbook). No manual database steps or Caddyfile changes are
+required.
+
 
 
 Documents gain a role, **evidence** or **interpretation**. The role is set at submission

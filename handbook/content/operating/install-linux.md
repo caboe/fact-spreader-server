@@ -62,10 +62,10 @@ sudo mkdir -p /opt/fact-spreader
 sudo chown "$USER":"$USER" /opt/fact-spreader
 git clone https://github.com/caboe/fact-spreader-server.git /opt/fact-spreader
 cd /opt/fact-spreader
-git checkout v0.13.0
+git checkout v0.14.0
 ```
 
-Replace `0.13.0` with the release you deploy. The checkout's `VERSION` must match the tag.
+Replace `0.14.0` with the release you deploy. The checkout's `VERSION` must match the tag.
 
 The application images are published to GHCR. If the packages are private, log in first
 with a token that has `read:packages`:
@@ -107,7 +107,7 @@ Set these values in `.env`:
 | --- | --- |
 | `APP_ENV` | `production`; this marks the session cookie `Secure` |
 | `PUBLIC_BASE_URL` | `https://facts.example.org`, with your hostname or IP address |
-| `APP_VERSION` | the release you deploy, for example `0.13.0`; add this line |
+| `APP_VERSION` | the release you deploy, for example `0.14.0`; add this line |
 | `APP_SECRET_KEY` | a generated secret |
 | `POSTGRES_PASSWORD`, `LIGHTRAG_DB_PASSWORD` | generated secrets, different from each other |
 | `LIGHTRAG_API_KEY`, `INTERNAL_LLM_KEY`, `LIGHTRAG_INTERNAL_KEY` | generated secrets, all different |
@@ -558,7 +558,7 @@ docker compose restart lightrag
 The checkout, `APP_VERSION` and the image tag must name the same release. Do not leave the
 checkout on `main` and pull an older image tag: the Compose file, migrations and Caddyfile
 come from the checkout. `git fetch --tags` only downloads tags; check the tag out
-explicitly. `APP_VERSION` has no `v` prefix, so `v0.13.0` becomes `APP_VERSION=0.13.0`.
+explicitly. `APP_VERSION` has no `v` prefix, so `v0.14.0` becomes `APP_VERSION=0.14.0`.
 `make stack-up` builds the checkout and tags local images; for a released version use the
 published images with `docker compose pull` and `up --no-build`. `.env`,
 `docker-compose.override.yml` and `/etc/fact-spreader/Caddyfile` are not tracked; they stay
