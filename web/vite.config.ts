@@ -12,6 +12,7 @@ export default defineConfig({
     proxy: {
       '/v1': { target: backend, changeOrigin: false },
       '/api': { target: backend, changeOrigin: false },
+      '/query': { target: backend, changeOrigin: false },
       '/healthz': { target: backend, changeOrigin: false },
     },
   },

@@ -57,6 +57,18 @@ localhost:443 {
 		}
 		reverse_proxy backend:8000
 	}
+	# Trailing-slash requests reach FastAPI directly (no 307 that would drop X-API-Key clients
+	# or break preflight), instead of hitting the SPA fallback or Caddy's slash redirect.
+	@rag_query path /query /query/
+	handle @rag_query {
+		request_body {
+			max_size 2MB
+		}
+		reverse_proxy backend:8000 {
+			flush_interval -1
+		}
+		header Cache-Control "no-store"
+	}
 	handle /api/* {
 		request_body {
 			max_size 2MB

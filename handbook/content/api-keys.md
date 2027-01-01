@@ -24,11 +24,20 @@ The form offers only the permissions your own account holds:
 
 ![The Create a key form with a name, permission checkboxes limited to the account's rights, an expiry choice and a collapsed Limits section](assets/api-key-create.png)
 
-Send it as a bearer token:
+Send it as a bearer token (or as `X-API-Key: fc_live_…`, which clients using the
+LightRAG header convention send):
 
 ```http
 Authorization: Bearer fc_live_…
 ```
+
+For retrieval-only integrations such as a LightRAG-compatible RAG context source, create
+the key with the **search:use** permission and point the client at
+`https://<your-instance>/query`. That endpoint accepts `X-API-Key` or `Authorization:
+Bearer`, answers from the approved corpus passages without generating a model answer, and
+allows cross-origin browser-extension calls via CORS without listing the extension ID in
+`CORS_EXTENSION_ORIGINS`. It needs `search:use`; a key limited to `claims:submit` gets
+`403` there.
 
 Keep keys out of source code, browser storage and logs. Put them in the secret store of the
 program that uses them.

@@ -3811,3 +3811,74 @@ async def test_temporal_mode_controls_the_staleness_cap(
     assert result["overall_verdict"] == expected_overall
     assert statement["gate"]["reason"] == expected_reason
     assert ("stale_evidence" in [w["code"] for w in result["warnings"]]) is (temporal_mode is None)
+
+
+@pytest.mark.asyncio
+async def test_lightrag_query_endpoint_accepts_x_api_key_and_returns_cited_passages(
+    app: Any, client: httpx.AsyncClient
+) -> None:
+    """Browser extensions speak LightRAG's /query contract with X-API-Key, not /v1/retrieval."""
+    passage = "Rent prices rose faster than incomes across German cities in 2026."
+    doc_id = await _seed_approved_document(app, None, content=passage)
+    fake = FakeLightRAG(document_id=doc_id, passage=passage)
+    app.state.lightrag = fake
+
+    # Authenticate with X-API-Key only (no Authorization header, as LightRAG clients do).
+    from app.db.models import User
+    from app.services.auth import create_api_key
+
+    async with app.state.db.session_factory() as session:
+        user = (
+            await session.execute(select(User).where(User.email == "admin@test.invalid"))
+        ).scalar_one()
+        _row, search_token = await create_api_key(
+            session, user=user, name="rag", permissions=["search:use"]
+        )
+        _row2, no_scope_token = await create_api_key(
+            session, user=user, name="no-scope", permissions=["claims:submit"]
+        )
+        await session.commit()
+    assert search_token.startswith("fc_live_")
+
+    transport = httpx.ASGITransport(app=app)
+    long_query = "Wie entwickelten sich die Mieten? " * 150  # > 2000 characters
+    assert len(long_query) > 2000
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as raw:
+        response = await raw.post(
+            "/query",
+            headers={"X-API-Key": search_token, "Origin": "chrome-extension://test-ext"},
+            json={
+                "query": long_query,
+                "mode": "hybrid",
+                "top_k": 5,
+                "only_need_context": False,  # extra stock LightRAG field must not 422
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers.get_list("access-control-allow-origin") == ["*"]
+        body = response.json()
+        assert set(body) == {"response"}
+        assert passage in body["response"]
+        assert "Integration fixture" in body["response"]
+
+        # /v1/query alias works with Bearer too.
+        alias = await raw.post(
+            "/v1/query",
+            headers={"Authorization": f"Bearer {search_token}"},
+            json={"query": "rent", "mode": "hybrid"},
+        )
+        assert alias.status_code == 200, alias.text
+        assert passage in alias.json()["response"]
+
+        # Token without search:use -> 403 permission_denied; unknown key -> 401.
+        forbidden = await raw.post(
+            "/query", headers={"X-API-Key": no_scope_token}, json={"query": "rent"}
+        )
+        assert forbidden.status_code == 403, forbidden.text
+        assert forbidden.json()["code"] == "permission_denied"
+
+        unknown = await raw.post(
+            "/query", headers={"X-API-Key": "fc_live_unknown"}, json={"query": "rent"}
+        )
+        assert unknown.status_code == 401, unknown.text
+        assert unknown.json()["code"] == "authentication_required"

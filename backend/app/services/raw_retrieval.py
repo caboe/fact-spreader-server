@@ -190,3 +190,32 @@ class RawRetrievalService:
             else:
                 dropped += 1
         return kept, dropped
+
+
+def format_passages_context(result: RawRetrievalResponse) -> str:
+    """Render retrieved passages as plain text in a LightRAG ``response`` field.
+
+    Deterministic by design (no answer generation, invariant 7): each passage is
+    preceded by its approved source's citation metadata so the caller's model sees
+    where the text came from without ids, licences or internal version strings.
+    """
+    sections: list[str] = []
+    for entry in result.documents:
+        chunks = [chunk.content.strip() for chunk in entry.chunks if chunk.content.strip()]
+        if not chunks:
+            continue
+        doc = entry.document
+        meta: list[str] = []
+        if doc.title:
+            meta.append(doc.title)
+        if doc.publisher:
+            meta.append(doc.publisher)
+        if doc.source_quality:
+            meta.append(f"quality {doc.source_quality}")
+        if doc.publication_date:
+            meta.append(doc.publication_date.isoformat())
+        if doc.url:
+            meta.append(str(doc.url))
+        header = f"[{' | '.join(meta)}]\n" if meta else ""
+        sections.append(header + "\n\n".join(chunks))
+    return "\n\n".join(sections)[:20_000]

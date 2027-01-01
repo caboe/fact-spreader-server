@@ -29,6 +29,7 @@
   const canSubmitDocuments = $derived(sessionPermissions.includes('documents:submit'));
   const selectedPermissions = $derived([
     ...(sessionPermissions.includes('claims:submit') ? ['claims:submit'] : []),
+    ...(sessionPermissions.includes('search:use') ? ['search:use'] : []),
     ...(canSubmitDocuments && includeDocuments ? ['documents:submit'] : []),
   ]);
 

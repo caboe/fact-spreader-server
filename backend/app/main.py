@@ -30,6 +30,7 @@ from app.api.v1.instance import router as instance_router
 from app.api.v1.openai import OpenAIAuthError
 from app.api.v1.openai import router as openai_router
 from app.api.v1.research import router as research_router
+from app.api.v1.retrieval import compat_router as lightrag_query_router
 from app.api.v1.retrieval import router as retrieval_router
 from app.api.v1.usage import router as usage_router
 from app.api.v1.users import router as users_router
@@ -39,6 +40,7 @@ from app.api.web.federation import router as federation_router
 from app.api.web.setup import router as setup_router
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import Settings, get_settings
+from app.core.cors import TokenCorsMiddleware
 from app.core.errors import AppError, app_error_handler, problem
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.ratelimit import RateLimiter
@@ -136,12 +138,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=settings.cors_extension_origins,
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "X-API-Key",
+                "X-CSRF-Token",
+                "Idempotency-Key",
+            ],
             expose_headers=["ETag", "X-Request-Id", "RateLimit-Limit", "RateLimit-Remaining"],
         )
     # Outermost application middleware: an oversized request is rejected before FastAPI
     # parses it, so an anonymous body cannot exhaust memory (finding H5).
     app.add_middleware(BodyLimitMiddleware)
+    # Outermost: handles /query preflights before body limit and session CORS run.
+
+    app.add_middleware(TokenCorsMiddleware)
 
     app.add_exception_handler(AppError, app_error_handler)
 
@@ -209,6 +220,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(openai_router)
     app.include_router(research_router)
     app.include_router(retrieval_router)
+    app.include_router(lightrag_query_router)
     app.include_router(usage_router)
     app.include_router(api_keys_router)
     app.include_router(federation_router)

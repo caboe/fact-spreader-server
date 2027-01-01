@@ -114,3 +114,22 @@ curl -s -X POST http://localhost:8000/v1/factcheck \
 
 Then poll the `job.id`. Revoking the device makes the same request return `401` on the next
 call.
+
+## 6. RAG context from the instance (LightRAG-compatible `/query`)
+
+A browser extension with a LightRAG RAG source can query the instance's approved corpus
+directly for background context without an LLM answer being generated on the server:
+
+- URL: `https://<host>/query` (port `8000` for local HTTP, `8443` behind Caddy).
+- Header: `X-API-Key: <token>` (or `Authorization: Bearer <token>`), where `<token>` is an
+  API key (`fc_live_…`) or device token (`fc_dev_…`) that holds `search:use`. Tokens from
+  `/connect` now include `search:use` automatically when the user's account has it.
+- Body: `{"query": "…", "mode": "hybrid", "top_k": 5}` (LightRAG modes `mix`, `local`,
+  `global`, `hybrid`, `naive`).
+- Response: `{"response": "…"}` with the retrieved passages and their source lines, or an
+  empty string if nothing matched.
+
+CORS is answered with `Access-Control-Allow-Origin: *` (no credentials) on `/query` and its
+aliases, so no `CORS_EXTENSION_ORIGINS` entry is needed for RAG calls. Keep tokens in
+extension storage and only send them over `https://` (or loopback `http://`).
+

@@ -96,10 +96,15 @@ async def authenticate(request: Request, session: AsyncSession) -> Principal:
     if authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
         return await _authenticate_token(session, token)
+    # LightRAG clients send their token in X-API-Key (PROTOCOL §1.1); accept it with the
+    # same prefix, permission and revocation rules as a bearer credential.
+    api_key_header = request.headers.get("X-API-Key", "").strip()
+    if api_key_header:
+        return await _authenticate_token(session, api_key_header)
     cookie = request.cookies.get(SESSION_COOKIE)
     if cookie:
         return await _authenticate_session(request, session, cookie)
-    raise _authentication_error("A bearer token or session is required.")
+    raise _authentication_error("A bearer token, X-API-Key or session is required.")
 
 
 async def _authenticate_token(session: AsyncSession, token: str) -> Principal:

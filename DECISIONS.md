@@ -3723,3 +3723,31 @@ discard dozens of valid files.
 
 **Rejected:** failing the entire batch with `422`; applying the other fields of a
 sidecar row whose role is invalid (partial rows invite half-edited metadata).
+
+## D179 — LightRAG-compatible `/query` endpoint and `X-API-Key` token transport
+
+**What:** Added `POST /query` (plus `/query/` and `/v1/query[/]` aliases) returning
+`{"response": ...}` with cited retrieved passages assembled deterministically by
+`RawRetrievalService`, never LightRAG's `/query` answer generation. `authenticate` now
+accepts `X-API-Key` with the same `fc_live_`/`fc_dev_` rules as `Authorization: Bearer`.
+A token-only CORS middleware gives these exact paths non-credentialed `Access-Control-Allow-Origin: *`
+and allows `X-API-Key`; session routes keep `CORS_EXTENSION_ORIGINS` with credentials.
+`/connect` device tokens include `search:use` when the owner holds it. Caddy proxies
+`/query` and `/query/` to the backend.
+
+**Why:** The browser extension's RAG source speaks LightRAG's `POST /query` protocol
+(`{query, mode, top_k}`, `X-API-Key` header, `response` text). Pointing it at
+`/v1/retrieval` failed on every layer at once: `X-API-Key` was neither authenticated nor
+in CORS `allow_headers` (failing browser preflights), `query` over 2,000 characters and
+extra LightRAG fields returned `422`, the response had `documents[].chunks[]` rather than
+`response` (so clients concatenated IDs, licences and URLs), and `POST /query` fell into
+Caddy's SPA fallback returning HTML `200`. Operators should not have to configure
+`CORS_EXTENSION_ORIGINS` per extension install just to read public-style RAG passages;
+token-header auth without cookies makes non-credentialed `*` safe there.
+
+**Rejected:** calling LightRAG's `/query` answer generation (forbidden by invariant 7 and
+duplicates model spend); putting `Access-Control-Allow-Origin: *` on the global session
+CORS middleware (credentials require exact origins); accepting session cookies from
+arbitrary cross-origin callers without CSRF checks (session POSTs still require
+`X-CSRF-Token`).
+

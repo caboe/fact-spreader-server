@@ -1260,6 +1260,25 @@ class RawRetrievalResponse(ApiModel):
     took_ms: int = 0
 
 
+class LightRAGQueryRequest(BaseModel):
+    """LightRAG-compatible ``POST /query`` body (PROTOCOL §5.5).
+
+    Extra LightRAG query options are ignored instead of rejected so stock LightRAG
+    clients can point at this instance without changing their request payload.
+    """
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    query: str = Field(min_length=1, max_length=50_000)
+    mode: RawRetrievalMode = "mix"
+    top_k: int | None = Field(default=None, ge=1, le=100)
+    chunk_top_k: int | None = Field(default=None, ge=1, le=100)
+
+
+class LightRAGQueryResponse(ApiModel):
+    response: str
+
+
 class DocumentWarning(ApiModel):
     code: str
     message: str

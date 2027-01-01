@@ -58,6 +58,11 @@ carries a subset of its owner's permissions and never more.
   an expiry, optional per-key quotas and a permission subset. Prefix `fc_live_`.
 - Device tokens are created for the extension, default to `claims:submit`, are shown once,
   stored hashed, and are revocable. Prefix `fc_dev_`.
+- Token credentials (`fc_live_…` API keys and `fc_dev_…` device tokens) are accepted either
+  as `Authorization: Bearer <token>` or as `X-API-Key: <token>` (the LightRAG client header
+  convention). Both headers go through the exact same token lookup, permission check and
+  revocation rules; `Authorization: Bearer` wins if both are present. Session-cookie auth
+  is unchanged and still requires `X-CSRF-Token` on state-changing requests.
 - The first account has every permission and TOTP is required for it.
 - Changing the second factor requires a browser session and password re-authentication; a
   new secret is staged and only replaces the active one after the user confirms it. A TOTP
@@ -107,6 +112,7 @@ creation.
 | OpenAI-compatible | `GET /v1/models`, `POST /v1/chat/completions` | bearer | `claims:submit` / `search:use` |
 | Research | `POST /v1/search` | bearer/session | `search:use` |
 | Raw retrieval | `POST /v1/retrieval` | bearer/session | `search:use` |
+| LightRAG-compatible retrieval | `POST /query` (also `/v1/query`) | bearer, `X-API-Key` or session | `search:use` |
 | Archive | `GET /v1/claims…`, `POST /v1/claims/{id}/feedback` | bearer/session | authenticated |
 | Archive re-check/delete | `POST /v1/claims/{id}/recheck`, `DELETE /v1/claims/{id}` | bearer/session | `claims:recheck` / `quality:read` |
 | Documents | `/v1/documents…`, `/v1/documents/batches…` | bearer/session | `documents:submit` / `documents:review` by action |
@@ -1349,6 +1355,44 @@ A check statement without a kept passage takes the `no_matching_document` path
 (`insufficient_evidence`, corpus gap). The score becomes the evidence `relevance` and the
 passage `score`. A failure of the relevance embedding fails the retrieval; it never
 returns the uncut list.
+
+### 5.5 `POST /query` — LightRAG-compatible retrieval
+
+Clients written for stock LightRAG's `POST /query` interface (such as the browser
+extension's RAG context source, which posts `{query, mode, top_k}` with `X-API-Key` and
+reads `response`) must be able to treat this instance like a LightRAG query server. This
+endpoint provides that wire contract without ever calling LightRAG's answer generation
+(invariant 7): the `response` text is assembled deterministically from the approved
+passages retrieved by `RawRetrievalService` (`/query/data` plus the §5.4 relevance cut and
+live-document checks).
+
+- Paths: `POST /query` (canonical; `/query/` and `/v1/query[/]` are equivalent aliases).
+  Caddy proxies `/query` and `/query/` (matcher `@rag_query`) to the backend with the standard 2 MB body cap.
+- Authentication and permission: `search:use`. Accepts `Authorization: Bearer`,
+  `X-API-Key` or a session cookie. Anonymous calls return `401`, credentials without
+  `search:use` return `403 permission_denied`.
+- Request body: `{query, mode, top_k?, chunk_top_k?}`. `query` is a string of 1–50,000
+  characters (longer selections are not rejected at 2,000 characters). `mode` is
+  `mix`, `local`, `global`, `hybrid` or `naive` (default `mix`); `top_k` and `chunk_top_k`
+  are 1–100 and default to the deployment's raw retrieval values. Unknown fields from
+  stock LightRAG `QueryRequest` payloads (`hl_keywords`, `only_need_context`, `stream`,
+  etc.) are **ignored**, never `422`. The response is always non-streaming JSON.
+- Response `200` is `{"response": "<text>"}`:
+  - For each retrieved document, a bracketed source line (`[title | publisher | quality
+    <grade> | <ISO date> | <url>]`, omitting empty parts) followed by its passage texts
+    separated by blank lines; documents are separated by blank lines.
+  - Passage text is capped at 20,000 characters in total.
+  - If no passage survives retrieval and the relevance cut, `response` is the empty
+    string `""` (HTTP 200, not an error).
+- CORS: this route answers preflights and cross-origin responses with
+  `Access-Control-Allow-Origin: *` (never `Access-Control-Allow-Credentials`), allowing
+  `Content-Type`, `Authorization` and `X-API-Key`. Browser extensions can therefore call
+  `/query` without the operator editing `CORS_EXTENSION_ORIGINS` or rebuilding Caddy
+  settings for each extension ID. Session-cookie endpoints keep their strict origin list
+  and credentials policy.
+- An unavailable LightRAG or relevance embedding is `503` with `retrieval_unavailable`.
+  Like `/v1/retrieval`, no LLM answer is generated on the server; LightRAG's keyword and
+  embedding calls go through the gateway and budget rules.
 
 ---
 
