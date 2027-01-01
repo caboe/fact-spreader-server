@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from app.contracts.api import Evidence, Provenance, SourceQualityBasis
 from app.contracts.enums import DocumentRole, InterpretationPolicy, TemporalMode, Verdict
-from app.pipeline.gate import GateConfig, gate_statement, overall_verdict
+from app.pipeline.gate import GateConfig, GateDecision, overall_verdict
+from app.pipeline.gate import gate_statement as _gate_statement
 from app.pipeline.verification import VerificationProposal, _EvidenceLinkOut, _MissingOut
+
+
+def gate_statement(*args: Any, **kwargs: Any) -> GateDecision:
+    """Call the gate with a fixed reference date unless a test supplies ``today``.
+
+    Default test passages use ``published=date(2024, 1, 1)``. Left to the real wall
+    clock they cross the 1095-day default staleness window on 2026-12-31, which turned
+    six non-recency tests into time-bombs. Recency tests pass their own ``today``.
+    """
+    kwargs.setdefault("today", date(2026, 6, 1))
+    return _gate_statement(*args, **kwargs)
 
 
 def make_evidence(
